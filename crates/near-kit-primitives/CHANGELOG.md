@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0-rc.2](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.35.0-rc.1...near-kit-primitives-v0.35.0-rc.2) - 2026-11-30
+
+### Other
+
+- [**breaking**] re-export near-global-contracts' UniversalStateInit and UniversalStateInitV1 ([#454](https://github.com/r-near/near-kit-rs/pull/454))
+
 ## [0.35.0-rc.1](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.34.1...near-kit-primitives-v0.35.0-rc.1) - 2026-11-25
 
 ### Added
