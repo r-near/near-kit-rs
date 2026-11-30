@@ -187,12 +187,14 @@ fn ml_dsa_handles_match_upstream() {
 #[test]
 fn json_matches_near_kit_key_strings() {
     let ed = SecretKey::generate_ed25519().public_key();
+    let secp = SecretKey::generate_secp256k1().public_key();
     let ml_dsa = SecretKey::generate_ml_dsa65().public_key();
     let ml_dsa_hash = ml_dsa.to_ml_dsa65_hash().unwrap();
     let state_init: UniversalStateInit = UniversalStateInitV1::default()
         .with_code(up::GlobalContractId::CodeHash([0x22; 32]))
         .with_data_entry("key", "value")
         .with_access_key(ed.clone())
+        .with_access_key(secp.clone())
         .with_access_key(ml_dsa)
         .into();
 
@@ -206,7 +208,7 @@ fn json_matches_near_kit_key_strings() {
         .map(|key| key.as_str().unwrap().to_owned())
         .collect();
     keys.sort();
-    let mut expected = vec![ed.to_string(), ml_dsa_hash.to_string()];
+    let mut expected = vec![ed.to_string(), secp.to_string(), ml_dsa_hash.to_string()];
     expected.sort();
     assert_eq!(keys, expected);
     for key in &keys {
