@@ -179,3 +179,56 @@ fn ml_dsa_handles_match_upstream() {
     assert_eq!(state_init.access_keys(), &BTreeSet::from([theirs]));
     assert_eq!(state_init.to_raw(), upstream.to_raw());
 }
+
+/// With serde on, the typed value's JSON uses near-kit's key strings, so a
+/// key printed by near-kit reads back as the same access key, and a typed
+/// round trip keeps the bytes of a canonical state init. `RawStateInit` is
+/// base64 of the bytes, which is what to forward.
+#[test]
+fn json_matches_near_kit_key_strings() {
+    let ed = SecretKey::generate_ed25519().public_key();
+    let ml_dsa = SecretKey::generate_ml_dsa65().public_key();
+    let ml_dsa_hash = ml_dsa.to_ml_dsa65_hash().unwrap();
+    let state_init: UniversalStateInit = UniversalStateInitV1::default()
+        .with_code(up::GlobalContractId::CodeHash([0x22; 32]))
+        .with_data_entry("key", "value")
+        .with_access_key(ed.clone())
+        .with_access_key(ml_dsa)
+        .into();
+
+    let json = serde_json::to_value(&state_init).unwrap();
+    let v1 = &json["v1"];
+    assert_eq!(v1["data"], serde_json::json!({ "a2V5": "dmFsdWU=" }));
+    let mut keys: Vec<String> = v1["access_keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|key| key.as_str().unwrap().to_owned())
+        .collect();
+    keys.sort();
+    let mut expected = vec![ed.to_string(), ml_dsa_hash.to_string()];
+    expected.sort();
+    assert_eq!(keys, expected);
+    for key in &keys {
+        let ours: PublicKeyHandle = key.parse().unwrap();
+        assert!(state_init.access_keys().contains(&ours.into()));
+    }
+
+    let back: UniversalStateInit = serde_json::from_value(json).unwrap();
+    assert_eq!(back, state_init);
+    assert_eq!(back.to_raw(), state_init.to_raw());
+
+    let raw = state_init.to_raw();
+    let raw_json = serde_json::to_value(&raw).unwrap();
+    assert_eq!(
+        raw_json,
+        serde_json::Value::String(base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            &raw.0
+        ))
+    );
+    assert_eq!(
+        serde_json::from_value::<RawStateInit>(raw_json).unwrap(),
+        raw
+    );
+}
