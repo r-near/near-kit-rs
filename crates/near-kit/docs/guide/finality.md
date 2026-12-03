@@ -5,9 +5,7 @@ default read after a default write sees the write.
 
 ## Reading at a block
 
-Every read names a block. [`Near::view`](crate::Near::view),
-[`Near::balance`](crate::Near::balance),
-[`Near::account_exists`](crate::Near::account_exists) and the
+Every read names a block. [`Near::view`](crate::Near::view) and the
 [`View`](crate::View) values typed contract clients return read at
 [`BlockReference::default()`](crate::rpc::BlockReference), which is the
 latest final block, unless `.at(..)` picks another. `.at(..)` takes
@@ -39,8 +37,6 @@ let then: u64 = near.view(&counter, "get_count").at(height).await?;
 // `with_metadata` also returns the block the value was read at.
 let read = near.view::<u64>(&counter, "get_count").with_metadata().await?;
 println!("{} at block {} ({})", read.result, read.block_height, read.block_hash);
-
-let balance = near.balance(account!("alice.testnet")).at(Finality::Optimistic).await?;
 # Ok(())
 # }
 ```

@@ -2,9 +2,9 @@
 
 use near_kit::ContractError;
 use near_kit::protocol::Action;
-use near_kit::rpc::{BlockReference, RpcError};
+use near_kit::rpc::{BlockReference, Finality, RpcError};
 use near_kit::transaction::Final;
-use near_kit::{AccountId, CryptoHash, Error, NearToken};
+use near_kit::{AccountId, CryptoHash, NearToken};
 use near_kit_sandbox::SANDBOX_ROOT_ACCOUNT;
 
 use super::support::{funded_account, guestbook_wasm, shared_client};
@@ -18,13 +18,13 @@ async fn missing_account_returns_typed_error() {
 
     let error = near
         .near()
-        .balance(&account_id)
+        .rpc()
+        .view_account(&account_id, Finality::Final)
         .await
         .expect_err("missing account must fail");
     assert!(matches!(
-        error,
-        Error::Rpc(error)
-            if matches!(error.as_ref(), RpcError::AccountNotFound { account_id: actual, .. } if actual == &account_id)
+        &error,
+        RpcError::AccountNotFound { account_id: actual, .. } if *actual == account_id
     ));
 }
 
@@ -47,7 +47,7 @@ async fn missing_account_access_keys() {
         assert!(
             matches!(
                 &keys,
-                Err(RpcError::AccountNotFound { account_id: actual, .. }) if actual == &account_id
+                Err(RpcError::AccountNotFound { account_id: actual, .. }) if *actual == account_id
             ),
             "{} {keys:?}",
             node.version.version
@@ -56,12 +56,14 @@ async fn missing_account_access_keys() {
         let keys = keys.expect("the node lists no keys for a missing account");
         assert!(keys.keys.is_empty());
     }
+    let account = near
+        .near()
+        .rpc()
+        .view_account(&account_id, Finality::Final)
+        .await;
     assert!(
-        !near
-            .near()
-            .account_exists(&account_id)
-            .await
-            .expect("account existence normalizes AccountNotFound")
+        matches!(account, Err(RpcError::AccountNotFound { .. })),
+        "{account:?}"
     );
 }
 

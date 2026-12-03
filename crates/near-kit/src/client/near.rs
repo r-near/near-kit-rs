@@ -12,7 +12,7 @@ use crate::types::{AccountId, AccountIdRef, BlockReference, ChainId, ViewFunctio
 
 use super::endpoint::RpcEndpoint;
 use super::nonce_manager::GenesisHash;
-use super::query::{AccountExistsQuery, BalanceQuery, TransactionStatusQuery};
+use super::query::TransactionStatusQuery;
 use super::rpc::{RetryConfig, RpcClient};
 use super::signing::SigningNear;
 use super::transaction::SignedTransactionSend;
@@ -36,12 +36,13 @@ const DEFAULT_MAX_NONCE_RETRIES: u32 = 3;
 /// use near_kit::*;
 /// use near_kit::signer::InMemorySigner;
 /// use near_kit::protocol::Action;
+/// use near_kit::rpc::Finality;
 ///
 /// #[tokio::main]
 /// async fn main() -> Result<(), near_kit::Error> {
 ///     let near = Near::testnet().build();
-///     let balance = near.balance(account!("alice.testnet")).await?;
-///     println!("Balance: {}", balance);
+///     let account = near.rpc().view_account(&account!("alice.testnet"), Finality::Final).await?;
+///     println!("Balance: {}", account.available());
 ///
 ///     let alice = near.with_signer(InMemorySigner::new(account!("alice.testnet"), "ed25519:...".parse()?));
 ///     alice
@@ -156,57 +157,6 @@ impl Near {
     // here; for everything else use `near.rpc()` (e.g.
     // `near.rpc().view_account(&id, block)`).
 
-    /// Get an account's balance: total, available, locked and the amount
-    /// reserved for storage.
-    ///
-    /// Assembles an [`AccountBalance`](crate::rpc::AccountBalance) from the
-    /// account view and the storage cost. Reads at the final block unless
-    /// [`at`](BalanceQuery::at) picks another.
-    ///
-    /// # Example
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::rpc::Finality;
-    /// # async fn example() -> Result<(), near_kit::Error> {
-    /// let near = Near::testnet().build();
-    ///
-    /// let balance = near.balance(account!("alice.testnet")).await?;
-    /// println!("Available: {}", balance.available);
-    ///
-    /// // At a block height (a recent one: the default endpoints aren't
-    /// // archival), or with another finality
-    /// let height = near.rpc().block(Finality::Final).await?.header.height;
-    /// let balance = near.balance(account!("alice.testnet")).at(height).await?;
-    /// let balance = near.balance(account!("alice.testnet")).at(Finality::Optimistic).await?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn balance(&self, account_id: impl Into<AccountId>) -> BalanceQuery {
-        BalanceQuery::new(self.rpc.clone(), account_id.into())
-    }
-
-    /// Check whether an account exists.
-    ///
-    /// Maps [`RpcError::AccountNotFound`] to `false`. For the account itself,
-    /// use `near.rpc().view_account(&id, block)`.
-    ///
-    /// # Example
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # async fn example() -> Result<(), near_kit::Error> {
-    /// let near = Near::testnet().build();
-    /// if near.account_exists(account!("alice.testnet")).await? {
-    ///     println!("Account exists!");
-    /// }
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn account_exists(&self, account_id: impl Into<AccountId>) -> AccountExistsQuery {
-        AccountExistsQuery::new(self.rpc.clone(), account_id.into())
-    }
-
     /// Call a view function and decode its JSON result.
     ///
     /// Returns the same [`View`] a `#[near_kit::contract]` client returns:
@@ -275,7 +225,7 @@ impl Near {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn send_signed<'tx, T>(&self, signed_tx: &'tx T) -> SignedTransactionSend<'tx>
+    pub fn send_signed<T>(&self, signed_tx: &T) -> SignedTransactionSend
     where
         T: Clone + Into<crate::types::SignedTransactionV1>,
     {
@@ -294,17 +244,20 @@ impl Near {
     /// the recovery, and what to check before sending it again.
     ///
     /// Dry-run the call first with
-    /// [`view_external_call`](Self::view_external_call): a call the contract
+    /// [`RpcClient::view_external_call`](crate::rpc::RpcClient::view_external_call),
+    /// at [`Finality::Optimistic`](crate::rpc::Finality::Optimistic) to come
+    /// closest to what the next chunk producer sees: a call the contract
     /// refuses is usually never included, so its send only times out.
     ///
     #[cfg_attr(feature = "contracts", doc = "```rust,no_run")]
     #[cfg_attr(not(feature = "contracts"), doc = "```rust,ignore")]
     /// use near_kit::*;
     /// use near_kit::protocol::ExternalCall;
+    /// use near_kit::rpc::Finality;
     ///
     /// # async fn example(near: Near, payload: Vec<u8>, expiry: u64) -> Result<(), Error> {
     /// let call = ExternalCall::new(account!("wallet.near"), payload);
-    /// near.view_external_call(&call).await?;
+    /// near.rpc().view_external_call(&call, Finality::Final).await?;
     /// let outcome = near.send_external_call(&call).search_until(expiry).await?;
     /// println!("copy {} logged {:?}", outcome.transaction_hash(), outcome.logs().collect::<Vec<_>>());
     /// # Ok(())
@@ -317,16 +270,6 @@ impl Near {
         call: &'a crate::types::ExternalCall,
     ) -> crate::transaction::ExternalCallSend<'a> {
         crate::transaction::ExternalCallSend::new(self.rpc.clone(), call)
-    }
-
-    /// Dry-run an external call: run the contract's `__external_call` as a
-    /// chunk producer would, without writing anything. See
-    /// [`ExternalCallDryRun`](crate::rpc::ExternalCallDryRun).
-    pub fn view_external_call<'a>(
-        &self,
-        call: &'a crate::types::ExternalCall,
-    ) -> crate::rpc::ExternalCallDryRun<'a> {
-        crate::rpc::ExternalCallDryRun::new(self.rpc.clone(), call)
     }
 
     /// Find a copy of an external call included at one of `heights`.
@@ -528,24 +471,18 @@ impl NearBuilder {
         }
     }
 
-    /// Override the chain ID the builder was created with, such as a
-    /// `mainnet()` or `testnet()` preset's. Only `SigningNear::from_env` does
-    /// this, for `NEAR_CHAIN_ID`; everyone else passes the chain ID to
-    /// [`Near::custom`].
-    pub(crate) fn chain_id(mut self, chain_id: impl Into<ChainId>) -> Self {
-        self.chain_id = chain_id.into();
-        self
-    }
-
     /// Add `endpoint` as a fallback, tried after the endpoints before it when
     /// they fail with a retryable error.
     ///
     /// Every call starts at the primary endpoint (the preset's, or the one
-    /// passed to [`Near::custom`]). A retryable error moves on to the next
-    /// endpoint at once; once every endpoint has failed, the client waits the
+    /// passed to [`Near::custom`]). A retryable error
+    /// ([`RpcError::is_retryable`]) moves on to the next endpoint at once;
+    /// once every endpoint has failed, the client waits the
     /// [`retry_config`](Self::retry_config) delay and starts another round
-    /// from the primary. Any other error is returned at once. See
-    /// [`RpcClient::fallback`].
+    /// from the primary, for `max_retries + 1` rounds. Any other error is
+    /// returned at once, without trying another endpoint. Methods that aren't
+    /// safe to repeat (`sandbox_fast_forward`, an external call's send) are
+    /// sent once, to the primary.
     ///
     /// Give each endpoint its own key with [`RpcEndpoint::bearer`] or
     /// [`RpcEndpoint::header`]; default headers on a shared `reqwest::Client`

@@ -58,7 +58,7 @@ attempt, even with a [`RotatingSigner`](crate::signer::RotatingSigner). Any
 other rejection, and the last allowed attempt's rejection, comes back as
 `Error::InvalidTx`.
 
-Set it for every signing client made from a `Near`, or for one sender:
+Set it on the `Near` the signing clients are made from:
 
 ```rust,no_run
 use near_kit::signer::InMemorySigner;
@@ -68,31 +68,22 @@ use near_kit::*;
 // Every SigningNear from this Near retries up to 10 times.
 let near = Near::testnet().max_nonce_retries(10).build();
 let alice = near.with_signer(InMemorySigner::new(account!("alice.testnet"), key));
-
-// The same account with its own policy; `alice` keeps 10.
-let alice_retrying = alice.clone().max_nonce_retries(50);
 # }
 ```
 
-For one transaction with its own limit, start it from such a clone.
-Cloning a `SigningNear` copies three `Arc`s (the RPC connection, the
-node's genesis hash and the signer), the chain ID and the limit, so it's
-cheap, and the clone draws from the same nonce sequence:
+A sender with another limit comes from a second `Near` built with it.
+Cached nonces are shared by every client in the process that talks to the
+same chain, so it draws from the same nonce sequence, over its own
+connection:
 
 ```rust,no_run
-use near_kit::protocol::Action;
 use near_kit::*;
 
-# async fn example(alice: &SigningNear) -> Result<(), Error> {
-// This transfer retries up to 50 times; `alice` keeps its own limit.
-alice
-    .clone()
+# fn example(alice: &SigningNear) {
+let alice_retrying = Near::testnet()
     .max_nonce_retries(50)
-    .transaction(account!("bob.testnet"))
-    .add_action(Action::transfer(NearToken::from_near(1)))
-    .await?
-    .result()?;
-# Ok(())
+    .build()
+    .with_signer(alice.signer().clone());
 # }
 ```
 
@@ -175,7 +166,7 @@ for key in &keys {
 add_keys.await?.result()?;
 
 // A client for the same account that rotates through them.
-let bot = bot.with_signer(RotatingSigner::new(bot.account_id(), keys)?);
+let bot = bot.near().with_signer(RotatingSigner::new(bot.account_id(), keys)?);
 let sends = (0..30).map(|_| {
     bot.transaction(account!("bob.testnet"))
         .add_action(Action::transfer(NearToken::from_millinear(1)))
@@ -322,8 +313,12 @@ use near_kit::protocol::{Action, SignedDelegateAction};
 use near_kit::transaction::Included;
 use near_kit::*;
 
-# async fn example(relayer: &SigningNear, signed: SignedDelegateAction) -> Result<(), Box<dyn std::error::Error>> {
-let relayer = relayer.clone().max_nonce_retries(u32::MAX).wait_until::<Included>();
+# async fn example(keys: signer::RotatingSigner, signed: SignedDelegateAction) -> Result<(), Box<dyn std::error::Error>> {
+let relayer = Near::mainnet()
+    .max_nonce_retries(u32::MAX)
+    .build()
+    .with_signer(keys)
+    .wait_until::<Included>();
 
 let send = relayer
     .transaction(signed.sender_id())

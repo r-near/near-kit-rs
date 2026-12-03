@@ -164,6 +164,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();

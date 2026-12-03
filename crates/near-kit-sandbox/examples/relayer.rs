@@ -295,10 +295,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // The user needs an account and a key, but spends nothing.
     let alice = create_account(&root, account!("alice.sandbox"), NearToken::from_near(1)).await?;
-    // Sender policy is per client: retry nonce clashes harder than the default 3.
-    let relayer = create_account(&root, account!("relayer.sandbox"), NearToken::from_near(10))
-        .await?
-        .max_nonce_retries(10);
+    let relayer =
+        create_account(&root, account!("relayer.sandbox"), NearToken::from_near(10)).await?;
 
     let policy = Policy {
         users: vec![alice.account_id().clone()],
@@ -309,8 +307,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         max_blocks_left: 300,
     };
 
-    let alice_before = near.balance(alice.account_id()).await?.total;
-    let relayer_before = near.balance(relayer.account_id()).await?.total;
+    let alice_before = near
+        .rpc()
+        .view_account(alice.account_id(), Finality::Final)
+        .await?
+        .amount;
+    let relayer_before = near
+        .rpc()
+        .view_account(relayer.account_id(), Finality::Final)
+        .await?
+        .amount;
 
     // --- A request the relayer accepts ---
     let payload = add_message_request(
@@ -334,8 +340,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("message sender: {}", messages[0]["sender"]);
     assert_eq!(messages[0]["sender"], "alice.sandbox");
 
-    let alice_after = near.balance(alice.account_id()).await?.total;
-    let relayer_after = near.balance(relayer.account_id()).await?.total;
+    let alice_after = near
+        .rpc()
+        .view_account(alice.account_id(), Finality::Final)
+        .await?
+        .amount;
+    let relayer_after = near
+        .rpc()
+        .view_account(relayer.account_id(), Finality::Final)
+        .await?
+        .amount;
     println!(
         "alice paid {}, relayer paid {}",
         alice_before.saturating_sub(alice_after),

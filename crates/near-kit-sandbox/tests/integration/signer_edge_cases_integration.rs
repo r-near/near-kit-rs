@@ -51,12 +51,11 @@ async fn rotating_signer_uses_every_on_chain_key() {
             .expect("rotating-key transaction")
             .result()
             .unwrap();
-        assert!(
-            root.near()
-                .account_exists(&child)
-                .await
-                .expect("child query")
-        );
+        root.near()
+            .rpc()
+            .view_account(&child, Finality::Final)
+            .await
+            .expect("the child account exists");
     }
 }
 
@@ -85,12 +84,11 @@ async fn with_signer_replaces_the_client_signer() {
         .result()
         .unwrap();
 
-    assert!(
-        root.near()
-            .account_exists(&child)
-            .await
-            .expect("child query")
-    );
+    root.near()
+        .rpc()
+        .view_account(&child, Finality::Final)
+        .await
+        .expect("the child account exists");
 }
 
 #[tokio::test]
@@ -154,7 +152,7 @@ async fn clients_on_two_url_spellings_share_one_nonce_sequence() {
         funded_account(&root, sandbox, "urlspell", NearToken::from_near(5)).await;
     let (_, receiver, _) = funded_account(&root, sandbox, "urlrecv", NearToken::from_near(1)).await;
 
-    let url = via_name.near().rpc().url().to_string();
+    let url = via_name.near().rpc().endpoints()[0].url().to_string();
     let other_url = if url.contains("localhost") {
         url.replacen("localhost", "127.0.0.1", 1)
     } else if url.contains("127.0.0.1") {
@@ -233,10 +231,10 @@ async fn a_refusing_primary_fails_over_to_the_fallback() {
         format!("http://{}", listener.local_addr().expect("local address"))
     };
     let alice = Near::custom(refused.as_str(), funded.near().chain_id().clone())
-        .fallback(funded.near().rpc().url())
+        .fallback(funded.near().rpc().endpoints()[0].clone())
         .build()
         .with_signer(InMemorySigner::new(account_id.clone(), key));
-    assert_eq!(alice.near().rpc().url(), refused);
+    assert_eq!(alice.near().rpc().endpoints()[0].url(), refused);
 
     let before = alice
         .near()
@@ -302,10 +300,13 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
 
     // No nonce retries: a nonce from the wrong chain fails the send.
     let strict = |root: &near_kit::SigningNear, signer: InMemorySigner| {
-        Near::custom(root.near().rpc().url(), root.near().chain_id().clone())
-            .max_nonce_retries(0)
-            .build()
-            .with_signer(signer)
+        Near::custom(
+            root.near().rpc().endpoints()[0].clone(),
+            root.near().chain_id().clone(),
+        )
+        .max_nonce_retries(0)
+        .build()
+        .with_signer(signer)
     };
     let short_account = strict(
         &short_root,

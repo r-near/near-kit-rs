@@ -125,10 +125,10 @@ use near_kit::rpc::{BoxFuture, RpcError, RpcTransport, TransportResponse};
 /// Calls the host's HTTP function. `host_post` stands in for its binding.
 struct HostHttp;
 
-# fn host_post(_url: &str, _body: &[u8]) -> Result<(u16, Vec<u8>), String> { Ok((200, Vec::new())) }
+# fn host_post(_url: &str, _headers: &[(String, String)], _body: &[u8]) -> Result<(u16, Vec<u8>), String> { Ok((200, Vec::new())) }
 impl RpcTransport for HostHttp {
-    fn post_json(&self, url: &str, body: Vec<u8>) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-        let result = host_post(url, &body);
+    fn post_json(&self, url: &str, headers: &[(String, String)], body: Vec<u8>) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
+        let result = host_post(url, headers, &body);
         Box::pin(async move {
             let (status, body) = result.map_err(|message| RpcError::Network {
                 message,
@@ -145,11 +145,10 @@ let near = Near::custom("https://rpc.mainnet.example.com", "mainnet")
     .build();
 ```
 
-An [`RpcEndpoint`](crate::rpc::RpcEndpoint) with headers (an API key)
-needs a transport that sends them: implement
-[`post_json_with_headers`](crate::rpc::RpcTransport::post_json_with_headers)
-as well. Without it, requests to such an endpoint fail with a non-retryable
-`RpcError::Network` rather than going out without the key.
+`headers` are the [`RpcEndpoint`](crate::rpc::RpcEndpoint)'s, such as an
+API key, and empty for a bare URL. Send them with the request; a transport
+that can't should fail a request that has some with a non-retryable
+`RpcError::Network` rather than send it without the key.
 
 Return `Ok` with the status and body for every HTTP response, including
 4xx and 5xx, because nearcore sends JSON-RPC errors in error responses and
@@ -252,8 +251,8 @@ retries, failed requests and each step of a send at `DEBUG`, and raw
 request and response bodies at `TRACE`.
 
 near-kit doesn't log errors it returns to you at `WARN` or `ERROR`; whether
-an error matters is the caller's call, and a probe such as
-`account_exists` fails routinely. A `WARN` subscriber therefore stays quiet
+an error matters is the caller's call, and a probe such as a
+`view_account` of an account that may not exist fails routinely. A `WARN` subscriber therefore stays quiet
 in normal operation. The one `WARN` is for something that isn't returned as
 an error: an RPC error variant near-kit doesn't recognize, which it decodes
 as `Unknown` (usually a node newer than near-kit). Seeing it is a sign to

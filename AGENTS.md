@@ -35,7 +35,7 @@ near-kit-rs/
 │   │   │   │                   # Public facades: re-export near-kit-primitives + client items
 │   │   │   ├── error.rs        # Error, RpcError, KeyStoreError, TimeoutCause
 │   │   │   ├── client/         # Near/SigningNear, Tx, RpcClient, transports,
-│   │   │   │                   # signer loaders (from_env, from_credentials, read_keyring)
+│   │   │   │                   # signer loaders (from_credentials, read_keyring)
 │   │   │   ├── tokens/         # FungibleToken/NonFungibleToken Contract markers + clients
 │   │   │   └── standards/      # NEP-413 verify over RPC
 │   │   └── examples/

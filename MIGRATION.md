@@ -17,7 +17,7 @@ and `ActionReceiptData::new` takes `impl Into<Option<PublicKey>>`, so
 calls that pass a `TransactionView` or a `PublicKey` compile unchanged.
 
 To send an external call, build an `ExternalCall`, dry-run it with
-`near.view_external_call(&call)` and send it with
+`near.rpc().view_external_call(&call, Finality::Final)` and send it with
 `near.send_external_call(&call)`; `near.find_external_call(&call, heights)`
 finds a copy after a send that failed.
 
@@ -63,6 +63,66 @@ permission, so the conversions from the views can fail.
 | 0.34 | 0.35 |
 |---|---|
 | `AccessKey::from(view)`, `AccessKeyPermission::from(view)`, `view.into()` on an `AccessKeyView`, `AccessKeyDetails` or `AccessKeyPermissionView` | `AccessKey::try_from(view)?` (or `.try_into()?`), failing with `ActionViewConversionError::UnknownPermission { name }` for an `Unknown` permission |
+
+**Accounts are read with `view_account`.** `Near::balance`,
+`Near::account_exists`, `BalanceQuery`, `AccountExistsQuery` and
+`AccountBalance` are gone. `near.rpc().view_account(&id, block)` returns
+the `AccountView` they were built from, and fails with an `RpcError`
+rather than an `Error` (`?` still converts it). From a `SigningNear`, call
+`alice.near().rpc().view_account(..)`.
+
+| 0.34 | 0.35 |
+|---|---|
+| `near.balance(&id).await?` | `near.rpc().view_account(&id, Finality::Final).await?`, an `AccountView` |
+| `near.balance(&id).at(block).await?` | `near.rpc().view_account(&id, block).await?` |
+| `balance.total`, `.available`, `.locked`, `.storage_cost`, `.storage_usage` | `account.amount`, `account.available()`, `account.locked`, `account.storage_cost()`, `account.storage_usage` |
+| `balance.to_string()` (the available amount) | `account.available().to_string()` |
+| `AccountBalance::from(view)` | Read the `AccountView` directly, as above |
+| `near.account_exists(&id).await?` | `match near.rpc().view_account(&id, Finality::Final).await { Ok(_) => true, Err(RpcError::AccountNotFound { .. }) => false, Err(e) => return Err(e.into()) }` |
+| `Err(Error::Rpc(e))` with `RpcError::AccountNotFound` inside, from `near.balance(..)` | `Err(RpcError::AccountNotFound { .. })`, unboxed |
+
+**A client is configured on `NearBuilder` only.** `RpcClient`'s
+constructors and setters are gone, and so is `SigningNear::max_nonce_retries`;
+`Near::mainnet()`, `testnet()` and `custom(..)` take every setting, and
+`near.rpc()` is the configured `RpcClient`. `RpcTransport` has one method,
+`post_json`, which now takes the endpoint's headers.
+
+| 0.34 | 0.35 |
+|---|---|
+| `RpcClient::new(endpoint)` | `Near::custom(endpoint, chain_id).build()`, then `near.rpc()` |
+| `RpcClient::with_transport_and_retry_config(endpoint, transport, retry_config)` | `Near::custom(endpoint, chain_id).transport(transport).retry_config(retry_config).build()` |
+| `rpc.fallback(endpoint)`, `rpc.retry_config(config)` | `.fallback(endpoint)`, `.retry_config(config)` on the `NearBuilder` |
+| `rpc.url()` | `rpc.endpoints()[0].url()` |
+| `alice.max_nonce_retries(n)` | `Near::custom(endpoint, chain_id).max_nonce_retries(n).build().with_signer(alice.signer().clone())`, or the same on `Near::mainnet()` / `testnet()`. It opens its own connection; cached nonces are shared per chain, so its sends and `alice`'s don't collide |
+| `fn post_json(&self, url: &str, body: Vec<u8>)` in an `impl RpcTransport` | `fn post_json(&self, url: &str, headers: &[(String, String)], body: Vec<u8>)`; send `headers` with the request, or return a non-retryable `RpcError::Network` when it isn't empty and the transport can't |
+| `fn post_json_with_headers(&self, url, headers, body)` | Rename it `post_json` and delete the old `post_json` |
+| `transport.post_json(url, body)`, `transport.post_json_with_headers(url, headers, body)` | `transport.post_json(url, &[], body)`, `transport.post_json(url, headers, body)` |
+
+**No environment-variable loaders.** Which variables a program reads is
+its own configuration. `SigningNear::from_env`, `signer::from_env` and
+`signer::from_env_vars` are gone; read the variables and parse them, with
+your own error type (here `Box<dyn std::error::Error>`).
+
+| 0.34 | 0.35 |
+|---|---|
+| `signer::from_env()?` | `InMemorySigner::new(std::env::var("NEAR_ACCOUNT_ID")?.parse::<AccountId>()?, std::env::var("NEAR_PRIVATE_KEY")?.parse()?)` |
+| `signer::from_env_vars(account_var, key_var)?` | The same with `std::env::var(account_var)?` and `std::env::var(key_var)?` |
+| `SigningNear::from_env()?` with `NEAR_NETWORK` unset or `testnet` | `Near::testnet().build().with_signer(signer)`, with `signer` built as above |
+| `NEAR_NETWORK=mainnet` | `Near::mainnet()` |
+| `NEAR_NETWORK=<url>` with `NEAR_CHAIN_ID=<id>` | `Near::custom(url, id)` |
+| `NEAR_CHAIN_ID` with `mainnet` or `testnet` | `Near::custom("https://free.rpc.fastnear.com", id)` or `Near::custom("https://test.rpc.fastnear.com", id)`, the presets' endpoints |
+| `NEAR_MAX_NONCE_RETRIES=<n>` | `.max_nonce_retries(n)` on the builder, before `.build()` |
+
+**Another account through `near()`.** `SigningNear::with_signer` is gone;
+it was `alice.near().with_signer(signer)` at `alice`'s wait level.
+`SignedTransactionSend` loses its lifetime: it owns its copy of the
+transaction, so it and its future are `'static`.
+
+| 0.34 | 0.35 |
+|---|---|
+| `alice.with_signer(signer)` on a `SigningNear` (or `SigningNear<Final>`) | `alice.near().with_signer(signer)` |
+| `alice.with_signer(signer)` on a `SigningNear<W>` | `alice.near().with_signer(signer).wait_until::<W>()` |
+| `SignedTransactionSend<'tx>`, `SignedTransactionSend<'tx, W>` | `SignedTransactionSend`, `SignedTransactionSend<W>` |
 
 # Upgrading from near-kit 0.33 to 0.34
 

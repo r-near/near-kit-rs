@@ -432,7 +432,7 @@ struct Canned {
 }
 
 impl RpcTransport for Canned {
-    fn post_json(&self, _url: &str, body: Vec<u8>) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
+    fn post_json(&self, _url: &str, _headers: &[(String, String)], body: Vec<u8>) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
         let request: Value = serde_json::from_slice(&body).unwrap();
         let mut reply = (self.handler)(request["method"].as_str().unwrap(), &request["params"]);
         reply["jsonrpc"] = json!("2.0");
@@ -477,12 +477,11 @@ let near = Near::custom("http://mock", "mocknet")
     .retry_config(RetryConfig::none())
     .build();
 
-// Parsing: the balance is computed from the account view.
-let balance = near.balance(account!("alice.testnet")).await?;
-assert_eq!(balance.total, NearToken::from_near(5));
+// Parsing: the account view decodes the node's JSON.
+let account = near.rpc().view_account(&account!("alice.testnet"), near_kit::rpc::Finality::Final).await?;
+assert_eq!(account.amount, NearToken::from_near(5));
 
-// Error mapping: UNKNOWN_ACCOUNT becomes a typed error, and `false` here.
-assert!(!near.account_exists(account!("ghost.testnet")).await?);
+// Error mapping: UNKNOWN_ACCOUNT becomes a typed error.
 let error = near.rpc().view_account(&account!("ghost.testnet"), near_kit::rpc::Finality::Final).await.unwrap_err();
 assert!(matches!(error, near_kit::rpc::RpcError::AccountNotFound { .. }));
 

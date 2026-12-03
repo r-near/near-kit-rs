@@ -208,6 +208,7 @@ impl RpcTransport for Node {
     fn post_json(
         &self,
         _url: &str,
+        _headers: &[(String, String)],
         body: Vec<u8>,
     ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
         // A few hundred microseconds of latency, varying per request, so

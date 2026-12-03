@@ -126,25 +126,23 @@ Every loader reads the key once and returns a plain
 
 ### From the environment
 
-[`signer::from_env`](crate::signer::from_env) reads `NEAR_ACCOUNT_ID` and
-`NEAR_PRIVATE_KEY`; [`from_env_vars`](crate::signer::from_env_vars) reads
-variables you name, for a process that signs as several accounts. A missing
-variable is `Error::Config`, and a bad value is a parse error.
+Which variables a program reads is its own configuration, so near-kit has
+no loader for them. Parse an account ID and a key into an
+`InMemorySigner`, with your own error type:
 
 ```rust,no_run
+use near_kit::signer::InMemorySigner;
 use near_kit::*;
 
-# fn example() -> Result<(), Error> {
+# fn example() -> Result<(), Box<dyn std::error::Error>> {
 let near = Near::testnet().build();
-let alice = near.with_signer(signer::from_env()?);
-let relayer = near.with_signer(signer::from_env_vars("RELAYER_ACCOUNT_ID", "RELAYER_PRIVATE_KEY")?);
+let alice = near.with_signer(InMemorySigner::new(
+    std::env::var("NEAR_ACCOUNT_ID")?.parse::<AccountId>()?,
+    std::env::var("NEAR_PRIVATE_KEY")?.parse()?,
+));
 # Ok(())
 # }
 ```
-
-[`SigningNear::from_env`](crate::SigningNear::from_env) reads the same two
-variables plus the network settings, and builds the client too (see the
-[clients chapter](crate::guide::clients)).
 
 ### From a near-cli credentials file
 
@@ -272,7 +270,7 @@ alice
     .add_action(Action::transfer(NearToken::from_near(1)))
     .await?.result()?;
 
-let carol = alice.with_signer(carol);
+let carol = alice.near().with_signer(carol);
 # Ok(())
 # }
 ```

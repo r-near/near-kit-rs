@@ -30,13 +30,13 @@
 //! [`Sandbox::root_account`] is a `SigningNear` for the root account
 //! (`sandbox` unless [`root_account`](SandboxBuilder::root_account) sets
 //! another), funded at genesis. Sign as another account with
-//! `root.with_signer(signer)`, which reuses the connection. For code
-//! configured with an RPC URL and chain ID (such as
-//! `SigningNear::from_env`, through `NEAR_NETWORK` and `NEAR_CHAIN_ID`), the
-//! sandbox's are `root.near().rpc().url()` and `root.near().chain_id()`.
+//! `root.near().with_signer(signer)`, which reuses the connection. For code
+//! configured with an RPC URL and chain ID, the sandbox's are
+//! `root.near().rpc().endpoints()[0].url()` and `root.near().chain_id()`.
 //!
 //! ```rust,no_run
 //! use near_kit::protocol::Action;
+//! use near_kit::rpc::Finality;
 //! use near_kit::signer::{InMemorySigner, SecretKey};
 //! use near_kit::{NearToken, account};
 //! use near_kit_sandbox::Sandbox;
@@ -54,8 +54,8 @@
 //!     .await?
 //!     .result()?;
 //!
-//! let alice = root.with_signer(InMemorySigner::new(account!("alice.sandbox"), alice_key));
-//! let balance = alice.near().balance(alice.account_id()).await?;
+//! let alice = root.near().with_signer(InMemorySigner::new(account!("alice.sandbox"), alice_key));
+//! let account = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await?;
 //! # Ok(())
 //! # }
 //! ```
@@ -313,7 +313,7 @@ impl Sandbox {
     ///
     /// The root account is funded at genesis, so it can create and fund
     /// test accounts. For reads use `root_account().near()`; for another account,
-    /// `root_account().with_signer(signer)`.
+    /// `root_account().near().with_signer(signer)`.
     pub fn root_account(&self) -> SigningNear {
         self.near.with_signer(self.root_signer.clone())
     }
@@ -458,12 +458,12 @@ impl Sandbox {
 /// # Example
 ///
 /// ```rust,no_run
-/// use near_kit::rpc::RpcClient;
+/// use near_kit::Near;
 ///
 /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// let rpc = RpcClient::new("http://127.0.0.1:3030");
+/// let near = Near::custom("http://127.0.0.1:3030", "sandbox").build();
 /// near_kit_sandbox::patch_state(
-///     &rpc,
+///     near.rpc(),
 ///     serde_json::json!([
 ///         { "Data": { "account_id": "counter.sandbox", "data_key": "U1RBVEU=", "value": "AQAAAA==" } }
 ///     ]),
@@ -494,11 +494,11 @@ pub async fn patch_state(rpc: &RpcClient, records: serde_json::Value) -> Result<
 /// # Example
 ///
 /// ```rust,no_run
-/// use near_kit::rpc::RpcClient;
+/// use near_kit::Near;
 ///
 /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// let rpc = RpcClient::new("http://127.0.0.1:3030");
-/// near_kit_sandbox::fast_forward(&rpc, 1000).await?;
+/// let near = Near::custom("http://127.0.0.1:3030", "sandbox").build();
+/// near_kit_sandbox::fast_forward(near.rpc(), 1000).await?;
 /// # Ok(())
 /// # }
 /// ```
@@ -756,6 +756,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> near_kit::rpc::BoxFuture<'_, Result<near_kit::rpc::TransportResponse, RpcError>>
         {
@@ -768,23 +769,22 @@ mod tests {
         }
     }
 
-    fn recording_rpc() -> (RpcClient, Arc<Recorder>) {
+    fn recording_rpc() -> (Near, Arc<Recorder>) {
         let recorder = Arc::new(Recorder::default());
-        let rpc = RpcClient::with_transport_and_retry_config(
-            "http://127.0.0.1:3030",
-            recorder.clone(),
-            near_kit::rpc::RetryConfig::none(),
-        );
-        (rpc, recorder)
+        let near = Near::custom("http://127.0.0.1:3030", "sandbox")
+            .transport(recorder.clone())
+            .retry_config(near_kit::rpc::RetryConfig::none())
+            .build();
+        (near, recorder)
     }
 
     #[tokio::test]
     async fn patch_state_sends_the_records_twice() {
-        let (rpc, recorder) = recording_rpc();
+        let (near, recorder) = recording_rpc();
         let records = serde_json::json!([
             { "Data": { "account_id": "counter.sandbox", "data_key": "U1RBVEU=", "value": "AQAAAA==" } }
         ]);
-        patch_state(&rpc, records.clone()).await.unwrap();
+        patch_state(near.rpc(), records.clone()).await.unwrap();
 
         let requests = recorder.0.lock().unwrap();
         assert_eq!(requests.len(), 2);
@@ -796,8 +796,8 @@ mod tests {
 
     #[tokio::test]
     async fn fast_forward_sends_delta_height_once() {
-        let (rpc, recorder) = recording_rpc();
-        fast_forward(&rpc, 205).await.unwrap();
+        let (near, recorder) = recording_rpc();
+        fast_forward(near.rpc(), 205).await.unwrap();
 
         let requests = recorder.0.lock().unwrap();
         assert_eq!(requests.len(), 1);

@@ -418,7 +418,7 @@ pub enum RpcError {
     /// would: its `__external_call` failed, or the call is invalid (no
     /// contract, a state init that does not derive to the contract, an
     /// encoding over the protocol's `max_call_size`). A dry run
-    /// (`Near::view_external_call`) returns it, and so does a view call of
+    /// (`RpcClient::view_external_call`) returns it, and so does a view call of
     /// `__external_call`.
     ///
     /// Not retryable: the same call is refused again until the contract's
@@ -999,7 +999,7 @@ pub enum Error {
     /// when its send failed and its search found nothing. A contract
     /// that refuses a call usually leaves no copy at all: chunk producers
     /// run the call first and skip it. Dry-run it with
-    /// `Near::view_external_call` to see why.
+    /// `RpcClient::view_external_call` to see why.
     #[error(
         "no copy of the external call {call_hash} to {contract_id} was included at heights {}..={}",
         heights.start(),
@@ -1075,7 +1075,7 @@ impl From<OutcomeError> for Error {
 impl Error {
     /// The underlying [`RpcError`], if this is an [`Error::Rpc`].
     ///
-    /// Queries such as `Near::balance`, signed sends, and views converted with
+    /// Queries such as `Near::tx_status`, signed sends, and views converted with
     /// `?` or `Error::from` give an [`Error`](crate::Error), which boxes the
     /// RPC error. Use this to inspect it without matching through the box.
     ///

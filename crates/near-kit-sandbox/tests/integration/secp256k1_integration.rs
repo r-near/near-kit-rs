@@ -6,6 +6,7 @@
 
 use near_kit::protocol::Action;
 use near_kit::protocol::SignedDelegateAction;
+use near_kit::rpc::Finality;
 use near_kit::signer::{InMemorySigner, KeyType, SecretKey};
 use near_kit::transaction::{DelegateOptions, Final};
 use near_kit::*;
@@ -39,7 +40,13 @@ async fn test_secp256k1_signed_transfer_and_delegate_accepted_on_chain() {
         .with_signer(InMemorySigner::new(&sender_id, secp_key.clone()));
 
     // Plain transaction signed by the secp256k1 key.
-    let before = root_near.near().balance(&recipient_id).await.unwrap().total;
+    let before = root_near
+        .near()
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
+        .await
+        .unwrap()
+        .amount;
     sender_near
         .wait_until::<Final>()
         .transaction(&recipient_id)
@@ -48,7 +55,13 @@ async fn test_secp256k1_signed_transfer_and_delegate_accepted_on_chain() {
         .expect("secp256k1-signed transfer must be accepted on-chain")
         .result()
         .unwrap();
-    let after = root_near.near().balance(&recipient_id).await.unwrap().total;
+    let after = root_near
+        .near()
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
+        .await
+        .unwrap()
+        .amount;
     assert_eq!(after, before.saturating_add(NearToken::from_near(2)));
 
     // Delegate action signed by the secp256k1 key, relayed by root.
@@ -81,6 +94,12 @@ async fn test_secp256k1_signed_transfer_and_delegate_accepted_on_chain() {
         outcome.is_success(),
         "secp256k1 delegate action failed: {outcome:?}"
     );
-    let relayed = root_near.near().balance(&recipient_id).await.unwrap().total;
+    let relayed = root_near
+        .near()
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
+        .await
+        .unwrap()
+        .amount;
     assert_eq!(relayed, after.saturating_add(NearToken::from_near(3)));
 }

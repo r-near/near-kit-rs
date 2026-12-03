@@ -2,7 +2,7 @@
 
 use near_kit::NearToken;
 use near_kit::protocol::Action;
-use near_kit::rpc::SendTxResponse;
+use near_kit::rpc::{Finality, SendTxResponse};
 use near_kit::transaction::{Final, Included};
 use near_kit_sandbox::Sandbox;
 
@@ -85,10 +85,11 @@ async fn custom_chain_id_and_fast_forward() {
     assert_eq!(near.near().chain_id().as_str(), "pinet");
     assert!(
         near.near()
-            .balance(near_kit::account!("sandbox"))
+            .rpc()
+            .view_account(&near_kit::account!("sandbox"), Finality::Final)
             .await
             .expect("root balance")
-            .total
+            .amount
             > NearToken::from_near(1)
     );
 

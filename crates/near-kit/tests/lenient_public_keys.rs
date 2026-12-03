@@ -62,6 +62,7 @@ mod rpc {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             _body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let body = self.0.clone();

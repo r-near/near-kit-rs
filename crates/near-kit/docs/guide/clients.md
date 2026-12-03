@@ -12,6 +12,7 @@ for an account:
 
 ```rust,no_run
 use near_kit::protocol::Action;
+use near_kit::rpc::Finality;
 use near_kit::signer::InMemorySigner;
 use near_kit::*;
 
@@ -19,7 +20,7 @@ use near_kit::*;
 let near = Near::testnet().build();
 
 // Reads need no account.
-let balance = near.balance(account!("alice.testnet")).await?;
+let account = near.rpc().view_account(&account!("alice.testnet"), Finality::Final).await?;
 
 // Sends need a signer.
 let alice = near.with_signer(InMemorySigner::new(
@@ -32,7 +33,7 @@ alice
     .await?.result()?;
 
 // A SigningNear reads through the Near it was made from.
-let balance = alice.near().balance(alice.account_id()).await?;
+let account = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await?;
 # Ok(())
 # }
 ```
@@ -46,14 +47,15 @@ For several reads in a row, bind the read-only client once. `near()` only
 borrows a field, so this costs nothing:
 
 ```rust,no_run
+use near_kit::rpc::Finality;
 use near_kit::*;
 
 # async fn example(alice: &SigningNear) -> Result<(), Error> {
 let near = alice.near();
 let chain_id = near.chain_id();
-let balance = near.balance(alice.account_id()).await?;
-let bob = near.balance(account!("bob.testnet")).await?;
-# let _ = (chain_id, balance, bob);
+let account = near.rpc().view_account(alice.account_id(), Finality::Final).await?;
+let bob = near.rpc().view_account(&account!("bob.testnet"), Finality::Final).await?;
+# let _ = (chain_id, account, bob);
 # Ok(())
 # }
 ```
@@ -72,8 +74,8 @@ async fn height_and_balance(
 ) -> Result<(u64, NearToken), Error> {
     let near = client.as_ref();
     let height = near.rpc().block(Finality::Final).await?.header.height;
-    let balance = near.balance(account_id).at(height).await?;
-    Ok((height, balance.available))
+    let account = near.rpc().view_account(account_id, height).await?;
+    Ok((height, account.available()))
 }
 
 # async fn example(alice: SigningNear) -> Result<(), Error> {
@@ -117,6 +119,7 @@ connection. Build one `Near` per endpoint at startup and derive a
 request:
 
 ```rust,no_run
+use near_kit::rpc::Finality;
 use near_kit::signer::InMemorySigner;
 use near_kit::*;
 
@@ -129,17 +132,11 @@ let bob = near.with_signer(InMemorySigner::new(account!("bob.near"), bob_key));
 tokio::spawn({
     let alice = alice.clone();
     async move {
-        let _ = alice.near().balance(alice.account_id()).await;
+        let _ = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await;
     }
 });
 # }
 ```
-
-For CI and scripts, [`SigningNear::from_env`](crate::SigningNear::from_env)
-builds the whole thing from environment variables: `NEAR_ACCOUNT_ID` and
-`NEAR_PRIVATE_KEY` (required), `NEAR_NETWORK` (`mainnet`, `testnet` or an
-RPC URL; `testnet` if unset), `NEAR_CHAIN_ID` (required with an RPC URL,
-an override for `mainnet` and `testnet`) and `NEAR_MAX_NONCE_RETRIES`.
 
 ## Endpoints
 
@@ -155,7 +152,7 @@ use near_kit::Near;
 
 let near = Near::custom("https://rpc.mainnet.example.com", "mainnet").build();
 assert!(near.chain_id().is_mainnet());
-assert_eq!(near.rpc().url(), "https://rpc.mainnet.example.com");
+assert_eq!(near.rpc().endpoints()[0].url(), "https://rpc.mainnet.example.com");
 ```
 
 Use the network's real chain ID (`mainnet`, `testnet`, or your network's);
@@ -250,28 +247,25 @@ every call through a client:
 The [errors chapter](crate::guide::errors#retries) explains what each kind
 of retry covers.
 
-Two settings belong to the sender rather than the connection, and are set
-on a `SigningNear`, returning a new one for the same account:
+One setting belongs to the sender rather than the connection:
+[`wait_until::<W>()`](crate::SigningNear::wait_until) on a `SigningNear`
+returns one for the same account that waits for `W`, with `W`'s response
+type. The default is `Final`; see the
+[finality chapter](crate::guide::finality).
 
-- [`wait_until::<W>()`](crate::SigningNear::wait_until) picks how long sends
-  wait, and with it the response type. The default is `Final`; see the
-  [finality chapter](crate::guide::finality).
-- [`max_nonce_retries(n)`](crate::SigningNear::max_nonce_retries) overrides
-  the builder's value for this sender.
-
-[`with_signer(signer)`](crate::SigningNear::with_signer) on a `SigningNear`
-keeps both and changes only the account: a relayer set to `Included` signs
-as another account at `Included`. Through the read-only client,
-`alice.near().with_signer(signer)`, the wait level starts over at `Final`.
+To sign as another account over the same connection, go through the
+read-only client: `alice.near().with_signer(signer)` starts at `Final`,
+and `.wait_until::<W>()` on it picks the level again.
 
 ## Other RPC methods
 
 `Near` keeps the reads that add something on top of the RPC:
-[`balance`](crate::Near::balance) (computes the spendable amount),
-[`account_exists`](crate::Near::account_exists),
 [`view`](crate::Near::view) (decodes the result) and
 [`tx_status`](crate::Near::tx_status). Everything else is a method on
-[`near.rpc()`](crate::rpc::RpcClient), with typed responses:
+[`near.rpc()`](crate::rpc::RpcClient), with typed responses. An account's
+spendable balance is [`AccountView::available`](crate::rpc::AccountView::available),
+and a missing account is
+[`RpcError::AccountNotFound`](crate::rpc::RpcError::AccountNotFound):
 
 ```rust,no_run
 use near_kit::rpc::Finality;

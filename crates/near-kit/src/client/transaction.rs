@@ -613,10 +613,7 @@ impl PreparedTransaction {
 /// while [`wait_until`](Self::wait_until) selects a different wait level at compile time.
 ///
 /// The builder holds a copy of the signed transaction, made by
-/// `send_signed`, but keeps the `'tx` lifetime of the borrow it was made
-/// from, so the future produced by [`IntoFuture`] is not `'static`. To
-/// satisfy a `'static` bound (for example `tokio::spawn`), wrap the send in an
-/// `async move` block that owns the transaction.
+/// `send_signed`, so it and its future are `'static`.
 ///
 /// # Example
 ///
@@ -636,13 +633,13 @@ impl PreparedTransaction {
 /// # }
 /// ```
 #[must_use = "signed transactions are not sent unless awaited"]
-pub struct SignedTransactionSend<'tx, W: WaitLevel = crate::types::Final> {
+pub struct SignedTransactionSend<W: WaitLevel = crate::types::Final> {
     rpc: Arc<RpcClient>,
     signed_tx: SignedTransactionV1,
-    _marker: PhantomData<(&'tx (), W)>,
+    _marker: PhantomData<W>,
 }
 
-impl<'tx> SignedTransactionSend<'tx> {
+impl SignedTransactionSend {
     pub(crate) fn new(rpc: Arc<RpcClient>, signed_tx: SignedTransactionV1) -> Self {
         Self {
             rpc,
@@ -652,9 +649,9 @@ impl<'tx> SignedTransactionSend<'tx> {
     }
 }
 
-impl<'tx, W: WaitLevel> SignedTransactionSend<'tx, W> {
+impl<W: WaitLevel> SignedTransactionSend<W> {
     /// Select the execution wait level and corresponding response type.
-    pub fn wait_until<W2: WaitLevel>(self) -> SignedTransactionSend<'tx, W2> {
+    pub fn wait_until<W2: WaitLevel>(self) -> SignedTransactionSend<W2> {
         SignedTransactionSend {
             rpc: self.rpc,
             signed_tx: self.signed_tx,
@@ -663,9 +660,9 @@ impl<'tx, W: WaitLevel> SignedTransactionSend<'tx, W> {
     }
 }
 
-impl<'tx, W: WaitLevel> IntoFuture for SignedTransactionSend<'tx, W> {
+impl<W: WaitLevel> IntoFuture for SignedTransactionSend<W> {
     type Output = Result<W::Response, Error>;
-    type IntoFuture = super::transport::BoxFuture<'tx, Self::Output>;
+    type IntoFuture = super::transport::BoxFuture<'static, Self::Output>;
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
@@ -927,6 +924,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -1368,6 +1366,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -1590,11 +1589,12 @@ mod tests {
         fn post_json(
             &self,
             url: &str,
+            headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
             if request["method"] != "send_tx" {
-                return self.node.post_json(url, body);
+                return self.node.post_json(url, headers, body);
             }
             let signed = request["params"]["signed_tx_base64"].as_str().unwrap();
             self.sends
@@ -2163,6 +2163,7 @@ mod tests {
             fn post_json(
                 &self,
                 _url: &str,
+                _headers: &[(String, String)],
                 body: Vec<u8>,
             ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
                 let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -2336,6 +2337,7 @@ mod tests {
             fn post_json(
                 &self,
                 _url: &str,
+                _headers: &[(String, String)],
                 body: Vec<u8>,
             ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
                 let request: serde_json::Value = serde_json::from_slice(&body).unwrap();

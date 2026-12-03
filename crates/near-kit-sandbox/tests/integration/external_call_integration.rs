@@ -116,7 +116,8 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
     let call = ExternalCall::new(contract_id.clone(), b"ok-1".to_vec());
 
     let dry_run = near
-        .view_external_call(&call)
+        .rpc()
+        .view_external_call(&call, Finality::Final)
         .await
         .expect("the contract accepts the call");
     assert_eq!(dry_run.json::<String>().unwrap(), "ok");
@@ -127,7 +128,12 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         "a dry run writes nothing"
     );
 
-    let before = near.balance(&contract_id).await.expect("balance").total;
+    let before = near
+        .rpc()
+        .view_account(&contract_id, Finality::Final)
+        .await
+        .expect("balance")
+        .amount;
     let outcome = near
         .send_external_call(&call)
         .await
@@ -143,7 +149,12 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         stored_payload(near, &contract_id).await.as_deref(),
         Some(&b"ok-1"[..])
     );
-    let after = near.balance(&contract_id).await.expect("balance").total;
+    let after = near
+        .rpc()
+        .view_account(&contract_id, Finality::Final)
+        .await
+        .expect("balance")
+        .amount;
     assert!(after < before, "the contract pays for its call");
 
     // `tx` takes the unique id, with the contract as the sender; the
@@ -252,11 +263,10 @@ async fn refusals_are_typed() {
 
     let refused = ExternalCall::new(contract_id.clone(), b"r-1".to_vec());
     let err = near
-        .view_external_call(&refused)
-        .at(Finality::Optimistic)
+        .rpc()
+        .view_external_call(&refused, Finality::Optimistic)
         .await
         .expect_err("the contract refuses the call");
-    let err = err.as_rpc().expect("an RPC error");
     assert!(!err.is_retryable());
     match &err {
         RpcError::ExternalCallRefused {
@@ -294,20 +304,21 @@ async fn refusals_are_typed() {
     let mismatched = ExternalCall::new(contract_id.clone(), b"ok".to_vec())
         .with_state_init(UniversalStateInitV1::default());
     let err = near
-        .view_external_call(&mismatched)
+        .rpc()
+        .view_external_call(&mismatched, Finality::Final)
         .await
         .expect_err("a state init for another account");
     assert!(
         matches!(
-            err.as_rpc(),
-            Some(RpcError::ExternalCallRefused {
+            err,
+            RpcError::ExternalCallRefused {
                 error: Some(TxExecutionError::InvalidTxError(
                     InvalidTxError::ActionsValidation(
                         ActionsValidationError::InvalidUniversalStateInitReceiver { .. }
                     )
                 )),
                 ..
-            })
+            }
         ),
         "{err:?}"
     );
@@ -324,18 +335,19 @@ async fn refusals_are_typed() {
         "{err:?}"
     );
     let err = near
-        .view_external_call(&root_call)
+        .rpc()
+        .view_external_call(&root_call, Finality::Final)
         .await
         .expect_err("no contract");
     assert!(
         matches!(
-            err.as_rpc(),
-            Some(RpcError::ExternalCallRefused {
+            err,
+            RpcError::ExternalCallRefused {
                 error: Some(TxExecutionError::InvalidTxError(
                     InvalidTxError::ContractNotFound { .. }
                 )),
                 ..
-            })
+            }
         ),
         "{err:?}"
     );
@@ -430,12 +442,12 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
     // publish; wait until a dry run with the state init can load it.
     let mut dry_run = None;
     for _ in 0..50 {
-        match near.view_external_call(&call).await {
+        match near.rpc().view_external_call(&call, Finality::Final).await {
             Ok(result) => {
                 dry_run = Some(result);
                 break;
             }
-            Err(err) if matches!(err.as_rpc(), Some(RpcError::ExternalCallRefused { .. })) => {
+            Err(RpcError::ExternalCallRefused { .. }) => {
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             }
             Err(other) => panic!("{other:?}"),
@@ -480,7 +492,8 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
     // Once the account is initialized, a call's state init is ignored.
     let again =
         ExternalCall::new(account_id.clone(), b"ok-again".to_vec()).with_state_init(&state_init);
-    near.view_external_call(&again)
+    near.rpc()
+        .view_external_call(&again, Finality::Final)
         .await
         .expect("an initialized account accepts a call with a state init");
     let outcome = near
@@ -515,7 +528,8 @@ async fn the_size_limit_counts_the_whole_encoding() {
     let contract_id = contract(&sandbox, &root).await;
 
     let largest = call_of_size(&contract_id, 20480);
-    near.view_external_call(&largest)
+    near.rpc()
+        .view_external_call(&largest, Finality::Final)
         .await
         .expect("a call at the limit");
     let outcome = near
@@ -528,13 +542,14 @@ async fn the_size_limit_counts_the_whole_encoding() {
 
     let too_large = call_of_size(&contract_id, 20481);
     let err = near
-        .view_external_call(&too_large)
+        .rpc()
+        .view_external_call(&too_large, Finality::Final)
         .await
         .expect_err("a call over the limit");
     assert!(
         matches!(
-            err.as_rpc(),
-            Some(RpcError::ExternalCallRefused {
+            err,
+            RpcError::ExternalCallRefused {
                 error: Some(TxExecutionError::InvalidTxError(
                     InvalidTxError::TransactionSizeExceeded {
                         size: 20481,
@@ -543,7 +558,7 @@ async fn the_size_limit_counts_the_whole_encoding() {
                     }
                 )),
                 ..
-            })
+            }
         ),
         "{err:?}"
     );

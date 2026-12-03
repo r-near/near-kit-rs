@@ -1,9 +1,9 @@
 //! Transaction and message signing APIs.
 //!
 //! Keys, [`Signer`], [`InMemorySigner`], and [`RotatingSigner`] are re-exported
-//! from `near-kit-primitives`. [`from_env`] and `from_credentials` (feature
-//! `file-signer`) load a key once from the environment or a near-cli
-//! credentials directory into an [`InMemorySigner`]; `read_keyring` (feature
+//! from `near-kit-primitives`. `from_credentials` (feature `file-signer`)
+//! loads a key once from a near-cli credentials directory into an
+//! [`InMemorySigner`]; `read_keyring` (feature
 //! `keyring`) reads a near-cli-rs keyring entry: the secret key, and the seed
 //! phrase when there is one.
 //!
@@ -32,7 +32,6 @@
 //! # }
 //! ```
 
-pub use crate::client::{from_env, from_env_vars};
 pub use crate::error::KeyStoreError;
 #[doc(inline)]
 pub use near_kit_primitives::signer::{

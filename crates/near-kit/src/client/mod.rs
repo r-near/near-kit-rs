@@ -14,6 +14,7 @@ mod nonce_manager;
 mod query;
 #[cfg(feature = "rpc")]
 mod rpc;
+#[cfg(feature = "file-signer")]
 mod signer;
 #[cfg(feature = "rpc")]
 mod signing;
@@ -30,16 +31,15 @@ mod keyring;
 #[cfg(feature = "rpc")]
 pub use endpoint::RpcEndpoint;
 #[cfg(feature = "rpc")]
-pub use external_call::{ExternalCallDryRun, ExternalCallSend};
+pub use external_call::ExternalCallSend;
 #[cfg(feature = "rpc")]
 pub use near::{Near, NearBuilder};
 #[cfg(feature = "rpc")]
-pub use query::{AccountExistsQuery, BalanceQuery, TransactionStatusQuery};
+pub use query::TransactionStatusQuery;
 #[cfg(feature = "rpc")]
 pub use rpc::{RetryConfig, RpcClient};
 #[cfg(feature = "file-signer")]
 pub use signer::{from_credentials, from_credentials_file};
-pub use signer::{from_env, from_env_vars};
 #[cfg(feature = "rpc")]
 pub use signing::SigningNear;
 #[cfg(feature = "rpc")]

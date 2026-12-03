@@ -19,7 +19,7 @@ use crate::Tx;
 /// A [`Near`] client with a signer: sends transactions as the signer's
 /// account.
 ///
-/// Get one from [`Near::with_signer`] or [`SigningNear::from_env`]. It holds
+/// Get one from [`Near::with_signer`]. It holds
 /// the `Near` (shared RPC connection) and the signer behind `Arc`s, so
 /// cloning is cheap; nonces live in a process-wide cache, so clones and
 /// separately created clients for the same key don't collide.
@@ -41,6 +41,7 @@ use crate::Tx;
 /// ```rust,no_run
 /// use near_kit::*;
 /// use near_kit::protocol::Action;
+/// use near_kit::rpc::Finality;
 /// use near_kit::signer::InMemorySigner;
 /// use near_kit::transaction::Included;
 ///
@@ -57,7 +58,7 @@ use crate::Tx;
 /// let alice_fast = alice.wait_until::<Included>();
 ///
 /// // Reads go through the read-only client.
-/// let balance = alice.near().balance(alice.account_id()).await?;
+/// let account = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await?;
 /// # Ok(())
 /// # }
 /// ```
@@ -74,8 +75,8 @@ use crate::Tx;
 /// ) -> Result<(u64, NearToken), Error> {
 ///     let near = client.as_ref();
 ///     let height = near.rpc().block(Finality::Final).await?.header.height;
-///     let balance = near.balance(account_id).at(height).await?;
-///     Ok((height, balance.available))
+///     let account = near.rpc().view_account(account_id, height).await?;
+///     Ok((height, account.available()))
 /// }
 ///
 /// # async fn example(alice: SigningNear) -> Result<(), Error> {
@@ -108,90 +109,6 @@ impl<W: WaitLevel> fmt::Debug for SigningNear<W> {
             .field("wait_until", &W::STATUS)
             .field("near", &self.near)
             .finish()
-    }
-}
-
-impl SigningNear {
-    /// Create a signing client from environment variables.
-    ///
-    /// Reads:
-    /// - `NEAR_ACCOUNT_ID` and `NEAR_PRIVATE_KEY` (required): the account and
-    ///   its private key (e.g. `"ed25519:..."`).
-    /// - `NEAR_NETWORK` (optional): `"mainnet"`, `"testnet"`, or a custom RPC
-    ///   URL. Defaults to `"testnet"`.
-    /// - `NEAR_CHAIN_ID`: the chain ID. Required when `NEAR_NETWORK` is a
-    ///   URL; optional for `"mainnet"` and `"testnet"`, where it overrides the
-    ///   preset's chain ID.
-    /// - `NEAR_MAX_NONCE_RETRIES` (optional): number of retries on
-    ///   `InvalidNonce` errors. `0` means no retries. Defaults to `3`.
-    ///
-    /// The signer comes from [`signer::from_env`](crate::signer::from_env).
-    /// For a read-only client, build a [`Near`] instead.
-    ///
-    /// # Example
-    ///
-    /// ```bash
-    /// export NEAR_NETWORK=https://rpc.pinet.near.org
-    /// export NEAR_CHAIN_ID=pinet
-    /// export NEAR_ACCOUNT_ID=alice.testnet
-    /// export NEAR_PRIVATE_KEY=ed25519:...
-    /// export NEAR_MAX_NONCE_RETRIES=10
-    /// ```
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::protocol::Action;
-    /// # async fn example() -> Result<(), near_kit::Error> {
-    /// let alice = SigningNear::from_env()?;
-    /// alice
-    ///     .transaction(account!("bob.testnet"))
-    ///     .add_action(Action::transfer(NearToken::from_near(1)))
-    ///     .await?.result()?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if:
-    /// - `NEAR_ACCOUNT_ID` or `NEAR_PRIVATE_KEY` is missing
-    /// - `NEAR_ACCOUNT_ID` or `NEAR_PRIVATE_KEY` is invalid
-    /// - `NEAR_NETWORK` is a URL and `NEAR_CHAIN_ID` is not set
-    ///   ([`Error::Config`])
-    /// - `NEAR_MAX_NONCE_RETRIES` is set but not a valid integer
-    pub fn from_env() -> Result<SigningNear, Error> {
-        let network = std::env::var("NEAR_NETWORK").ok();
-        let mut chain_id_override = std::env::var("NEAR_CHAIN_ID").ok();
-        let signer = crate::signer::from_env()?;
-
-        let mut builder = match network.as_deref() {
-            Some("mainnet") => Near::mainnet(),
-            Some("testnet") | None => Near::testnet(),
-            Some(url) => {
-                let chain_id = chain_id_override.take().ok_or_else(|| {
-                    Error::Config(format!(
-                        "NEAR_NETWORK is the URL {url}, so NEAR_CHAIN_ID must be set"
-                    ))
-                })?;
-                Near::custom(url, chain_id)
-            }
-        };
-
-        // NEAR_CHAIN_ID also overrides the mainnet/testnet presets.
-        if let Some(id) = chain_id_override {
-            builder = builder.chain_id(id);
-        }
-
-        if let Ok(retries) = std::env::var("NEAR_MAX_NONCE_RETRIES") {
-            let retries: u32 = retries.parse().map_err(|_| {
-                Error::Config(format!(
-                    "NEAR_MAX_NONCE_RETRIES must be a non-negative integer, got: {retries}"
-                ))
-            })?;
-            builder = builder.max_nonce_retries(retries);
-        }
-
-        Ok(builder.build().with_signer(signer))
     }
 }
 
@@ -275,82 +192,12 @@ impl<W: WaitLevel> SigningNear<W> {
         SigningNear::new(self.near.clone(), self.signer.clone())
     }
 
-    /// Set how many times a transaction is re-signed and re-sent after an
-    /// `InvalidNonce`, `NonceTooLarge` or `Expired` error. `0` sends once.
-    ///
-    /// Like the wait level, this is sender policy: it applies to every
-    /// transaction this client sends, and doesn't change the [`Near`] it was
-    /// created from. The default is that `Near`'s setting (`3` unless
-    /// configured).
-    ///
-    /// # Example
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::transaction::Included;
-    /// # fn example(relayer: SigningNear) {
-    /// // A relayer that keeps retrying and returns once included.
-    /// let relayer = relayer.max_nonce_retries(u32::MAX).wait_until::<Included>();
-    /// # }
-    /// ```
-    ///
-    /// # One transaction with its own limit
-    ///
-    /// Set it on a clone and start the transaction from that. Cloning a
-    /// `SigningNear` is cheap: it copies three `Arc`s (the RPC connection,
-    /// the node's genesis hash and the signer), the chain ID and the retry
-    /// limit. The clone sends over the same connection and draws from the
-    /// same nonce sequence, and `alice` keeps its own limit:
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::protocol::Action;
-    /// # async fn example(alice: SigningNear) -> Result<(), Error> {
-    /// alice
-    ///     .clone()
-    ///     .max_nonce_retries(10)
-    ///     .transaction(account!("bob.testnet"))
-    ///     .add_action(Action::transfer(NearToken::from_near(1)))
-    ///     .await?
-    ///     .result()?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn max_nonce_retries(mut self, retries: u32) -> Self {
-        self.near.max_nonce_retries = retries;
-        self
-    }
-
-    /// The same sender settings, signing as another account.
-    ///
-    /// The result keeps this client's connection, wait level `W` and
-    /// [`max_nonce_retries`](Self::max_nonce_retries); only the signer
-    /// changes. [`near()`](Self::near)`.with_signer(signer)` signs as
-    /// `signer` too, but starts from the read-only client, so it waits for
-    /// the default [`Final`].
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::signer::{InMemorySigner, SecretKey};
-    /// # use near_kit::transaction::Included;
-    /// # fn example(relayer: SigningNear, bob_key: SecretKey) {
-    /// let relayer = relayer.max_nonce_retries(10).wait_until::<Included>();
-    ///
-    /// // Signs as bob, still waits for `Included` and retries up to 10 times.
-    /// let bob: SigningNear<Included> =
-    ///     relayer.with_signer(InMemorySigner::new(account!("bob.testnet"), bob_key));
-    /// # }
-    /// ```
-    pub fn with_signer(&self, signer: impl Signer + 'static) -> SigningNear<W> {
-        SigningNear::new(self.near.clone(), Arc::new(signer))
-    }
-
     /// Start a transaction to `receiver_id`.
     ///
     /// Add actions with [`Tx::add_action`] and `.await` the result. Awaiting
     /// checks the transaction, signs it with a fresh nonce, sends it, retries
     /// `InvalidNonce` / `NonceTooLarge` / `Expired` rejections up to
-    /// [`max_nonce_retries`](Self::max_nonce_retries), and waits for this
+    /// [`max_nonce_retries`](crate::NearBuilder::max_nonce_retries), and waits for this
     /// client's level `W`, so it resolves to `W::Response`. Pick another
     /// level for one transaction with [`Tx::wait_until`]. An action whose
     /// arguments fail to encode is kept and returned from `.await` as
@@ -709,29 +556,6 @@ mod tests {
     }
 
     #[test]
-    fn max_nonce_retries_is_per_sender() {
-        let alice = alice();
-        let relayer = alice.clone().max_nonce_retries(u32::MAX);
-        assert_eq!(relayer.near().max_nonce_retries, u32::MAX);
-        assert_eq!(alice.near().max_nonce_retries, 3);
-        let included = relayer.wait_until::<Included>();
-        assert_eq!(included.near().max_nonce_retries, u32::MAX);
-    }
-
-    #[test]
-    fn with_signer_keeps_the_wait_level_and_nonce_retries() {
-        let bob = InMemorySigner::new(account!("bob.testnet"), ALICE_KEY.parse().unwrap());
-        let relayer = alice().max_nonce_retries(7).wait_until::<Included>();
-
-        let swapped: SigningNear<Included> = relayer.with_signer(bob);
-        assert_eq!(swapped.account_id().as_str(), "bob.testnet");
-        assert_eq!(swapped.near().max_nonce_retries, 7);
-        assert_eq!(swapped.near().rpc().url(), relayer.near().rpc().url());
-        // The client it came from still signs as alice.
-        assert_eq!(relayer.account_id().as_str(), "alice.testnet");
-    }
-
-    #[test]
     fn debug_shows_account_and_wait_level() {
         let debug = format!("{:?}", alice());
         assert!(debug.contains("alice.testnet"), "{debug}");
@@ -761,134 +585,5 @@ mod tests {
             alice.contract::<NonFungibleToken>(&nft_id).contract_id(),
             &nft_id
         );
-    }
-
-    // Environment variable tests are consolidated into a single test because
-    // they modify global state and would race with each other if run in
-    // parallel. Each scenario is tested sequentially within this test.
-    #[test]
-    fn test_from_env_scenarios() {
-        fn clear_env() {
-            // SAFETY: This is a test and we control the execution
-            unsafe {
-                std::env::remove_var("NEAR_CHAIN_ID");
-                std::env::remove_var("NEAR_NETWORK");
-                std::env::remove_var("NEAR_ACCOUNT_ID");
-                std::env::remove_var("NEAR_PRIVATE_KEY");
-                std::env::remove_var("NEAR_MAX_NONCE_RETRIES");
-            }
-        }
-        fn set(key: &str, value: &str) {
-            // SAFETY: as above
-            unsafe { std::env::set_var(key, value) }
-        }
-        fn set_credentials() {
-            set("NEAR_ACCOUNT_ID", "alice.testnet");
-            set("NEAR_PRIVATE_KEY", ALICE_KEY);
-        }
-        fn expect_error_mentioning(needle: &str) {
-            let err = SigningNear::from_env().expect_err("expected an error");
-            assert!(err.to_string().contains(needle), "{needle}: {err}");
-        }
-
-        // No vars: a signing client needs credentials.
-        clear_env();
-        expect_error_mentioning("NEAR_ACCOUNT_ID and NEAR_PRIVATE_KEY");
-
-        // Credentials only: testnet with default retries.
-        clear_env();
-        set_credentials();
-        {
-            let near = SigningNear::from_env().unwrap();
-            assert_eq!(near.account_id().as_str(), "alice.testnet");
-            assert!(near.near().chain_id().is_testnet());
-            assert!(
-                near.near().rpc().url().contains("test")
-                    || near.near().rpc().url().contains("fastnear"),
-                "Expected testnet URL, got: {}",
-                near.near().rpc().url()
-            );
-            assert_eq!(near.near().max_nonce_retries, 3);
-        }
-
-        // Mainnet network
-        clear_env();
-        set_credentials();
-        set("NEAR_NETWORK", "mainnet");
-        {
-            let near = SigningNear::from_env().unwrap();
-            assert!(near.near().chain_id().is_mainnet());
-        }
-
-        // Custom URL without NEAR_CHAIN_ID: a config error, no "custom" default
-        clear_env();
-        set_credentials();
-        set("NEAR_NETWORK", "https://custom-rpc.example.com");
-        {
-            let err = SigningNear::from_env().expect_err("expected an error");
-            assert!(
-                matches!(&err, Error::Config(msg) if msg.contains("NEAR_CHAIN_ID")),
-                "{err:?}"
-            );
-        }
-
-        // Account without key
-        clear_env();
-        set("NEAR_ACCOUNT_ID", "alice.testnet");
-        expect_error_mentioning("NEAR_PRIVATE_KEY");
-
-        // Key without account
-        clear_env();
-        set("NEAR_PRIVATE_KEY", ALICE_KEY);
-        expect_error_mentioning("NEAR_ACCOUNT_ID");
-
-        // Invalid key
-        clear_env();
-        set_credentials();
-        set("NEAR_PRIVATE_KEY", "not-a-key");
-        assert!(SigningNear::from_env().is_err());
-
-        // Custom max_nonce_retries, including zero
-        for (value, expected) in [("10", 10), ("0", 0)] {
-            clear_env();
-            set_credentials();
-            set("NEAR_MAX_NONCE_RETRIES", value);
-            let near = SigningNear::from_env().unwrap();
-            assert_eq!(near.near().max_nonce_retries, expected);
-        }
-
-        // Invalid max_nonce_retries
-        clear_env();
-        set_credentials();
-        set("NEAR_MAX_NONCE_RETRIES", "abc");
-        expect_error_mentioning("NEAR_MAX_NONCE_RETRIES");
-
-        // NEAR_CHAIN_ID overrides chain_id for a custom network
-        clear_env();
-        set_credentials();
-        set("NEAR_NETWORK", "https://rpc.pinet.near.org");
-        set("NEAR_CHAIN_ID", "pinet");
-        {
-            let near = SigningNear::from_env().unwrap();
-            assert_eq!(near.near().rpc().url(), "https://rpc.pinet.near.org");
-            assert_eq!(near.near().chain_id().as_str(), "pinet");
-        }
-
-        // NEAR_CHAIN_ID without NEAR_NETWORK keeps the testnet RPC
-        clear_env();
-        set_credentials();
-        set("NEAR_CHAIN_ID", "my-chain");
-        {
-            let near = SigningNear::from_env().unwrap();
-            assert!(
-                near.near().rpc().url().contains("test")
-                    || near.near().rpc().url().contains("fastnear"),
-                "Expected testnet URL, got: {}",
-                near.near().rpc().url()
-            );
-            assert_eq!(near.near().chain_id().as_str(), "my-chain");
-        }
-
-        clear_env();
     }
 }
