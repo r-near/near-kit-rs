@@ -44,7 +44,8 @@ too. A nonce that is never used leaves a gap, which the chain doesn't mind.
 ## Nonce retries
 
 When the node rejects a send for one of these reasons, the send signs again
-and sends again:
+and sends again. That holds whether the RPC rejects it up front or the chunk
+rejects it when applied, which an executed wait level reports as an outcome:
 
 | Rejection | Cause | What the retry does |
 |---|---|---|
