@@ -1447,14 +1447,15 @@ impl FinalExecutionOutcome {
     }
 
     /// Get total gas used across all receipts.
+    ///
+    /// Saturates at `u64::MAX` gas rather than overflowing on values a node
+    /// could never report.
     pub fn total_gas_used(&self) -> Gas {
-        let tx_gas = self.transaction_outcome.outcome.gas_burnt.as_gas();
-        let receipt_gas: u64 = self
-            .receipts_outcome
+        self.receipts_outcome
             .iter()
-            .map(|r| r.outcome.gas_burnt.as_gas())
-            .sum();
-        Gas::from_gas(tx_gas + receipt_gas)
+            .fold(self.transaction_outcome.outcome.gas_burnt, |total, r| {
+                total.saturating_add(r.outcome.gas_burnt)
+            })
     }
 
     /// The return value as raw bytes, or the failure as an `Err`.
@@ -4029,6 +4030,23 @@ mod tests {
 
         // An outcome from `send_tx` with no receipt outcomes has none either.
         assert_eq!(make_success_outcome("").receipt_failures().count(), 0);
+    }
+
+    #[test]
+    fn total_gas_used_sums_and_saturates() {
+        let success = serde_json::json!({"SuccessValue": ""});
+        let with_gas = |gas: [u64; 3]| {
+            let mut json = outcome_json(success.clone(), &[success.clone(), success.clone()], &[]);
+            json["transaction_outcome"]["outcome"]["gas_burnt"] = gas[0].into();
+            json["receipts_outcome"][0]["outcome"]["gas_burnt"] = gas[1].into();
+            json["receipts_outcome"][1]["outcome"]["gas_burnt"] = gas[2].into();
+            serde_json::from_value::<FinalExecutionOutcome>(json).unwrap()
+        };
+        assert_eq!(with_gas([1, 2, 3]).total_gas_used(), Gas::from_gas(6));
+        // Untrusted RPC JSON can't make it panic in debug or wrap in release.
+        for gas in [[u64::MAX, 1, 0], [1, u64::MAX, u64::MAX]] {
+            assert_eq!(with_gas(gas).total_gas_used(), Gas::from_gas(u64::MAX));
+        }
     }
 
     fn make_success_outcome(base64_value: &str) -> FinalExecutionOutcome {
