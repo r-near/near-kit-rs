@@ -593,7 +593,7 @@ usdc.transfer(&bob, 25 * scale / 10, Some("invoice 42".into())).await?.result()?
 |---|---|---|
 | [`transfer(to, amount, memo)`](crate::standards::FungibleTokenClient::transfer) | `ft_transfer` | 30 Tgas, 1 yoctoNEAR |
 | [`transfer_call(to, amount, memo, msg)`](crate::standards::FungibleTokenClient::transfer_call) | `ft_transfer_call`, which calls `ft_on_transfer` on the receiver | 100 Tgas, 1 yoctoNEAR |
-| [`storage_deposit(account, deposit, registration_only)`](crate::standards::FungibleTokenClient::storage_deposit) | `storage_deposit` (NEP-145): `true` registers and refunds the rest, `false` keeps the deposit, to top up | 30 Tgas, `deposit` |
+| [`storage_deposit(account, deposit, registration_only)`](crate::standards::FungibleTokenClient::storage_deposit) | `storage_deposit` (NEP-145): `true` registers and refunds the rest, `false` keeps the deposit (up to the bounds' `max`), to top up | 30 Tgas, `deposit` |
 
 The 1 yoctoNEAR deposit is what NEP-141 requires, so that a function-call
 access key can't move tokens. Each method returns a `Call`, so `.gas(..)`

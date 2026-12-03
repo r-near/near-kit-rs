@@ -43,7 +43,7 @@ supplies are `U128` strings, which the NFT client decoded as `u64`.
 | `token.balance_of(&id).await?` (and every other token view) reads at optimistic finality | The same code reads the final block; `token.balance_of(&id).at(Finality::Optimistic).await?` for the old read, for instance right after an `ExecutedOptimistic` send |
 | `let meta: &FtMetadata = token.metadata().await?;` (cached; also `storage_balance_bounds()` and `NftContractMetadata`) | `let meta: FtMetadata = token.metadata().await?;`, owned and read on every call: keep it if you need it again |
 | `let supply: u64 = nft.total_supply().await?;` (also `supply_for_owner`) | `let supply: u128 = nft.total_supply().await?;`, or `u64::try_from(nft.total_supply().await?)?` |
-| `token.storage_deposit(&id, deposit)` (always `registration_only: true`) | `token.storage_deposit(&id, deposit, true)`; `false` keeps the whole deposit, to top up |
+| `token.storage_deposit(&id, deposit)` (always `registration_only: true`) | `token.storage_deposit(&id, deposit, true)`; `false` keeps the deposit, up to the contract's `max`, to top up |
 | `nft.transfer_with_approval(to, token_id, approval_id)` | `nft.transfer_with_approval(to, token_id, approval_id, None)`, or `Some(memo)` |
 | `token.owner_id: String`, `approved_account_ids: Option<HashMap<String, u64>>` on `NftToken` | `AccountId` and `Option<HashMap<AccountId, u64>>`; `token.owner_id.as_str()` for the text |
 | A helper generic over `C: Viewer` that calls token views | `C: Viewer + Clone`, as for a generated client's views (`&B` and `Arc<B>` are `Clone`) |
