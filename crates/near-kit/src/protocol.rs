@@ -8,24 +8,22 @@
 #[doc(inline)]
 pub use near_kit_primitives::protocol::{
     AccessKey, AccessKeyPermission, Action, ActionError, ActionErrorKind, ActionsValidationError,
-    AddKeyAction, CompilationError, CreateAccountAction, DecodeDelegateError, DelegateAction,
-    DelegateActionV2, DeleteAccountAction, DeleteKeyAction, DeployContractAction,
-    DeployGlobalContractAction, DepositCostFailureReason, DeterministicStateInitAction,
-    EXTERNAL_CALL_METHOD, ExternalCall, ExternalCallChunkLimit, FunctionCallAction,
-    FunctionCallError, FunctionCallPermission, GasKeyInfo, GlobalContractId, HostError,
-    InvalidAccessKeyError, InvalidTxError, MethodResolveError, MissingTrieValue,
-    MissingTrieValueContext, NonDelegateAction, Nonce, NonceIndex, NonceMode, PrepareError,
-    PublishMode, ReceiptValidationError, SignedDelegateAction, SignedTransaction,
-    SignedTransactionV1, StakeAction, StateInit, StateInitV1, StorageError, Transaction,
-    TransactionNonce, TransactionV1, TransferAction, TransferToGasKeyAction, TxExecutionError,
-    UniversalStateInitAction, UnknownError, UseGlobalContractAction,
+    AddKeyAction, CompilationError, CreateAccountAction, DelegateAction, DelegateActionV2,
+    DeleteAccountAction, DeleteKeyAction, DeployContractAction, DeployGlobalContractAction,
+    DepositCostFailureReason, DeterministicStateInitAction, EXTERNAL_CALL_METHOD, ExternalCall,
+    ExternalCallChunkLimit, FunctionCallAction, FunctionCallError, FunctionCallPermission,
+    GasKeyInfo, GlobalContractId, HostError, InvalidAccessKeyError, InvalidTxError,
+    MethodResolveError, MissingTrieValue, MissingTrieValueContext, NonDelegateAction, Nonce,
+    NonceIndex, NonceMode, PrepareError, PublishMode, ReceiptValidationError, SignedDelegateAction,
+    SignedTransaction, SignedTransactionV1, StakeAction, StateInit, StateInitV1, StorageError,
+    Transaction, TransactionNonce, TransactionV1, TransferAction, TransferToGasKeyAction,
+    TxExecutionError, UniversalStateInitAction, UnknownError, UseGlobalContractAction,
     VersionedDelegateActionPayload, VersionedSignedDelegateAction, VersionedTransaction, WasmTrap,
     WithdrawFromGasKeyAction, derive_deterministic_account_id,
 };
 #[doc(inline)]
 pub use near_kit_primitives::protocol::{
-    ActionViewConversionError, DecodeTransactionError, ParseAccountIdError, ParseHashError,
-    StateInitError,
+    ActionViewConversionError, DecodeError, ParseAccountIdError, ParseHashError, StateInitError,
 };
 
 /// near-kit re-exports this from

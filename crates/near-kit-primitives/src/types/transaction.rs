@@ -21,7 +21,7 @@ use base64::prelude::*;
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use super::{AccountId, Action, CryptoHash, PublicKey, SecretKey, Signature};
-use crate::error::DecodeTransactionError;
+use crate::error::DecodeError;
 
 /// Nonce value type, matching nearcore's `Nonce` (`u64`).
 pub type Nonce = u64;
@@ -187,17 +187,17 @@ impl SignedTransaction {
     /// let bytes = signed.to_bytes();
     /// let decoded = SignedTransaction::from_bytes(&bytes)?;
     /// assert_eq!(decoded, signed);
-    /// # Ok::<(), near_kit_primitives::protocol::DecodeTransactionError>(())
+    /// # Ok::<(), near_kit_primitives::protocol::DecodeError>(())
     /// ```
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeTransactionError> {
-        borsh::from_slice(bytes).map_err(DecodeTransactionError::Borsh)
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError> {
+        borsh::from_slice(bytes).map_err(DecodeError::Borsh)
     }
 
     /// Deserialize from base64 (round-trips [`to_base64`](Self::to_base64)).
-    pub fn from_base64(s: &str) -> Result<Self, DecodeTransactionError> {
+    pub fn from_base64(s: &str) -> Result<Self, DecodeError> {
         let bytes = BASE64_STANDARD
             .decode(s)
-            .map_err(|e| DecodeTransactionError::Base64(e.to_string()))?;
+            .map_err(|e| DecodeError::Base64(e.to_string()))?;
         Self::from_bytes(&bytes)
     }
 }
@@ -555,15 +555,15 @@ impl SignedTransactionV1 {
     }
 
     /// Deserialize from bytes (round-trips [`to_bytes`](Self::to_bytes)).
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeTransactionError> {
-        borsh::from_slice(bytes).map_err(DecodeTransactionError::Borsh)
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError> {
+        borsh::from_slice(bytes).map_err(DecodeError::Borsh)
     }
 
     /// Deserialize from base64 (round-trips [`to_base64`](Self::to_base64)).
-    pub fn from_base64(s: &str) -> Result<Self, DecodeTransactionError> {
+    pub fn from_base64(s: &str) -> Result<Self, DecodeError> {
         let bytes = BASE64_STANDARD
             .decode(s)
-            .map_err(|e| DecodeTransactionError::Base64(e.to_string()))?;
+            .map_err(|e| DecodeError::Base64(e.to_string()))?;
         Self::from_bytes(&bytes)
     }
 }

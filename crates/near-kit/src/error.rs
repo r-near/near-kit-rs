@@ -13,9 +13,7 @@ use crate::types::{
 // near-kit through the facade modules). They are imported here so the
 // `From` impls below, and `crate::error::*` paths elsewhere, keep working.
 pub(crate) use near_kit_primitives::ContractError;
-pub(crate) use near_kit_primitives::protocol::{
-    DecodeDelegateError, DecodeTransactionError, ParseAccountIdError,
-};
+pub(crate) use near_kit_primitives::protocol::{DecodeError, ParseAccountIdError};
 pub(crate) use near_kit_primitives::rpc::OutcomeError;
 pub(crate) use near_kit_primitives::signer::{ParseKeyError, SignerError};
 pub(crate) use near_kit_primitives::transaction::CodecError;
@@ -966,14 +964,10 @@ pub enum Error {
     #[error(transparent)]
     Outcome(OutcomeError),
 
-    /// A signed transaction failed to decode from base64 or Borsh.
+    /// A signed transaction, signed delegate action or external call failed
+    /// to decode from base64 or Borsh (`from_base64`, `from_bytes`).
     #[error(transparent)]
-    Decode(#[from] DecodeTransactionError),
-
-    /// A signed delegate action failed to decode from base64 or Borsh
-    /// (`SignedDelegateAction::from_base64` and the V2 equivalent).
-    #[error(transparent)]
-    DecodeDelegate(#[from] DecodeDelegateError),
+    Decode(#[from] DecodeError),
 
     /// The signer could not sign, or could not be built (for example an
     /// invalid seed phrase).
@@ -1458,39 +1452,36 @@ mod tests {
         }
         let err = decode("!!").unwrap_err();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Base64(_))),
+            matches!(&err, Error::Decode(DecodeError::Base64(_))),
             "{err:?}"
         );
-        assert!(
-            err.to_string().starts_with("base64 decode error: "),
-            "{err}"
-        );
+        assert!(err.to_string().starts_with("Invalid base64: "), "{err}");
 
         // Valid base64, not a borsh-encoded signed delegate action.
         let err = decode("AQID").unwrap_err();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Borsh(_))),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_))),
             "{err:?}"
         );
 
         let err: Error = crate::protocol::VersionedSignedDelegateAction::from_base64("!!")
             .unwrap_err()
             .into();
-        assert!(matches!(err, Error::DecodeDelegate(_)), "{err:?}");
+        assert!(matches!(err, Error::Decode(_)), "{err:?}");
 
         // `from_bytes` returns the same error type, so `?` converts it too.
         let err: Error = crate::protocol::SignedDelegateAction::from_bytes(&[1, 2, 3])
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Borsh(_))),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_))),
             "{err:?}"
         );
         let err: Error = crate::protocol::VersionedSignedDelegateAction::from_bytes(&[1, 2, 3])
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Borsh(_))),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_))),
             "{err:?}"
         );
     }
@@ -1501,7 +1492,7 @@ mod tests {
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::Decode(DecodeTransactionError::Base64(_)))
+            matches!(&err, Error::Decode(DecodeError::Base64(_)))
                 && err.to_string().starts_with("Invalid base64: "),
             "{err:?}"
         );
@@ -1510,10 +1501,8 @@ mod tests {
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::Decode(DecodeTransactionError::Borsh(_)))
-                && err
-                    .to_string()
-                    .starts_with("Failed to deserialize signed transaction: "),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_)))
+                && err.to_string().starts_with("Invalid borsh: "),
             "{err:?}"
         );
     }

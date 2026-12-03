@@ -184,6 +184,9 @@ same thing, or no users, are gone.
 | `near.chain_id().is_mainnet()`, `.is_testnet()` | `near.chain_id() == "mainnet"`, `near.chain_id() == "testnet"` |
 | `Near::custom(url, ChainId::new(id))` | `Near::custom(url, id)`; it takes `impl Into<String>` |
 | `ChainId::from(sender.chain_id()).is_mainnet()` | `sender.chain_id() == "mainnet"` |
+| `DecodeTransactionError`, `DecodeDelegateError` | `near_kit::protocol::DecodeError`, with the same `Base64(String)` and `Borsh(std::io::Error)` variants; `ExternalCall::from_base64` returns it too |
+| `Err(Error::DecodeDelegate(e))` | `Err(Error::Decode(e))`, for a delegate action as for a transaction |
+| Matching `e.to_string()` on `"Failed to deserialize signed transaction: "` or `"base64 decode error: "` | `"Invalid borsh: "`, `"Invalid base64: "`; better, match the variant |
 
 # Upgrading from near-kit 0.33 to 0.34
 

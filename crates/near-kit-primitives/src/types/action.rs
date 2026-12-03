@@ -6,7 +6,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use serde_with::{base64::Base64, serde_as};
 
-use crate::error::StateInitError;
+use crate::error::{DecodeError, StateInitError};
 
 use super::{
     AccountId, CryptoHash, Gas, NearToken, PublicKey, RawStateInit, Signature, TransactionNonce,
@@ -860,18 +860,6 @@ impl SignedDelegateAction {
     pub fn receiver_id(&self) -> &AccountId {
         &self.delegate_action.receiver_id
     }
-}
-
-/// Error decoding a signed delegate action.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum DecodeError {
-    /// The input is not valid base64. Holds the decoder's message.
-    #[error("base64 decode error: {0}")]
-    Base64(String),
-    /// Borsh deserialization failed.
-    #[error("borsh decode error: {0}")]
-    Borsh(#[from] borsh::io::Error),
 }
 
 impl NonDelegateAction {
