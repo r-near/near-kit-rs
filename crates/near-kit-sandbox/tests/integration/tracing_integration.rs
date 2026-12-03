@@ -326,10 +326,25 @@ async fn test_ft_balance_of_span_hierarchy() {
     let ft = root_near.contract::<FungibleToken>(&ft_id);
     ft.balance_of(&owner_id).await.unwrap();
 
-    // The view_function RPC call should be a child of ft_balance_of
-    let children = captured.children_of("ft_balance_of");
+    // Token views run through `View`, like `near.view(..)`: the
+    // view_function span names the contract and the method, and the RPC
+    // request is its child.
+    let fields = captured
+        .find_span_fields("view_function")
+        .expect("view_function span should exist");
+    assert_eq!(
+        fields.get("method").map(String::as_str),
+        Some("ft_balance_of"),
+        "got: {fields:?}"
+    );
+    assert_eq!(
+        fields.get("contract_id"),
+        Some(&ft_id.to_string()),
+        "got: {fields:?}"
+    );
+    let children = captured.children_of("view_function");
     assert!(
-        children.contains(&"view_function"),
-        "expected 'view_function' as child of 'ft_balance_of', got: {children:?}"
+        children.contains(&"request"),
+        "expected 'request' as child of 'view_function', got: {children:?}"
     );
 }

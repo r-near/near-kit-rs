@@ -8,29 +8,63 @@ pub use ft::*;
 pub use nft::*;
 pub use types::*;
 
+// The constructors `#[contract]` clients build their views with.
+use near_kit_primitives::__private::{view_decoded, view_json};
 use serde::de::DeserializeOwned;
 
-use crate::Viewer;
-use crate::types::{AccountId, Finality};
-use crate::{ContractError, View};
+use crate::transaction::CodecError;
+use crate::types::AccountId;
+use crate::{View, Viewer};
 
-/// Run a JSON view of `method` through a borrowed backend at optimistic
-/// finality, sending `args` if there are any and `{}` otherwise.
-async fn read<C, T>(
+/// A JSON view of `method` through a clone of `backend`, as a `#[contract]`
+/// client builds one: it reads at the final block unless `.at(..)` says
+/// otherwise, and sends `args`, or `{}` if there are none.
+fn view<C, T>(
     backend: &C,
     contract_id: &AccountId,
     method: &'static str,
     args: Option<serde_json::Value>,
-) -> Result<T, ContractError<C::ViewError>>
+) -> View<'static, C, T>
 where
-    C: Viewer,
+    C: Viewer + Clone,
     T: DeserializeOwned,
 {
-    let mut view = View::json(backend, contract_id.clone(), method).at(Finality::Optimistic);
-    if let Some(args) = args {
-        view = view.args(args);
+    view_json(backend.clone(), contract_id.clone(), method, encode(args))
+}
+
+/// Like [`view`], with the JSON result turned into `T` by `decode`, for a
+/// view that returns near-sdk's `U128` string as a `u128`.
+fn view_mapped<C, T>(
+    backend: &C,
+    contract_id: &AccountId,
+    method: &'static str,
+    args: Option<serde_json::Value>,
+    decode: fn(&[u8]) -> Result<T, CodecError>,
+) -> View<'static, C, T>
+where
+    C: Viewer + Clone,
+{
+    view_decoded(
+        backend.clone(),
+        contract_id.clone(),
+        method,
+        encode(args),
+        decode,
+    )
+}
+
+fn encode(args: Option<serde_json::Value>) -> Result<Vec<u8>, CodecError> {
+    match args {
+        Some(args) => Ok(serde_json::to_vec(&args)?),
+        None => Ok(b"{}".to_vec()),
     }
-    view.await
+}
+
+/// Decode a JSON view result as [`View::json`] does: empty bytes read as
+/// `null`.
+fn json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, CodecError> {
+    let bytes = if bytes.is_empty() { b"null" } else { bytes };
+    Ok(serde_json::from_slice(bytes)?)
 }
 
 #[cfg(test)]
@@ -48,6 +82,7 @@ pub(crate) mod mock {
     pub(crate) struct Mock {
         pub views: Arc<Mutex<HashMap<&'static str, serde_json::Value>>>,
         pub seen: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
+        pub blocks: Arc<Mutex<Vec<BlockReference>>>,
     }
 
     impl Mock {
@@ -65,8 +100,9 @@ pub(crate) mod mock {
             _contract_id: &AccountIdRef,
             method: &str,
             args: &[u8],
-            _block: BlockReference,
+            block: BlockReference,
         ) -> Result<ViewFunctionResult, String> {
+            self.blocks.lock().unwrap().push(block);
             let args = if args.is_empty() {
                 serde_json::Value::Null
             } else {

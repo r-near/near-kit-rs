@@ -1,22 +1,19 @@
 //! Non-fungible token client (NEP-171).
 
-use std::sync::Arc;
-
-use crate::trace::{self, Instrument};
+use crate::trace;
 // The constructor `#[contract]` clients build their calls with.
 use near_kit_primitives::__private::call as call_through;
 use serde_json::json;
-use tokio::sync::OnceCell;
 
 use crate::Near;
-use crate::json_types::U64;
+use crate::json_types::U128;
 use crate::transaction::FunctionCall;
 use crate::types::{AccountId, Gas, NearToken};
-use crate::{Call, ContractError};
+use crate::{Call, View};
 use crate::{Contract, TxSender, Viewer};
 
-use super::read;
 use super::types::{NftContractMetadata, NftToken};
+use super::{json, view, view_mapped};
 
 /// A NEP-171 non-fungible token contract.
 ///
@@ -53,21 +50,19 @@ pub struct NonFungibleToken;
 
 /// Client for a NEP-171 non-fungible token contract, over a backend `C`.
 ///
-/// Views need `C: Viewer` and read at optimistic finality; calls need
-/// `C: TxSender + Clone` and return a [`Call`] that sends one transaction
-/// when awaited. `near.contract::<NonFungibleToken>(id)` gives a read-only
-/// client and `alice.contract::<NonFungibleToken>(id)` one that can also
-/// send.
+/// Views need `C: Viewer + Clone` and return a [`View`], as a `#[contract]`
+/// client's do: it reads at the final block unless
+/// [`at`](View::at) says otherwise. Calls need `C: TxSender + Clone` and
+/// return a [`Call`] that sends one transaction when awaited.
+/// `near.contract::<NonFungibleToken>(id)` gives a read-only client and
+/// `alice.contract::<NonFungibleToken>(id)` one that can also send.
 ///
-/// # Caching
-///
-/// Contract metadata is fetched on first use and cached. Clones share the
-/// cache.
+/// Every view reads the contract; nothing is cached. Keep the
+/// [`metadata`](Self::metadata) around if you need it more than once.
 #[derive(Clone)]
 pub struct NonFungibleTokenClient<C = Near> {
     backend: C,
     contract_id: AccountId,
-    metadata: Arc<OnceCell<NftContractMetadata>>,
 }
 
 impl Contract for NonFungibleToken {
@@ -77,7 +72,6 @@ impl Contract for NonFungibleToken {
         NonFungibleTokenClient {
             backend,
             contract_id,
-            metadata: Arc::new(OnceCell::new()),
         }
     }
 }
@@ -116,8 +110,8 @@ impl<C> NonFungibleTokenClient<C> {
     }
 
     /// The backend and contract account this client was built from, for
-    /// code that needs them owned. The cached metadata is dropped;
-    /// [`Contract::client`] builds a fresh client from the parts.
+    /// code that needs them owned; [`Contract::client`] builds the client
+    /// again from the parts.
     ///
     /// # Example
     ///
@@ -137,14 +131,10 @@ impl<C> NonFungibleTokenClient<C> {
     }
 }
 
-impl<C: Viewer> NonFungibleTokenClient<C> {
+impl<C: Viewer + Clone> NonFungibleTokenClient<C> {
     /// Get contract metadata (nft_metadata).
-    ///
-    /// Metadata is cached after the first call.
-    pub async fn metadata(&self) -> Result<&NftContractMetadata, ContractError<C::ViewError>> {
-        self.metadata
-            .get_or_try_init(|| read(&self.backend, &self.contract_id, "nft_metadata", None))
-            .await
+    pub fn metadata(&self) -> View<'static, C, NftContractMetadata> {
+        view(&self.backend, &self.contract_id, "nft_metadata", None)
     }
 
     /// Get a specific token by ID (nft_token).
@@ -168,21 +158,13 @@ impl<C: Viewer> NonFungibleTokenClient<C> {
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn token(
-        &self,
-        token_id: impl AsRef<str>,
-    ) -> Result<Option<NftToken>, ContractError<C::ViewError>> {
-        let token_id = token_id.as_ref();
-        let span = trace::debug_span!("nft_token", contract = %self.contract_id, token_id);
-
-        read(
+    pub fn token(&self, token_id: impl AsRef<str>) -> View<'static, C, Option<NftToken>> {
+        view(
             &self.backend,
             &self.contract_id,
             "nft_token",
-            Some(json!({ "token_id": token_id })),
+            Some(json!({ "token_id": token_id.as_ref() })),
         )
-        .instrument(span)
-        .await
     }
 
     /// Get tokens owned by an account (nft_tokens_for_owner).
@@ -210,16 +192,13 @@ impl<C: Viewer> NonFungibleTokenClient<C> {
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn tokens_for_owner(
+    pub fn tokens_for_owner(
         &self,
         account_id: impl Into<AccountId>,
         from_index: Option<u64>,
         limit: Option<u64>,
-    ) -> Result<Vec<NftToken>, ContractError<C::ViewError>> {
+    ) -> View<'static, C, Vec<NftToken>> {
         let account_id = account_id.into();
-        let span =
-            trace::debug_span!("nft_tokens_for_owner", contract = %self.contract_id, %account_id);
-
         let mut args = json!({ "account_id": account_id });
         if let Some(from_index) = from_index {
             args["from_index"] = from_index.to_string().into();
@@ -227,37 +206,37 @@ impl<C: Viewer> NonFungibleTokenClient<C> {
         if let Some(limit) = limit {
             args["limit"] = limit.into();
         }
-        read(
+        view(
             &self.backend,
             &self.contract_id,
             "nft_tokens_for_owner",
             Some(args),
         )
-        .instrument(span)
-        .await
     }
 
-    /// Get total supply of tokens (nft_total_supply).
-    pub async fn total_supply(&self) -> Result<u64, ContractError<C::ViewError>> {
-        read(&self.backend, &self.contract_id, "nft_total_supply", None)
-            .await
-            .map(|U64(supply)| supply)
+    /// Get total supply of tokens (nft_total_supply, NEP-181).
+    ///
+    /// NEP-181 returns the count as near-sdk's `U128` string.
+    pub fn total_supply(&self) -> View<'static, C, u128> {
+        view_mapped(
+            &self.backend,
+            &self.contract_id,
+            "nft_total_supply",
+            None,
+            |bytes| json(bytes).map(|U128(supply)| supply),
+        )
     }
 
-    /// Get token supply for an owner (nft_supply_for_owner).
-    pub async fn supply_for_owner(
-        &self,
-        account_id: impl Into<AccountId>,
-    ) -> Result<u64, ContractError<C::ViewError>> {
+    /// Get token supply for an owner (nft_supply_for_owner, NEP-181).
+    pub fn supply_for_owner(&self, account_id: impl Into<AccountId>) -> View<'static, C, u128> {
         let account_id = account_id.into();
-        read(
+        view_mapped(
             &self.backend,
             &self.contract_id,
             "nft_supply_for_owner",
             Some(json!({ "account_id": account_id })),
+            |bytes| json(bytes).map(|U128(supply)| supply),
         )
-        .await
-        .map(|U64(supply)| supply)
     }
 }
 
@@ -301,18 +280,19 @@ impl<C: TxSender + Clone> NonFungibleTokenClient<C> {
     }
 
     /// Transfer an NFT as an approved account (nft_transfer with
-    /// `approval_id`).
+    /// `approval_id`), with an optional memo.
     pub fn transfer_with_approval(
         &self,
         receiver_id: impl Into<AccountId>,
         token_id: impl AsRef<str>,
         approval_id: u64,
+        memo: Option<String>,
     ) -> Call<'static, C> {
         self.nft_transfer(
             receiver_id.into(),
             token_id.as_ref(),
             Some(approval_id),
-            None,
+            memo,
         )
     }
 
@@ -410,7 +390,6 @@ impl<C> std::fmt::Debug for NonFungibleTokenClient<C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NonFungibleTokenClient")
             .field("contract_id", &self.contract_id)
-            .field("metadata_cached", &self.metadata.initialized())
             .finish_non_exhaustive()
     }
 }
@@ -418,30 +397,10 @@ impl<C> std::fmt::Debug for NonFungibleTokenClient<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ContractError;
     use crate::account;
+    use crate::rpc::{BlockReference, Finality};
     use crate::tokens::mock::{Mock, sent_call};
-
-    #[test]
-    fn clones_share_metadata_cache() {
-        let token = NonFungibleToken::client(Mock::default(), account!("nft.near"));
-        token
-            .metadata
-            .set(NftContractMetadata {
-                spec: "nft-1.0.0".to_string(),
-                name: "Test Collection".to_string(),
-                symbol: "TEST".to_string(),
-                icon: None,
-                base_uri: None,
-                reference: None,
-                reference_hash: None,
-            })
-            .unwrap();
-
-        let cloned = token.clone();
-
-        assert!(Arc::ptr_eq(&token.metadata, &cloned.metadata));
-        assert_eq!(cloned.metadata.get().unwrap().symbol, "TEST");
-    }
 
     #[tokio::test]
     async fn views_send_nep_171_arguments_and_decode_string_supplies() {
@@ -481,26 +440,80 @@ mod tests {
         );
     }
 
-    /// Supplies are a decimal string up to `u64::MAX` (near-sdk's `U64`).
+    /// Supplies are a decimal string up to `u128::MAX` (near-sdk's `U128`,
+    /// what NEP-181 and near-contract-standards return).
     #[tokio::test]
-    async fn supplies_decode_as_near_sdk_u64_strings() {
+    async fn supplies_decode_as_near_sdk_u128_strings() {
+        let above_u64 = u128::from(u64::MAX) + 1;
         let cases = [
-            (json!(u64::MAX.to_string()), Some(u64::MAX)),
+            (json!("0"), Some(0)),
+            (json!(above_u64.to_string()), Some(above_u64)),
+            (json!(u128::MAX.to_string()), Some(u128::MAX)),
             (json!(12), None),
-            (json!("18446744073709551616"), None),
+            (json!("340282366920938463463374607431768211456"), None),
         ];
-        for (answer, expected) in cases {
-            let mock = Mock::default().answer("nft_total_supply", answer.clone());
-            let nft = NonFungibleToken::client(mock, account!("nft.near"));
-            let result = nft.total_supply().await;
-            match expected {
-                Some(supply) => assert_eq!(result.unwrap(), supply, "{answer}"),
-                None => assert!(
-                    matches!(result, Err(ContractError::Codec(_))),
-                    "{answer}: {result:?}"
-                ),
+        for method in ["nft_total_supply", "nft_supply_for_owner"] {
+            for (answer, expected) in &cases {
+                let mock = Mock::default().answer(method, answer.clone());
+                let nft = NonFungibleToken::client(mock, account!("nft.near"));
+                let result = if method == "nft_total_supply" {
+                    nft.total_supply().await
+                } else {
+                    nft.supply_for_owner(account!("alice.near")).await
+                };
+                match expected {
+                    Some(supply) => assert_eq!(result.unwrap(), *supply, "{method} {answer}"),
+                    None => assert!(
+                        matches!(result, Err(ContractError::Codec(_))),
+                        "{method} {answer}: {result:?}"
+                    ),
+                }
             }
         }
+    }
+
+    /// Views read the final block unless `.at(..)` picks another.
+    #[tokio::test]
+    async fn views_read_final_unless_told_otherwise() {
+        let mock = Mock::default().answer("nft_token", serde_json::Value::Null);
+        let nft = NonFungibleToken::client(mock.clone(), account!("nft.near"));
+
+        nft.token("token-1").await.unwrap();
+        nft.token("token-1").at(Finality::Optimistic).await.unwrap();
+
+        assert_eq!(
+            *mock.blocks.lock().unwrap(),
+            [
+                BlockReference::Finality(Finality::Final),
+                BlockReference::Finality(Finality::Optimistic),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn tokens_decode_owner_ids_as_account_ids() {
+        let token = json!({
+            "token_id": "token-1",
+            "owner_id": "alice.near",
+            "metadata": null,
+            "approved_account_ids": { "market.near": 3 },
+        });
+        let mock = Mock::default().answer("nft_token", token.clone());
+        let nft = NonFungibleToken::client(mock, account!("nft.near"));
+        let token = nft.token("token-1").await.unwrap().unwrap();
+        assert_eq!(token.owner_id, account!("alice.near"));
+        assert_eq!(
+            token.approved_account_ids.unwrap()[&account!("market.near")],
+            3
+        );
+
+        let bad = json!({ "token_id": "token-1", "owner_id": "Not An Account" });
+        let mock = Mock::default().answer("nft_token", bad);
+        let nft = NonFungibleToken::client(mock, account!("nft.near"));
+        assert!(matches!(
+            nft.token("token-1").await,
+            Err(ContractError::Codec(_))
+        ));
     }
 
     #[tokio::test]
@@ -532,12 +545,31 @@ mod tests {
         );
         assert_eq!(
             sent_call(
-                nft.transfer_with_approval(account!("alice.near"), "token-1", 7)
+                nft.transfer_with_approval(account!("alice.near"), "token-1", 7, None)
                     .await
                     .unwrap()
             )
             .1,
             json!({"receiver_id": "alice.near", "token_id": "token-1", "approval_id": 7})
+        );
+        assert_eq!(
+            sent_call(
+                nft.transfer_with_approval(
+                    account!("alice.near"),
+                    "token-1",
+                    7,
+                    Some("sale 7".into())
+                )
+                .await
+                .unwrap()
+            )
+            .1,
+            json!({
+                "receiver_id": "alice.near",
+                "token_id": "token-1",
+                "approval_id": 7,
+                "memo": "sale 7",
+            })
         );
         assert_eq!(
             sent_call(

@@ -90,7 +90,7 @@ where
     if !token.is_registered(receiver.clone()).await? {
         let bounds = token.storage_balance_bounds().await?;
         token
-            .storage_deposit(receiver.clone(), bounds.min)
+            .storage_deposit(receiver.clone(), bounds.min, true)
             .await?
             .check()?;
     }

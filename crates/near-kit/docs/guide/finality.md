@@ -65,21 +65,16 @@ that reports it another way gives the catch-all `RpcError::Rpc` (often code
 Use an archival endpoint with [`Near::custom`](crate::Near::custom) for old
 blocks.
 
-The FT and NFT clients in [`standards`](crate::standards) are the
-exception: their views read at `Finality::Optimistic` and have no `.at(..)`.
-For a token balance at a specific block, call the view yourself:
+The FT and NFT clients in [`standards`](crate::standards) return the same
+`View`, so a token balance at a specific block is one `.at(..)` away:
 
 ```rust,no_run
+use near_kit::standards::FungibleToken;
 use near_kit::*;
 
 # async fn example(near: &Near, block_hash: CryptoHash) -> Result<(), Box<dyn std::error::Error>> {
-// NEP-141 returns the balance as a JSON string.
-let raw: String = near
-    .view(account!("wrap.near"), "ft_balance_of")
-    .args(serde_json::json!({ "account_id": "alice.near" }))
-    .at(block_hash)
-    .await?;
-let balance: u128 = raw.parse()?;
+let wrap = near.contract::<FungibleToken>(account!("wrap.near"));
+let balance: u128 = wrap.balance_of(account!("alice.near")).at(block_hash).await?;
 # Ok(())
 # }
 ```
