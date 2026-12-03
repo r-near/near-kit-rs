@@ -31,7 +31,32 @@ pub type Nonce = u64;
 pub type NonceIndex = u16;
 
 /// An unsigned transaction.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+///
+/// It serializes to nearcore's JSON for `TransactionV0`: the fields by
+/// name, with the actions in their protocol JSON (see [`Action`]). Like
+/// nearcore's, it has no `Deserialize`.
+///
+/// ```rust
+/// use near_kit_primitives::protocol::{Action, Transaction};
+/// use near_kit_primitives::signer::SecretKey;
+/// use near_kit_primitives::{CryptoHash, NearToken, account};
+///
+/// let key = SecretKey::generate_ed25519();
+/// let tx = Transaction::new(
+///     account!("alice.near"),
+///     key.public_key(),
+///     1,
+///     account!("bob.near"),
+///     CryptoHash::ZERO,
+///     vec![Action::transfer(NearToken::from_near(1))],
+/// );
+/// let json = serde_json::to_value(&tx)?;
+/// assert_eq!(json["actions"][0], serde_json::json!({
+///     "Transfer": { "deposit": "1000000000000000000000000" }
+/// }));
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, BorshSerialize, BorshDeserialize)]
 pub struct Transaction {
     /// The account that signs and pays for the transaction.
     pub signer_id: AccountId,
@@ -109,6 +134,11 @@ impl Transaction {
 }
 
 /// A signed transaction ready to be sent.
+///
+/// Its JSON form is a string, the base64 of its borsh bytes
+/// ([`to_base64`](Self::to_base64)): nearcore's own serde for a signed
+/// transaction, and what the `send_tx` RPC method takes. To show what it
+/// does, serialize its [`transaction`](Self::transaction) instead.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct SignedTransaction {
     /// The unsigned transaction.
@@ -496,6 +526,10 @@ impl VersionedTransaction {
 /// This is the V1-capable sibling of [`SignedTransaction`]. A V0
 /// `SignedTransactionV1` borsh-encodes byte-identically to a [`SignedTransaction`]
 /// carrying the same transaction, so a relayer/node sees no difference.
+///
+/// Its JSON form is the base64 of its borsh bytes, as
+/// [`SignedTransaction`]'s: nearcore's serde for a signed transaction of
+/// either version.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct SignedTransactionV1 {
     /// The unsigned, versioned transaction.
@@ -534,6 +568,28 @@ impl SignedTransactionV1 {
     }
 }
 
+/// Serde as the base64 of the borsh bytes, as nearcore's `SignedTransaction`.
+macro_rules! base64_borsh_serde {
+    ($ty:ty) => {
+        impl serde::Serialize for $ty {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(&self.to_base64())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $ty {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let s =
+                    <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(deserializer)?;
+                Self::from_base64(&s).map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+
+base64_borsh_serde!(SignedTransaction);
+base64_borsh_serde!(SignedTransactionV1);
+
 impl From<SignedTransaction> for SignedTransactionV1 {
     /// Wrap an existing V0 [`SignedTransaction`] as a versioned signed
     /// transaction. Encodes byte-identically.
@@ -562,6 +618,44 @@ mod tests {
         assert_eq!(signed_normal.get_hash(), signed_detached.get_hash());
         assert_eq!(signed_normal.signature, signed_detached.signature);
         assert_eq!(signed_normal.to_bytes(), signed_detached.to_bytes());
+    }
+
+    #[test]
+    fn transaction_json_matches_nearcore_v0() {
+        use serde_json::json;
+        let tx = sample_v0();
+        let expected = json!({
+            "signer_id": "alice.testnet",
+            "public_key": "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp",
+            "nonce": 7,
+            "receiver_id": "bob.testnet",
+            "block_hash": "11111111111111111111111111111111",
+            "actions": [{"Transfer": {"deposit": "1000000000000000000000000"}}],
+        });
+        assert_eq!(serde_json::to_value(&tx).unwrap(), expected);
+    }
+
+    #[test]
+    fn signed_transaction_json_is_base64_borsh() {
+        let secret = SecretKey::generate_ed25519();
+        let signed = sample_v0().sign(&secret);
+        let json = serde_json::to_value(&signed).unwrap();
+        assert_eq!(json, serde_json::Value::String(signed.to_base64()));
+        assert_eq!(
+            serde_json::from_value::<SignedTransaction>(json).unwrap(),
+            signed
+        );
+
+        let v1 = sample_v0().into_v1(NonceMode::Strict).sign(&secret);
+        let json = serde_json::to_string(&v1).unwrap();
+        assert_eq!(json, format!("\"{}\"", v1.to_base64()));
+        assert_eq!(
+            serde_json::from_str::<SignedTransactionV1>(&json).unwrap(),
+            v1
+        );
+
+        let err = serde_json::from_str::<SignedTransaction>("\"not base64!\"").unwrap_err();
+        assert!(err.to_string().contains("base64"), "{err}");
     }
 
     fn sample_v0() -> Transaction {

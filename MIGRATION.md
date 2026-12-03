@@ -21,6 +21,14 @@ To send an external call, build an `ExternalCall`, dry-run it with
 `near.send_external_call(&call)`; `near.find_external_call(&call, heights)`
 finds a copy after a send that failed.
 
+**`transfer_call` takes a memo on the FT and NFT clients.** Like
+`transfer`, and in NEP-141's and NEP-171's argument order.
+
+| 0.34 | 0.35 |
+|---|---|
+| `token.transfer_call(to, amount, msg)` | `token.transfer_call(to, amount, None, msg)`, or `Some(memo)` |
+| `nft.transfer_call(to, token_id, msg)` | `nft.transfer_call(to, token_id, None, msg)`, or `Some(memo)` |
+
 **`UniversalStateInit` and `UniversalStateInitV1` are near-global-contracts' types.**
 near-kit re-exports them, as it already did `RawStateInit`, so a state init
 built with near-kit is the one near-sdk contracts take, and new builders

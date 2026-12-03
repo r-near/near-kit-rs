@@ -326,6 +326,7 @@ pub use near_kit::signer::PublicKey
 pub use near_kit::signer::PublicKeyHandle
 pub use near_kit::signer::RotatingSigner
 pub use near_kit::signer::SecretKey
+pub use near_kit::signer::SignRequest
 pub use near_kit::signer::Signature
 pub use near_kit::signer::Signer
 pub use near_kit::signer::SignerError

@@ -235,6 +235,73 @@ each start from the chain's nonce and collide; every collision costs a
 rejected attempt and a retry. Give each process, or each replica of a
 service, its own access key, and they never collide.
 
+## Gas keys
+
+A gas key (NEP-611) has several nonces, one per index, so one key can sign
+in parallel: give each concurrent worker its own index. A `SigningNear`
+signs only with ordinary keys, so sign a gas-key transaction yourself: a
+`TransactionV1` whose nonce carries the index, one more than that index's
+nonce. `send_signed` sends it. If another sender used the index since the
+view, the node rejects the nonce with `InvalidNonce`; sign again past its
+`ak_nonce`:
+
+```rust,no_run
+use near_kit::protocol::{Action, InvalidTxError, NonceIndex, NonceMode};
+use near_kit::protocol::{SignedTransactionV1, Transaction, TransactionV1};
+use near_kit::rpc::{FinalExecutionOutcome, Finality};
+use near_kit::signer::{SecretKey, SigningKey};
+use near_kit::*;
+
+async fn send_with_gas_key(
+    near: &Near,
+    account_id: &AccountId,
+    gas_key: &SecretKey,
+    index: NonceIndex,
+    receiver_id: &AccountId,
+    actions: Vec<Action>,
+) -> Result<FinalExecutionOutcome, Error> {
+    let view = near
+        .rpc()
+        .view_gas_key_nonces(account_id, &gas_key.public_key(), Finality::Final)
+        .await?;
+    let mut nonce = view.nonces[usize::from(index)] + 1;
+    let mut retries = 0;
+    loop {
+        let signed = Transaction::new(
+            account_id.clone(),
+            gas_key.public_key(),
+            nonce,
+            receiver_id.clone(),
+            view.block_hash,
+            actions.clone(),
+        )
+        .into_gas_key_v1(index, NonceMode::Monotonic)
+        .sign(gas_key);
+        let result = near.send_signed(&signed).await;
+        if let Err(Error::InvalidTx(e)) = &result
+            && let InvalidTxError::InvalidNonce { ak_nonce, .. } = **e
+            && retries < 3
+        {
+            nonce = ak_nonce + 1;
+            retries += 1;
+            continue;
+        }
+        return result;
+    }
+}
+
+// With a key behind a `SigningBackend`, sign the hash instead of calling
+// `sign`. A backend that signs only whole payloads (`sign_request`) can't
+// sign a V1 transaction.
+async fn sign_v1(key: &SigningKey, tx: TransactionV1) -> Result<SignedTransactionV1, Error> {
+    let signature = key.sign(tx.get_hash().as_bytes()).await?;
+    Ok(tx.into_signed(signature))
+}
+```
+
+Gas keys can't sign delegate actions: `sign_delegate` refuses one (see
+[meta-transactions](crate::guide::meta_transactions#gas-keys)).
+
 ## Relayers and other high-volume senders
 
 A relayer sends many transactions from its own account, often for

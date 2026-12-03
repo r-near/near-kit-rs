@@ -592,7 +592,7 @@ usdc.transfer(&bob, 25 * scale / 10, Some("invoice 42".into())).await?.result()?
 | Method | Sends | Gas, deposit |
 |---|---|---|
 | [`transfer(to, amount, memo)`](crate::standards::FungibleTokenClient::transfer) | `ft_transfer` | 30 Tgas, 1 yoctoNEAR |
-| [`transfer_call(to, amount, msg)`](crate::standards::FungibleTokenClient::transfer_call) | `ft_transfer_call`, which calls `ft_on_transfer` on the receiver | 100 Tgas, 1 yoctoNEAR |
+| [`transfer_call(to, amount, memo, msg)`](crate::standards::FungibleTokenClient::transfer_call) | `ft_transfer_call`, which calls `ft_on_transfer` on the receiver | 100 Tgas, 1 yoctoNEAR |
 | [`storage_deposit(account, deposit)`](crate::standards::FungibleTokenClient::storage_deposit) | `storage_deposit` with `registration_only: true` | 30 Tgas, `deposit` |
 
 The 1 yoctoNEAR deposit is what NEP-141 requires, so that a function-call
@@ -615,7 +615,7 @@ use near_kit::*;
 # async fn example(alice: &SigningNear) -> Result<(), Box<dyn std::error::Error>> {
 let usdc = alice.contract::<FungibleToken>(account!("usdc.testnet"));
 let outcome = usdc
-    .transfer_call(account!("dex.testnet"), 1_000_000, r#"{"action":"deposit"}"#)
+    .transfer_call(account!("dex.testnet"), 1_000_000, None, r#"{"action":"deposit"}"#)
     .await?;
 let used: u128 = outcome.json::<String>()?.parse()?;
 if used < 1_000_000 {
@@ -660,8 +660,8 @@ if let Some(token) = nft.token("token-1").await? {
 Views: `metadata` (cached), `token`, `tokens_for_owner(owner, from_index,
 limit)`, `total_supply`, `supply_for_owner`. Calls: `transfer`,
 `transfer_with_approval` (for an approved account sending someone else's
-token), and `transfer_call`, with the same gas and 1 yoctoNEAR deposit as
-the FT equivalents. The same caveat applies to `transfer_call`: after a
+token), and `transfer_call(to, token_id, memo, msg)`, with the same gas
+and 1 yoctoNEAR deposit as the FT equivalents. The same caveat applies to `transfer_call`: after a
 failed `nft_on_transfer` the contract tries to return the token and the
 transaction succeeds. It can't return a token the receiver already moved,
 so check the `bool` the call returns: `false` means the token went back to

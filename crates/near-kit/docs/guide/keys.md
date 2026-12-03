@@ -151,8 +151,11 @@ variables plus the network settings, and builds the client too (see the
 With the `file-signer` feature,
 [`from_credentials(network, account)`](crate::signer::from_credentials)
 reads `~/.near-credentials/<network>/<account>.json`, the file near-cli and
-near-cli-rs write. [`from_credentials_file`](crate::signer::from_credentials_file)
-reads a file at any path:
+near-cli-rs write.
+[`from_credentials_dir(dir, network, account)`](crate::signer::from_credentials_dir)
+does the same under another directory, and
+[`from_credentials_file`](crate::signer::from_credentials_file) reads a
+file at any path:
 
 ```rust
 use near_kit::signer::{self, SecretKey, Signer};
@@ -208,6 +211,22 @@ let alice = Near::testnet()
 
 A missing keyring service, a missing entry, an entry in an unknown format
 or an entry holding a different key is `Error::KeyStore`.
+
+[`read_keyring`](crate::signer::read_keyring) reads the same entry and
+returns the whole [`KeyringCredential`](crate::signer::KeyringCredential)
+(the secret key, and the seed phrase and HD path when near-cli-rs stored
+them), for exporting a key:
+
+```rust,no_run
+use near_kit::signer::{self, PublicKey};
+use near_kit::*;
+
+# fn example(public_key: PublicKey) -> Result<(), Error> {
+let stored = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
+println!("{}", stored.secret_key);
+# Ok(())
+# }
+```
 
 ### From a seed phrase
 
@@ -367,10 +386,17 @@ let treasury = Near::mainnet().build().with_signer(signer);
 # }
 ```
 
-The messages near-kit passes to a backend are 32-byte hashes: of a
+The messages near-kit passes to `sign` are 32-byte hashes: of a
 transaction, a delegate action or a NEP-413 payload. Sign them as they
 are; a backend that hashes them again produces signatures the chain
-rejects. near-kit calls `key` once per transaction and uses the returned
+rejects. A backend that must see what it signs, as a hardware wallet
+that shows it to the user does, also implements
+[`sign_request`](crate::signer::SigningBackend::sign_request): near-kit
+calls it with the whole [`SignRequest`](crate::signer::SignRequest) (the
+transaction, delegate action or NEP-413 parameters), and its default
+signs `request.hash()` with `sign`. `SignRequest` is non-exhaustive, so
+an override signs `request.hash()` with `sign` for kinds it doesn't
+handle. near-kit calls `key` once per transaction and uses the returned
 key's public key for the nonce, the transaction and the signature, so a
 signer that rotates keys can return a different `SigningKey` from each
 call. `public_key` reports the key the next `key` call would return, and

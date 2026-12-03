@@ -340,9 +340,9 @@ impl<C: TxSender + Clone> NonFungibleTokenClient<C> {
         )
     }
 
-    /// Transfer an NFT with a callback to the receiver (nft_transfer_call).
-    ///
-    /// This calls `nft_on_transfer` on the receiver contract.
+    /// Transfer an NFT with a callback to the receiver (nft_transfer_call),
+    /// with an optional memo. `msg` is passed to the receiver's
+    /// `nft_on_transfer`.
     ///
     /// `.result()?` (or `.checked()?`) doesn't tell you the receiver kept the token: if
     /// `nft_on_transfer` fails, the contract's `nft_resolve_transfer`
@@ -365,6 +365,7 @@ impl<C: TxSender + Clone> NonFungibleTokenClient<C> {
     ///     .transfer_call(
     ///         account!("marketplace.near"),
     ///         "token-123",
+    ///         None,
     ///         r#"{"action":"list","price":"10"}"#,
     ///     )
     ///     .await?;
@@ -381,19 +382,24 @@ impl<C: TxSender + Clone> NonFungibleTokenClient<C> {
         &self,
         receiver_id: impl Into<AccountId>,
         token_id: impl AsRef<str>,
+        memo: Option<String>,
         msg: impl Into<String>,
     ) -> Call<'static, C> {
         let receiver_id = receiver_id.into();
         let token_id = token_id.as_ref();
         trace::debug!(contract = %self.contract_id, token_id, receiver = %receiver_id, "nft_transfer_call");
 
+        let mut args = json!({
+            "receiver_id": receiver_id,
+            "token_id": token_id,
+            "msg": msg.into(),
+        });
+        if let Some(memo) = memo {
+            args["memo"] = memo.into();
+        }
         self.call(
             FunctionCall::new("nft_transfer_call")
-                .args(json!({
-                    "receiver_id": receiver_id,
-                    "token_id": token_id,
-                    "msg": msg.into(),
-                }))
+                .args(args)
                 .deposit(NearToken::from_yoctonear(1))
                 .gas(Gas::from_tgas(100)),
         )
@@ -535,7 +541,7 @@ mod tests {
         );
         assert_eq!(
             sent_call(
-                nft.transfer_call(account!("market.near"), "token-1", "list")
+                nft.transfer_call(account!("market.near"), "token-1", None, "list")
                     .await
                     .unwrap()
             ),
@@ -545,6 +551,20 @@ mod tests {
                 1,
                 100 * tgas
             )
+        );
+        assert_eq!(
+            sent_call(
+                nft.transfer_call(
+                    account!("market.near"),
+                    "token-1",
+                    Some("listing 7".into()),
+                    "list"
+                )
+                .await
+                .unwrap()
+            )
+            .1,
+            json!({"receiver_id": "market.near", "token_id": "token-1", "msg": "list", "memo": "listing 7"})
         );
     }
 }

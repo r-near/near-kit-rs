@@ -29,6 +29,23 @@ pieces near-kit has?
 When we turn down a shortcut, the recipe should be easy to find: in the guide, in
 the docs of the item people reach for, and in compile errors that point at it.
 
+### What stays out
+
+near-kit is the protocol layer: nearcore's types and wire formats, RPC coverage,
+the send path (signing, nonces, retries), clients for NEP standards, and
+read-only loaders for credential formats the ecosystem already uses. These stay
+out, even when a CLI or wallet built on near-kit needs them:
+
+- **Parsing what people type and formatting for display.** Amounts with units,
+  token decimals, block references typed on a command line.
+- **Writing keys or managing them.** Storing keys in a keyring or a file,
+  or keeping track of an app's keys.
+- **Clients for contracts that aren't NEPs.** Staking pools, DEXes, a project's
+  own contracts; `#[near_kit::contract]` builds those.
+- **Hardware-device drivers.** A Ledger or HSM plugs in through
+  `SigningBackend`.
+- **CLI config.** Networks, profiles and defaults files.
+
 ## Proposing a change
 
 Open an issue before a pull request. Describe the problem you hit and the code you

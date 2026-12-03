@@ -6,7 +6,7 @@
 //!    (`TransferToGasKey`).
 //! 3. Read the gas key's parallel nonce via `view_gas_key_nonces`.
 //! 4. Build a `TransactionV1` whose nonce is a `GasKeyNonce { nonce, nonce_index }`,
-//!    sign it with the gas key, and submit it with `send_tx`.
+//!    sign it with the gas key, and submit it with `send_signed`.
 //! 5. Assert the transfer landed and the gas key's nonce advanced.
 //!
 //! Pins the sandbox to stable `2.13.4`, in a fresh container of its own.
@@ -15,7 +15,7 @@ use near_kit::protocol::Action;
 use near_kit::*;
 use near_kit::{protocol::*, rpc::*, signer::*, transaction::Final};
 
-use super::support::{sandbox_2_13, unique_account};
+use super::support::{funded_account, sandbox_2_13, shared_client, unique_account};
 
 /// Read a gas key's parallel nonces via the stabilized `query` RPC shape.
 async fn view_gas_key_nonces(
@@ -146,23 +146,15 @@ async fn test_gas_key_signed_transaction() {
         "gas-key transaction must serialize as a tagged V1"
     );
 
-    // Submit the tagged V1 payload through the generic RPC escape hatch. The
-    // high-level send API intentionally remains V0-only.
-    let send_params = serde_json::json!({
-        "signed_tx_base64": signed.to_base64(),
-        "wait_until": "FINAL",
-    });
-    let resp: RpcTransactionResponse = root_near
+    // `send_signed` takes the V1 form as it takes a V0 `SignedTransaction`.
+    let outcome = root_near
         .near()
-        .rpc()
-        .request("send_tx", send_params)
+        .send_signed(&signed)
         .await
         .expect("send gas-key signed transaction");
+    assert_eq!(outcome.transaction_hash(), &signed.get_hash());
 
     // The transaction must have actually executed and succeeded.
-    let outcome = resp
-        .outcome
-        .expect("send_tx at wait_until=FINAL must return an execution outcome");
     assert!(
         outcome.is_success(),
         "gas-key transaction did not succeed on-chain: status={:?}, failure={:?}",
@@ -202,4 +194,145 @@ async fn test_gas_key_signed_transaction() {
             assert_eq!(nonces_after[i], nonces[i], "untouched nonce {i} changed");
         }
     }
+}
+
+/// Sign a transfer of `yocto` from `account_id` to `receiver_id` with
+/// `gas_key` on nonce `index`, as the guide's gas-key recipe does.
+fn gas_key_transfer(
+    account_id: &AccountId,
+    gas_key: &SecretKey,
+    index: NonceIndex,
+    nonce: u64,
+    receiver_id: &AccountId,
+    block_hash: CryptoHash,
+    yocto: u128,
+) -> SignedTransactionV1 {
+    Transaction::new(
+        account_id.clone(),
+        gas_key.public_key(),
+        nonce,
+        receiver_id.clone(),
+        block_hash,
+        vec![Action::transfer(NearToken::from_yoctonear(yocto))],
+    )
+    .into_gas_key_v1(index, NonceMode::Monotonic)
+    .sign(gas_key)
+}
+
+/// The guide's recipe on the default sandbox: a gas key sends through
+/// `send_signed` on one index twice and on another index, a reused nonce
+/// comes back as `InvalidNonce` with the index's nonce, and `sign_delegate`
+/// refuses the gas key before signing.
+#[tokio::test]
+async fn test_gas_key_recipe_and_delegate_refusal() {
+    let (sandbox, root) = shared_client().await;
+    let (owner, owner_id, _) =
+        funded_account(&root, sandbox, "gkrecipe", NearToken::from_near(20)).await;
+
+    let gas_key = SecretKey::generate_ed25519();
+    owner
+        .transaction(&owner_id)
+        .add_action(Action::AddKey(AddKeyAction {
+            public_key: gas_key.public_key(),
+            access_key: AccessKey {
+                nonce: 0,
+                permission: AccessKeyPermission::GasKeyFullAccess(GasKeyInfo {
+                    balance: NearToken::ZERO,
+                    num_nonces: 4,
+                }),
+            },
+        }))
+        .add_action(Action::transfer_to_gas_key(
+            gas_key.public_key(),
+            NearToken::from_near(5),
+        ))
+        .await
+        .expect("add and fund the gas key")
+        .result()
+        .expect("gas key added");
+
+    let near = owner.near();
+    let view = near
+        .rpc()
+        .view_gas_key_nonces(&owner_id, &gas_key.public_key(), Finality::Final)
+        .await
+        .expect("view gas key nonces");
+    let receiver = root.account_id();
+    let send = |signed: SignedTransactionV1| async move {
+        near.send_signed(&signed).await.map(|outcome| {
+            outcome.result().expect("gas-key transfer runs");
+            assert_eq!(outcome.transaction_hash(), &signed.get_hash());
+        })
+    };
+
+    let first = view.nonces[0] + 1;
+    for (index, nonce) in [(0, first), (0, first + 1), (1, view.nonces[1] + 1)] {
+        send(gas_key_transfer(
+            &owner_id,
+            &gas_key,
+            index,
+            nonce,
+            receiver,
+            view.block_hash,
+            1,
+        ))
+        .await
+        .unwrap_or_else(|e| panic!("index {index}, nonce {nonce}: {e:?}"));
+    }
+
+    // A nonce index 0 already used, on another transaction (the same bytes
+    // would be the same transaction): re-sign past the reported nonce.
+    let reused = send(gas_key_transfer(
+        &owner_id,
+        &gas_key,
+        0,
+        first,
+        receiver,
+        view.block_hash,
+        2,
+    ))
+    .await
+    .expect_err("a used nonce is rejected");
+    let Error::InvalidTx(e) = &reused else {
+        panic!("expected InvalidNonce, got {reused:?}");
+    };
+    let InvalidTxError::InvalidNonce { ak_nonce, .. } = **e else {
+        panic!("expected InvalidNonce, got {reused:?}");
+    };
+    assert_eq!(ak_nonce, first + 1);
+    send(gas_key_transfer(
+        &owner_id,
+        &gas_key,
+        0,
+        ak_nonce + 1,
+        receiver,
+        view.block_hash,
+        2,
+    ))
+    .await
+    .expect("re-signed past ak_nonce");
+
+    let after = near
+        .rpc()
+        .view_gas_key_nonces(&owner_id, &gas_key.public_key(), Finality::Final)
+        .await
+        .expect("view gas key nonces after")
+        .nonces;
+    assert_eq!(after[0], first + 2);
+    assert_eq!(after[1], view.nonces[1] + 1);
+    assert_eq!(after[2..], view.nonces[2..]);
+
+    let gas_key_signer = near.with_signer(InMemorySigner::new(owner_id.clone(), gas_key));
+    let error = gas_key_signer
+        .sign_delegate(
+            receiver,
+            vec![Action::transfer(NearToken::from_yoctonear(1))],
+            Default::default(),
+        )
+        .await
+        .expect_err("a gas key can't sign a delegate action");
+    assert!(
+        matches!(&error, Error::Validation(message) if message.contains("gas key")),
+        "{error:?}"
+    );
 }

@@ -119,18 +119,52 @@ let call = FunctionCall::new("add_message")
 # Ok::<(), near_kit::transaction::CodecError>(())
 ```
 
+To hand the unsigned transaction to another program or machine for
+signing, build it with the nonce (`nonce + 1` from
+[`view_access_key`](crate::rpc::RpcClient::view_access_key)) and block
+hash, as above, and send its borsh bytes, base64-encoded for text. It
+decodes with `borsh::from_slice` on the other side:
+
+```rust
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use near_kit::protocol::{Action, Transaction};
+use near_kit::signer::SecretKey;
+use near_kit::*;
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let public_key = SecretKey::generate_ed25519().public_key();
+# let (nonce, block_hash) = (42, CryptoHash::ZERO);
+let tx = Transaction::new(
+    account!("alice.testnet"),
+    public_key,
+    nonce,
+    account!("bob.testnet"),
+    block_hash,
+    vec![Action::transfer(NearToken::from_near(1))],
+);
+let exported = STANDARD.encode(borsh::to_vec(&tx)?);
+
+// Where it gets signed:
+let tx: Transaction = borsh::from_slice(&STANDARD.decode(&exported)?)?;
+assert_eq!(tx.nonce, 42);
+# Ok(())
+# }
+```
+
 ## Keys you can't export
 
 `Transaction::sign` needs a [`SecretKey`](crate::signer::SecretKey). For a
 hardware wallet, an HSM or a remote signing service, sign the transaction
-hash and attach the signature with
+through the key's [`sign_request`](crate::signer::SigningKey::sign_request)
+and attach the signature with
 [`into_signed`](crate::protocol::Transaction::into_signed). Through a
 [`Signer`](crate::signer::Signer), claim the key once, since a rotating
 signer hands out a different key on each call:
 
 ```rust,no_run
 use near_kit::protocol::{Action, SignedTransaction, Transaction};
-use near_kit::signer::Signer;
+use near_kit::signer::{SignRequest, Signer};
 use near_kit::*;
 
 async fn sign_with(
@@ -147,7 +181,8 @@ async fn sign_with(
         block_hash,
         vec![Action::transfer(NearToken::from_near(1))],
     );
-    let signature = key.sign(tx.get_hash().as_bytes()).await?;
+    // Signs `tx.get_hash()`; a backend that overrides `sign_request` also sees the transaction.
+    let signature = key.sign_request(SignRequest::Transaction(&tx)).await?;
     Ok(tx.into_signed(signature))
 }
 ```
@@ -157,8 +192,9 @@ a `Signer` with [`SigningKey::from_backend`](crate::signer::SigningKey::from_bac
 so that `SigningNear` uses it for ordinary sends too.
 
 Delegate actions work the same way: build a
-[`DelegateAction`](crate::protocol::DelegateAction), sign
-[`get_hash`](crate::protocol::DelegateAction::get_hash), and call
+[`DelegateAction`](crate::protocol::DelegateAction), sign it with
+`SignRequest::DelegateAction` (its
+[`get_hash`](crate::protocol::DelegateAction::get_hash)), and call
 [`into_signed`](crate::protocol::DelegateAction::into_signed).
 [`SigningNear::sign_delegate`](crate::SigningNear::sign_delegate) also
 makes no RPC calls when its `DelegateOptions` set both `nonce` and

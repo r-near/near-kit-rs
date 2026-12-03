@@ -430,13 +430,13 @@ impl<W: WaitLevel> SigningNear<W> {
     ///
     /// To sign with a nonce and block hash you already have, without the
     /// network, build the [`Transaction`](crate::protocol::Transaction)
-    /// yourself and sign its hash with the signer's key. This works for any
+    /// yourself and sign it with the signer's key. This works for any
     /// [`Signer`](crate::signer::Signer), including keys you can't export:
     ///
     /// ```rust,no_run
     /// # use near_kit::*;
     /// # use near_kit::protocol::{Action, Transaction};
-    /// # use near_kit::signer::Signer;
+    /// # use near_kit::signer::{SignRequest, Signer};
     /// # async fn example(alice: SigningNear, nonce: u64, block_hash: CryptoHash) -> Result<(), Error> {
     /// let signer = alice.signer();
     /// // Claim the key once: a rotating signer hands out a different key per call.
@@ -449,7 +449,8 @@ impl<W: WaitLevel> SigningNear<W> {
     ///     block_hash,
     ///     vec![Action::transfer(NearToken::from_near(1))],
     /// );
-    /// let signature = key.sign(tx.get_hash().as_bytes()).await?;
+    /// // Signs `tx.get_hash()`; a backend that overrides `sign_request` also sees the transaction.
+    /// let signature = key.sign_request(SignRequest::Transaction(&tx)).await?;
     /// let signed = tx.into_signed(signature);
     /// # Ok(())
     /// # }
@@ -525,7 +526,10 @@ impl<W: WaitLevel> SigningNear<W> {
     /// # Errors
     ///
     /// [`Error::Validation`] if `actions` is empty or contains a
-    /// delegate action, otherwise RPC and signing errors.
+    /// delegate action, or if the signer's key is a gas key (nearcore
+    /// rejects a delegate action a gas key signs), otherwise RPC and signing
+    /// errors. The key is read for its nonce, so with an explicit
+    /// [`DelegateOptions::nonce`] it isn't read and a gas key isn't caught.
     pub async fn sign_delegate(
         &self,
         receiver_id: impl Into<AccountId>,

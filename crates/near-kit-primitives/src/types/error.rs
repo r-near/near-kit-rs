@@ -1,14 +1,17 @@
 //! Typed error types for NEAR transaction execution.
 //!
 //! These types mirror nearcore's error types, variant for variant and field
-//! for field, as returned by NEAR RPC in `ExecutionStatus::Failure`.
+//! for field, as returned by NEAR RPC in `ExecutionStatus::Failure`. They
+//! serialize back to the same JSON; an `Unknown` variant serializes as the raw
+//! JSON it holds.
 
 // nearcore's docs describe each variant; the docs here cover what near-kit
 // adds and variants whose meaning isn't obvious from the name.
 #![allow(missing_docs)]
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use super::action::gas_as_number;
 use super::rpc::GlobalContractIdentifierView;
 use super::{AccountId, CryptoHash, Gas, NearToken, PublicKey};
 
@@ -28,6 +31,13 @@ impl<'de> serde::Deserialize<'de> for UnknownError {
     }
 }
 
+/// Serializes as the raw JSON it holds.
+impl Serialize for UnknownError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
 impl std::fmt::Display for UnknownError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
@@ -37,7 +47,7 @@ impl std::fmt::Display for UnknownError {
 /// Error returned by NEAR RPC when a transaction or receipt fails.
 ///
 /// Displays as the inner error, as nearcore's does.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum TxExecutionError {
     #[error("{0}")]
@@ -50,7 +60,7 @@ pub enum TxExecutionError {
 ///
 /// Displays as `Action #<index>: <kind>`, like nearcore's, or as the kind
 /// alone when there is no index (nearcore prints `#0` then).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ActionError {
     /// Index of the failed action in the transaction.
     /// Not defined if kind is `ActionErrorKind::LackBalanceForState`.
@@ -69,7 +79,7 @@ impl std::fmt::Display for ActionError {
 }
 
 /// Specific kind of action error.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum ActionErrorKind {
     #[error("account {account_id} already exists")]
@@ -257,7 +267,7 @@ fn gas_key_label(public_key: Option<&PublicKey>) -> String {
 }
 
 /// An error during transaction validation (before execution).
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum InvalidTxError {
     #[error("{0}")]
@@ -395,7 +405,7 @@ impl InvalidTxError {
 
 /// A share of a chunk's limits that its external calls used up: what the
 /// chunk's earlier external calls used, and the share.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum ExternalCallChunkLimit {
     #[error("external calls in the chunk used {used} of compute, reaching their share of {limit}")]
@@ -413,7 +423,7 @@ pub enum ExternalCallChunkLimit {
 }
 
 /// Error related to access key validation.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum InvalidAccessKeyError {
     #[error("public key {public_key} doesn't exist for account {account_id}")]
@@ -458,7 +468,7 @@ pub enum InvalidAccessKeyError {
 }
 
 /// An error during function call execution.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum FunctionCallError {
     #[error("unknown Wasm error")]
@@ -486,7 +496,7 @@ pub enum FunctionCallError {
 }
 
 /// Wasm compilation error.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum CompilationError {
     #[error("contract code does not exist for account {account_id}")]
@@ -504,7 +514,7 @@ pub enum CompilationError {
 }
 
 /// Error preparing a Wasm module.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum PrepareError {
     #[error("Wasm serialization error")]
@@ -554,7 +564,7 @@ pub enum PrepareError {
 }
 
 /// Error resolving a method in Wasm.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum MethodResolveError {
     #[error("method name is empty")]
@@ -570,7 +580,7 @@ pub enum MethodResolveError {
 }
 
 /// A trap during Wasm execution.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum WasmTrap {
     #[error("unreachable instruction executed")]
@@ -599,7 +609,7 @@ pub enum WasmTrap {
 }
 
 /// Error from a host function call.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum HostError {
     #[serde(rename = "BadUTF16")]
@@ -714,14 +724,19 @@ pub enum HostError {
 }
 
 /// Error validating actions in a transaction or receipt.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum ActionsValidationError {
     #[error("delete action must be the final action in a transaction")]
     DeleteActionMustBeFinal,
     #[error("total prepaid gas ({total_prepaid_gas}) exceeded the limit ({limit})")]
     #[non_exhaustive]
-    TotalPrepaidGasExceeded { limit: Gas, total_prepaid_gas: Gas },
+    TotalPrepaidGasExceeded {
+        #[serde(serialize_with = "gas_as_number")]
+        limit: Gas,
+        #[serde(serialize_with = "gas_as_number")]
+        total_prepaid_gas: Gas,
+    },
     #[error("number of actions ({total_number_of_actions}) exceeded the limit ({limit})")]
     #[non_exhaustive]
     TotalNumberOfActionsExceeded {
@@ -848,7 +863,7 @@ pub enum ActionsValidationError {
 }
 
 /// Error validating a receipt.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum ReceiptValidationError {
     #[error("invalid predecessor ID {account_id}")]
@@ -889,7 +904,7 @@ pub enum ReceiptValidationError {
 }
 
 /// Internal storage error.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum StorageError {
     #[error("internal storage error")]
@@ -914,7 +929,7 @@ pub enum StorageError {
 }
 
 /// Details about a missing trie value.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct MissingTrieValue {
     pub context: MissingTrieValueContext,
@@ -922,7 +937,7 @@ pub struct MissingTrieValue {
 }
 
 /// Context in which a trie value was missing.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[allow(clippy::enum_variant_names)] // Matches nearcore naming
 #[non_exhaustive]
 pub enum MissingTrieValueContext {
@@ -937,7 +952,7 @@ pub enum MissingTrieValueContext {
 }
 
 /// Reason a deposit cost check failed on a gas key transaction.
-#[derive(Debug, Clone, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, Deserialize, Serialize, thiserror::Error)]
 #[non_exhaustive]
 pub enum DepositCostFailureReason {
     #[error("not enough balance")]
@@ -1228,5 +1243,85 @@ mod tests {
             }
             other => panic!("Expected ActionError, got {other:?}"),
         }
+    }
+
+    /// The errors serialize as nearcore's: renamed variants keep nearcore's
+    /// names, gas is a number, a missing `Option` is `null`, and an unknown
+    /// error is the raw JSON it held.
+    #[test]
+    fn errors_serialize_as_the_node_sends_them() {
+        let pk = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp";
+        let action = |kind: serde_json::Value| serde_json::json!({ "ActionError": { "index": 0, "kind": kind } });
+        let invalid_tx = |error: serde_json::Value| serde_json::json!({ "InvalidTxError": error });
+        for json in [
+            serde_json::json!({ "ActionError": {
+                "index": null,
+                "kind": { "LackBalanceForState": { "account_id": "a.near", "amount": "5" } }
+            } }),
+            action(serde_json::json!({ "FunctionCallError": "_EVMError" })),
+            action(serde_json::json!({ "FunctionCallError": { "WasmTrap": "CallIndirectOOB" } })),
+            action(serde_json::json!({ "FunctionCallError": { "HostError": "BadUTF8" } })),
+            action(serde_json::json!({ "FunctionCallError": { "HostError": {
+                "ECRecoverError": { "msg": "bad" }
+            } } })),
+            action(
+                serde_json::json!({ "FunctionCallError": { "MethodResolveError": "MethodNotFound" } }),
+            ),
+            action(
+                serde_json::json!({ "FunctionCallError": { "CompilationError": {
+                "PrepareError": "Deserialization"
+            } } }),
+            ),
+            action(serde_json::json!({ "GlobalContractDoesNotExist": {
+                "identifier": { "account_id": "pub.near" }
+            } })),
+            action(serde_json::json!({ "GasKeyBalanceTooHigh": {
+                "account_id": "a.near", "balance": "1", "public_key": null
+            } })),
+            action(
+                serde_json::json!({ "NewReceiptValidationError": { "ActionsValidation": {
+                "TotalPrepaidGasExceeded": { "total_prepaid_gas": 400000000000000_u64, "limit": 300000000000000_u64 }
+            } } }),
+            ),
+            action(serde_json::json!("DelegateActionExpired")),
+            action(serde_json::json!({ "DelegateActionAccessKeyError": {
+                "AccessKeyNotFound": { "account_id": "a.near", "public_key": pk }
+            } })),
+            invalid_tx(serde_json::json!({ "ShardCongested": {
+                "shard_id": 2, "congestion_level": 0.75
+            } })),
+            invalid_tx(serde_json::json!({ "InvalidNonceIndex": {
+                "tx_nonce_index": null, "num_nonces": 4
+            } })),
+            invalid_tx(serde_json::json!({ "NotEnoughBalanceForDeposit": {
+                "signer_id": "a.near", "balance": "1", "cost": "2", "reason": "LackBalanceForState"
+            } })),
+            invalid_tx(serde_json::json!({ "StorageError": { "MissingTrieValue": {
+                "context": "TrieStorage", "hash": "11111111111111111111111111111111"
+            } } })),
+            invalid_tx(serde_json::json!({ "StorageError": { "StorageInconsistentState": "x" } })),
+            // Unknown at every level stays as it came.
+            action(serde_json::json!({ "BrandNewErrorKind": { "foo": "bar" } })),
+            action(serde_json::json!({ "AccountAlreadyExists": {} })),
+            invalid_tx(serde_json::json!("SomeFutureInvalidTx")),
+            action(
+                serde_json::json!({ "FunctionCallError": { "HostError": "SomeFutureHostError" } }),
+            ),
+        ] {
+            let err: TxExecutionError = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&err).unwrap(), json);
+        }
+
+        // The pre-2.12 identifier form serializes in the current one.
+        let old = action(serde_json::json!({ "GlobalContractDoesNotExist": {
+            "identifier": { "CodeHash": "9SP8Y3sVADWNN5QoEB5CsvPUE5HT4o8YfBaCnhLss87K" }
+        } }));
+        let err: TxExecutionError = serde_json::from_value(old).unwrap();
+        assert_eq!(
+            serde_json::to_value(&err).unwrap(),
+            action(serde_json::json!({ "GlobalContractDoesNotExist": {
+                "identifier": { "hash": "9SP8Y3sVADWNN5QoEB5CsvPUE5HT4o8YfBaCnhLss87K" }
+            } }))
+        );
     }
 }

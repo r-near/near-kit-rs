@@ -1,9 +1,13 @@
 //! RPC response types.
+//!
+//! The node views here also implement [`Serialize`](serde::Serialize), to
+//! nearcore 2.15's RPC JSON. What that promises, and where the JSON differs
+//! from the node's, is in the `rpc` facade's module docs.
 
 use std::collections::BTreeMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_with::{DisplayFromStr, PickFirst, base64::Base64, serde_as};
 
 use crate::error::OutcomeError;
@@ -15,9 +19,10 @@ use super::action::{
     SignedDelegateAction, StakeAction, StateInit, StateInitV1, TransferAction,
     TransferToGasKeyAction, UniversalStateInitAction, UseGlobalContractAction,
     VersionedDelegateActionPayload, VersionedSignedDelegateAction, WithdrawFromGasKeyAction,
+    gas_as_number,
 };
 use super::block_reference::TxExecutionStatus;
-use super::error::{ActionError, InvalidTxError, TxExecutionError};
+use super::error::{ActionError, ActionErrorKind, InvalidTxError, TxExecutionError};
 use super::transaction::{NonceMode, TransactionNonce};
 use super::{
     AccountId, AccountIdRef, CryptoHash, Gas, NearToken, Nonce, PublicKey, PublicKeyHandle,
@@ -33,7 +38,7 @@ pub const STORAGE_AMOUNT_PER_BYTE: NearToken =
     NearToken::from_yoctonear(10_000_000_000_000_000_000);
 
 /// Account information from view_account RPC.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AccountView {
     /// Liquid balance: everything except `locked` (staked), including the
@@ -49,14 +54,17 @@ pub struct AccountView {
     #[serde(default)]
     pub storage_paid_at: u64,
     /// Global contract code hash (if using a global contract).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub global_contract_hash: Option<CryptoHash>,
     /// Global contract account ID (if using a global contract by account).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub global_contract_account_id: Option<AccountId>,
     /// Whether the account's state is installed (see [`AccountState`]).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_initialized")]
     pub state: AccountState,
     /// Last used nonce of an uninitialized universal account (`None` once
     /// initialized). The state init transaction must use `bootstrap_nonce + 1`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bootstrap_nonce: Option<u64>,
     /// Block height of the query.
     pub block_height: u64,
@@ -67,7 +75,7 @@ pub struct AccountView {
 /// Whether an account's state is installed (nearcore 2.14). Only `0u`
 /// universal accounts can be [`Uninitialized`](Self::Uninitialized): funded,
 /// but with no keys, code, or data until `UniversalStateInit` is applied.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum AccountState {
@@ -76,6 +84,11 @@ pub enum AccountState {
     Initialized,
     /// A universal account whose state init hasn't been applied yet.
     Uninitialized,
+}
+
+/// nearcore leaves `state` out of an initialized account's view.
+fn is_initialized(state: &AccountState) -> bool {
+    *state == AccountState::Initialized
 }
 
 impl AccountView {
@@ -143,7 +156,7 @@ impl From<AccountView> for AccountBalance {
 }
 
 /// Access key information from view_access_key RPC.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AccessKeyView {
     /// Nonce for replay protection.
@@ -157,7 +170,7 @@ pub struct AccessKeyView {
 }
 
 /// Access key details (without block info, used in lists).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AccessKeyDetails {
     /// Nonce for replay protection.
@@ -167,7 +180,7 @@ pub struct AccessKeyDetails {
 }
 
 /// Access key permission from RPC.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum AccessKeyPermissionView {
     /// Full access.
@@ -214,7 +227,7 @@ pub enum AccessKeyPermissionView {
 /// helper (`RpcClient::view_access_key_list`) follows that
 /// cursor for you and always returns `last_key: None`; only
 /// `RpcClient::view_access_key_list_page` hands it back for manual paging.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AccessKeyListView {
     /// List of access keys.
@@ -222,6 +235,7 @@ pub struct AccessKeyListView {
     /// Pagination cursor. `Some` means this page was truncated: pass it as
     /// `after_key` to fetch the keys after it. `None` means this was the last
     /// page (or the full list).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_key: Option<PublicKeyHandle>,
     /// Block height of the query.
     pub block_height: u64,
@@ -230,7 +244,7 @@ pub struct AccessKeyListView {
 }
 
 /// Single access key info in list.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AccessKeyInfoView {
     /// How the chain identifies the key: the full public key for
@@ -245,7 +259,7 @@ pub struct AccessKeyInfoView {
 }
 
 /// Parallel nonces assigned to a gas key by `view_gas_key_nonces`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct GasKeyNoncesView {
     /// Nonces indexed in the same order as the gas key's nonce slots.
@@ -260,7 +274,7 @@ pub struct GasKeyNoncesView {
 ///
 /// `key` and `value` are raw bytes; they are base64-encoded on the wire.
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct StateItem {
     /// Raw state key bytes.
@@ -279,14 +293,14 @@ pub struct StateItem {
 ///
 /// Like every `query` view, it carries the block the page was read at.
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ViewStateResult {
     /// The contract state entries in this page.
     pub values: Vec<StateItem>,
     /// Continuation cursor (raw key bytes). Absent on the last page.
     #[serde_as(as = "Option<Base64>")]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_key: Option<Vec<u8>>,
     /// Block height of the query.
     pub block_height: u64,
@@ -353,7 +367,7 @@ impl<'a> IntoIterator for &'a ViewStateAllResult {
 /// SHA-256 hash of the code. Like every `query` view, it carries the block the
 /// code was read at.
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ContractCodeView {
     /// Raw WASM bytes of the contract.
@@ -369,7 +383,7 @@ pub struct ContractCodeView {
 }
 
 /// Block information from block RPC.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct BlockView {
     /// Block author (validator account ID).
@@ -381,7 +395,7 @@ pub struct BlockView {
 }
 
 /// Block header with full details.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct BlockHeaderView {
     /// Block height.
@@ -451,8 +465,10 @@ pub struct BlockHeaderView {
     /// Latest protocol version.
     pub latest_protocol_version: u32,
     /// Rent paid (deprecated; when present, always 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rent_paid: Option<NearToken>,
     /// Validator reward (deprecated; when present, always 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub validator_reward: Option<NearToken>,
     /// Chunk endorsements (optional).
     pub chunk_endorsements: Option<Vec<Vec<u8>>>,
@@ -473,8 +489,30 @@ pub struct ValidatorStakeView {
     pub stake: NearToken,
 }
 
+/// Writes nearcore's `"validator_stake_struct_version": "V1"` tag, which
+/// deserializing ignores.
+impl Serialize for ValidatorStakeView {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(tag = "validator_stake_struct_version")]
+        enum Wire<'a> {
+            V1 {
+                account_id: &'a AccountId,
+                public_key: &'a PublicKey,
+                stake: NearToken,
+            },
+        }
+        Wire::V1 {
+            account_id: &self.account_id,
+            public_key: &self.public_key,
+            stake: self.stake,
+        }
+        .serialize(serializer)
+    }
+}
+
 /// Slashed validator from challenge results.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct SlashedValidator {
     /// Validator account ID.
@@ -484,7 +522,7 @@ pub struct SlashedValidator {
 }
 
 /// Chunk header with full details.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ChunkHeaderView {
     /// Chunk hash.
@@ -525,15 +563,17 @@ pub struct ChunkHeaderView {
     /// Bandwidth requests (optional, added in later protocol versions).
     pub bandwidth_requests: Option<BandwidthRequests>,
     /// Rent paid (deprecated; when present, always 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rent_paid: Option<NearToken>,
-    /// Proposed trie split for resharding (`None` when absent or `null`).
+    /// Proposed trie split for resharding (`None` when absent or `null`;
+    /// serializes as `null`, as current nodes send it).
     pub proposed_split: Option<TrieSplit>,
     /// Chunk signature.
     pub signature: Signature,
 }
 
 /// Bandwidth requests for a chunk (versioned).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum BandwidthRequests {
     /// Version 1.
@@ -541,7 +581,7 @@ pub enum BandwidthRequests {
 }
 
 /// Bandwidth requests data (V1).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct BandwidthRequestsV1 {
     /// List of bandwidth requests.
@@ -549,7 +589,7 @@ pub struct BandwidthRequestsV1 {
 }
 
 /// A single bandwidth request to a target shard.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct BandwidthRequest {
     /// Target shard index.
@@ -559,7 +599,7 @@ pub struct BandwidthRequest {
 }
 
 /// Bitmap for bandwidth request values.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct BandwidthRequestBitmap {
     /// Raw bitmap data.
@@ -567,7 +607,7 @@ pub struct BandwidthRequestBitmap {
 }
 
 /// Trie split information for resharding.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct TrieSplit {
     /// Account boundary for the split.
@@ -580,7 +620,7 @@ pub struct TrieSplit {
 
 /// Congestion information for a shard.
 #[serde_as]
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct CongestionInfoView {
     /// Gas used by delayed receipts.
@@ -600,7 +640,7 @@ pub struct CongestionInfoView {
 }
 
 /// Gas price response.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct GasPrice {
     /// Gas price in yoctoNEAR.
@@ -611,7 +651,7 @@ pub struct GasPrice {
 ///
 /// Represents the final result of a transaction, matching nearcore's `FinalExecutionStatus`.
 /// This is the `status` field in `FinalExecutionOutcome`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum FinalExecutionStatus {
     /// The transaction has not yet started execution.
@@ -682,7 +722,7 @@ impl SendTxResponse {
 }
 
 /// Response from `EXPERIMENTAL_receipt_to_tx`: the transaction that produced a receipt.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ReceiptToTxResponse {
     /// Hash of the transaction that produced the receipt.
@@ -803,6 +843,39 @@ impl<'de> Deserialize<'de> for RpcTransactionResponse {
     }
 }
 
+/// The node's JSON: `final_execution_status` with the outcome's fields
+/// flattened in, when there is one. `transaction_hash` isn't part of it.
+impl Serialize for RpcTransactionResponse {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serialize_tx_response(
+            self.final_execution_status,
+            self.outcome.as_ref(),
+            serializer,
+        )
+    }
+}
+
+/// `final_execution_status` and the flattened outcome, as nearcore's
+/// `RpcTransactionResponse` writes them.
+fn serialize_tx_response<S: serde::Serializer>(
+    final_execution_status: TxExecutionStatus,
+    outcome: Option<&FinalExecutionOutcome>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct Wire<'a> {
+        #[serde(flatten)]
+        outcome: Option<&'a FinalExecutionOutcome>,
+        final_execution_status: TxExecutionStatus,
+    }
+
+    Wire {
+        outcome,
+        final_execution_status,
+    }
+    .serialize(serializer)
+}
+
 /// What `send_tx` answers for an external call (nearcore 2.15+): the wait
 /// level reached and, once the node has one, the outcome of the copy that
 /// answers the send.
@@ -841,6 +914,17 @@ impl<'de> Deserialize<'de> for ExternalCallResponse {
     }
 }
 
+/// The node's JSON, like [`RpcTransactionResponse`]'s.
+impl Serialize for ExternalCallResponse {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serialize_tx_response(
+            self.final_execution_status,
+            self.outcome.as_ref(),
+            serializer,
+        )
+    }
+}
+
 /// Final execution outcome from a NEAR transaction.
 ///
 /// Returned by both `send_tx` and `EXPERIMENTAL_tx_status` once the
@@ -852,7 +936,7 @@ impl<'de> Deserialize<'de> for ExternalCallResponse {
 /// [`checked`](Self::checked) (keeps the outcome) or
 /// [`result`](Self::result) (keeps the return value) to turn the failure into
 /// an `Err`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[must_use = "a failed action is still Ok(outcome): check is_failure() or receipt_failures(), or call checked() or result()"]
 #[non_exhaustive]
 pub struct FinalExecutionOutcome {
@@ -867,7 +951,8 @@ pub struct FinalExecutionOutcome {
     /// Outcomes of all receipts spawned by the transaction.
     pub receipts_outcome: Vec<ExecutionOutcomeWithId>,
     /// Full receipt details (populated by `tx_status`, empty from `send`).
-    #[serde(default)]
+    /// Left out of the JSON when empty, as from `send_tx`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub receipts: Vec<Receipt>,
 }
 
@@ -1048,6 +1133,16 @@ impl FinalExecutionOutcome {
     /// detached promise or a cross-contract call whose callback handled the
     /// failure.
     ///
+    /// Gas refunds are left out. When a transaction deletes an account, the
+    /// protocol (predecessor `system`) still sends that account the refund
+    /// for unused gas, and the refund always fails with
+    /// `AccountDoesNotExist`. That failure says nothing about the
+    /// transaction, so it isn't listed. With [`receipts`](Self::receipts)
+    /// filled in (from `tx_status`), a refund is a receipt whose predecessor
+    /// is `system`. Without them (from a send), it is a receipt that burnt
+    /// no tokens (refunds run at gas price 0) and failed because its own
+    /// executor doesn't exist.
+    ///
     /// # Example
     ///
     /// ```rust
@@ -1062,7 +1157,26 @@ impl FinalExecutionOutcome {
     pub fn receipt_failures(&self) -> impl Iterator<Item = &ActionError> {
         self.receipts_outcome
             .iter()
+            .filter(|receipt| !self.is_refund(receipt))
             .filter_map(|receipt| receipt.outcome.status.failure())
+    }
+
+    /// Whether `receipt` is a gas refund from the protocol: a receipt from
+    /// `system` when the receipt details are known, else one that burnt no
+    /// tokens and failed because its executor doesn't exist.
+    fn is_refund(&self, receipt: &ExecutionOutcomeWithId) -> bool {
+        if let Some(details) = self.receipts.iter().find(|r| r.receipt_id == receipt.id) {
+            return details.predecessor_id.as_str() == "system";
+        }
+        let outcome = &receipt.outcome;
+        outcome.tokens_burnt.is_zero()
+            && outcome.status.failure().is_some_and(|error| {
+                matches!(
+                    &error.kind,
+                    ActionErrorKind::AccountDoesNotExist { account_id }
+                        if *account_id == outcome.executor_id
+                )
+            })
     }
 
     /// Get the transaction hash.
@@ -1501,8 +1615,41 @@ impl<'de> serde::Deserialize<'de> for ExecutionStatus {
     }
 }
 
+/// The node's JSON, with a failure inside its `TxExecutionError` envelope:
+/// `{"Failure": {"ActionError": {…}}}` or `{"Failure": {"InvalidTxError": {…}}}`.
+impl Serialize for ExecutionStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        /// `TxExecutionError`, borrowing the error.
+        #[derive(Serialize)]
+        enum Failure<'a> {
+            ActionError(&'a ActionError),
+            InvalidTxError(&'a InvalidTxError),
+        }
+
+        const NAME: &str = "ExecutionStatusView";
+        match self {
+            Self::Unknown => serializer.serialize_unit_variant(NAME, 0, "Unknown"),
+            Self::Failure(e) => {
+                serializer.serialize_newtype_variant(NAME, 1, "Failure", &Failure::ActionError(e))
+            }
+            Self::InvalidTx(e) => serializer.serialize_newtype_variant(
+                NAME,
+                1,
+                "Failure",
+                &Failure::InvalidTxError(e),
+            ),
+            Self::SuccessValue(v) => {
+                serializer.serialize_newtype_variant(NAME, 2, "SuccessValue", &STANDARD.encode(v))
+            }
+            Self::SuccessReceiptId(h) => {
+                serializer.serialize_newtype_variant(NAME, 3, "SuccessReceiptId", h)
+            }
+        }
+    }
+}
+
 /// Transaction view in outcome.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct TransactionView {
     /// Signer account.
@@ -1521,10 +1668,13 @@ pub struct TransactionView {
     /// Transaction signature.
     pub signature: Signature,
     /// Priority fee (optional, for congestion pricing).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priority_fee: Option<u64>,
     /// Nonce index (for gas key multi-nonce support).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce_index: Option<u16>,
     /// Nonce validation mode (`None` from nodes older than nearcore 2.12; means monotonic).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce_mode: Option<NonceMode>,
 }
 
@@ -1563,7 +1713,7 @@ impl TransactionView {
 /// The view of an external call ([`ExternalCall`](crate::protocol::ExternalCall)),
 /// as `tx`, `send_tx` and `broadcast_tx_commit` show the copy that ran.
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ExternalCallView {
     /// The contract that authorized, paid for and received the call.
@@ -1693,6 +1843,25 @@ impl<'de> Deserialize<'de> for TransactionEnvelopeView {
     }
 }
 
+/// nearcore 2.15's JSON: the transaction's fields with `"kind": "signed"` or
+/// `"kind": "external_call"`.
+impl Serialize for TransactionEnvelopeView {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(tag = "kind", rename_all = "snake_case")]
+        enum Wire<'a> {
+            Signed(&'a TransactionView),
+            ExternalCall(&'a ExternalCallView),
+        }
+
+        match self {
+            Self::Signed(tx) => Wire::Signed(tx),
+            Self::ExternalCall(call) => Wire::ExternalCall(call),
+        }
+        .serialize(serializer)
+    }
+}
+
 /// Backward-compatible deserialization helper for `GlobalContractIdentifierView`.
 ///
 /// Handles the view format (`{"hash": "<base58>"}` / `{"account_id": "alice.near"}`),
@@ -1718,14 +1887,17 @@ enum GlobalContractIdCompat {
 ///
 /// Identifies a global contract either by its code hash (immutable) or by the
 /// publishing account ID (updatable). Supports both the current and deprecated
-/// JSON serialization formats from nearcore.
-#[derive(Debug, Clone, Deserialize)]
+/// JSON serialization formats from nearcore, and serializes to the current
+/// one: `{"hash": "<base58>"}` or `{"account_id": "alice.near"}`.
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(from = "GlobalContractIdCompat")]
 #[non_exhaustive]
 pub enum GlobalContractIdentifierView {
     /// Referenced by code hash.
+    #[serde(rename(serialize = "hash"))]
     CodeHash(CryptoHash),
     /// Referenced by publisher account ID.
+    #[serde(rename(serialize = "account_id"))]
     AccountId(AccountId),
 }
 
@@ -1755,7 +1927,7 @@ impl std::fmt::Display for GlobalContractIdentifierView {
 ///
 /// The node renders the inner actions as protocol [`Action`]s, not as
 /// [`ActionView`]s: an inner deploy carries the full WASM, not its hash.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct DelegateActionView {
     /// The account that signed the delegate action.
@@ -1777,7 +1949,7 @@ pub struct DelegateActionView {
 /// Externally tagged to match the node's JSON for nearcore's `TransactionNonce`:
 /// `{"Nonce": {"nonce": N}}` for an ordinary key, or
 /// `{"GasKeyNonce": {"nonce": N, "nonce_index": I}}` for a gas key.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TransactionNonceView {
     /// Ordinary access-key nonce.
@@ -1800,7 +1972,7 @@ pub enum TransactionNonceView {
 ///
 /// Mirrors nearcore's `DelegateActionV2`: like [`DelegateActionView`] but its
 /// `nonce` is a gas-key-capable [`TransactionNonceView`].
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct DelegateActionV2View {
     /// The account that signed the delegate action.
@@ -1821,7 +1993,7 @@ pub struct DelegateActionV2View {
 ///
 /// Externally tagged to match the node's JSON for nearcore's
 /// `VersionedDelegateActionPayload`: `{"V2": { ...DelegateActionV2View... }}`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum VersionedDelegateActionPayloadView {
     /// The V2 (gas-key) delegate action.
@@ -1857,7 +2029,7 @@ pub enum VersionedDelegateActionPayloadView {
 /// reads it from any of the three. Converting the view into an [`Action`]
 /// returns [`ActionViewConversionError::DeployCodeUnavailable`].
 #[serde_as]
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum ActionView {
     /// Create the receiver account.
@@ -1866,7 +2038,11 @@ pub enum ActionView {
     #[non_exhaustive]
     DeployContract {
         /// Hash of the deployed code (the node sends it in place of the WASM).
-        #[serde(rename = "code", deserialize_with = "base64_code_hash")]
+        #[serde(
+            rename = "code",
+            deserialize_with = "base64_code_hash",
+            serialize_with = "base64_code_hash_out"
+        )]
         code_hash: CryptoHash,
     },
     /// Call a contract method.
@@ -1878,6 +2054,7 @@ pub enum ActionView {
         #[serde_as(as = "Base64")]
         args: Vec<u8>,
         /// Gas attached to the call.
+        #[serde(serialize_with = "gas_as_number")]
         gas: Gas,
         /// NEAR attached to the call.
         deposit: NearToken,
@@ -1937,14 +2114,22 @@ pub enum ActionView {
     #[non_exhaustive]
     DeployGlobalContract {
         /// Hash of the published code (the node sends it in place of the WASM).
-        #[serde(rename = "code", deserialize_with = "base64_code_hash")]
+        #[serde(
+            rename = "code",
+            deserialize_with = "base64_code_hash",
+            serialize_with = "base64_code_hash_out"
+        )]
         code_hash: CryptoHash,
     },
     /// Publish a global contract, identified by the publisher's account ID.
     #[non_exhaustive]
     DeployGlobalContractByAccountId {
         /// Hash of the published code (the node sends it in place of the WASM).
-        #[serde(rename = "code", deserialize_with = "base64_code_hash")]
+        #[serde(
+            rename = "code",
+            deserialize_with = "base64_code_hash",
+            serialize_with = "base64_code_hash_out"
+        )]
         code_hash: CryptoHash,
     },
     /// Use a global contract published under a code hash as the account's
@@ -2128,6 +2313,15 @@ impl ActionView {
             _ => None,
         }
     }
+}
+
+/// Serialize a deploy view's `code` as the node sends it: the base64 of the
+/// code hash's 32 bytes.
+fn base64_code_hash_out<S: serde::Serializer>(
+    code_hash: &CryptoHash,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&STANDARD.encode(code_hash.as_bytes()))
 }
 
 /// Deserialize a deploy view's `code`: the base64 of a 32-byte code hash.
@@ -2356,7 +2550,7 @@ impl TryFrom<ActionView> for NonDelegateAction {
 }
 
 /// Merkle path item for cryptographic proofs.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct MerklePathItem {
     /// Hash at this node.
@@ -2366,7 +2560,7 @@ pub struct MerklePathItem {
 }
 
 /// Direction in merkle path.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub enum MerkleDirection {
     /// The sibling hash is on the left.
     Left,
@@ -2375,7 +2569,7 @@ pub enum MerkleDirection {
 }
 
 /// Execution outcome with ID.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ExecutionOutcomeWithId {
     /// Receipt or transaction ID.
@@ -2403,12 +2597,13 @@ impl ExecutionOutcomeWithId {
 }
 
 /// Execution outcome details.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ExecutionOutcome {
     /// Executor account.
     pub executor_id: AccountId,
     /// Gas burned during execution.
+    #[serde(serialize_with = "gas_as_number")]
     pub gas_burnt: Gas,
     /// Tokens burned for gas.
     pub tokens_burnt: NearToken,
@@ -2418,7 +2613,9 @@ pub struct ExecutionOutcome {
     pub receipt_ids: Vec<CryptoHash>,
     /// Execution status.
     pub status: ExecutionStatus,
-    /// Execution metadata (gas profiling).
+    /// Execution metadata (gas profiling). The node always sends it; `None`
+    /// (from [`new`](Self::new)) is left out of the JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<ExecutionMetadata>,
 }
 
@@ -2494,7 +2691,7 @@ impl ExecutionOutcome {
 }
 
 /// Execution metadata with gas profiling.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ExecutionMetadata {
     /// Metadata version (V1=1, V2=2, V3=3, V4=4).
@@ -2508,7 +2705,8 @@ pub struct ExecutionMetadata {
     /// The inner `Option` is `None` (JSON `null`) when the account had no
     /// contract at that point (no code, or it did not yet exist). The outer
     /// `Option` is `None` when the field is absent (older V1–V3 metadata) or
-    /// explicitly `null`.
+    /// explicitly `null`, and is then left out of the JSON, as nearcore does.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub contracts: Option<Vec<Option<AccountContractView>>>,
 }
 
@@ -2518,7 +2716,7 @@ pub struct ExecutionMetadata {
 /// A receipt action with no contract is represented as `None` in the
 /// surrounding `Option`, so this enum only covers the cases where a contract
 /// was present.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum AccountContractView {
@@ -2531,14 +2729,15 @@ pub enum AccountContractView {
 }
 
 /// Gas profile entry for detailed gas accounting.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct GasProfileEntry {
     /// Cost category (ACTION_COST or WASM_HOST_COST).
     pub cost_category: String,
     /// Cost name.
     pub cost: String,
-    /// Gas used for this cost.
+    /// Gas used for this cost (a decimal string on the wire, unlike other
+    /// gas amounts).
     pub gas_used: Gas,
 }
 
@@ -2547,7 +2746,10 @@ pub struct GasProfileEntry {
 /// The default payload is raw bytes, as [`View::fetch_raw`](crate::View::fetch_raw)
 /// returns it. Typed views using `with_metadata().await` return this same
 /// structure with a decoded payload.
-#[derive(Debug, Clone, Deserialize)]
+///
+/// With raw bytes it serializes as the node's `call_function` JSON (`result`
+/// as an array of byte values); a decoded payload serializes as itself.
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ViewFunctionResult<T = Vec<u8>> {
     /// Raw return bytes or the decoded contract return value.
@@ -2645,7 +2847,7 @@ impl ViewFunctionResult {
 
 /// A receipt, as `EXPERIMENTAL_receipt` returns it and
 /// `EXPERIMENTAL_tx_status` lists it in [`FinalExecutionOutcome::receipts`].
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Receipt {
     /// Predecessor account that created this receipt.
@@ -2657,6 +2859,7 @@ pub struct Receipt {
     /// Receipt content (action or data).
     pub receipt: ReceiptContent,
     /// Priority (optional, for congestion pricing).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<u64>,
 }
 
@@ -2680,7 +2883,7 @@ impl Receipt {
 }
 
 /// Receipt content - action, data, or global contract distribution.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum ReceiptContent {
     /// Action receipt.
@@ -2700,12 +2903,13 @@ pub enum ReceiptContent {
         /// Code bytes (base64).
         code: String,
         /// Nonce (present in v2 receipts).
+        #[serde(skip_serializing_if = "Option::is_none")]
         nonce: Option<u64>,
     },
 }
 
 /// Data receiver for output data in action receipts.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct DataReceiverView {
     /// Data ID.
@@ -2726,7 +2930,7 @@ impl DataReceiverView {
 }
 
 /// Action receipt data.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ActionReceiptData {
     /// The signer of the transaction that started the chain of receipts, or
@@ -2734,7 +2938,7 @@ pub struct ActionReceiptData {
     pub signer_id: AccountId,
     /// The key that signed the transaction that started the chain. `None`
     /// in the chain an external call started, which no key signed.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer_public_key: Option<PublicKey>,
     /// Gas price for this receipt.
     pub gas_price: NearToken,
@@ -2747,25 +2951,26 @@ pub struct ActionReceiptData {
     /// Actions in this receipt.
     pub actions: Vec<ActionView>,
     /// Whether this is a promise yield.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_promise_yield: Option<bool>,
     /// The account that gets the receipt's gas and deposit refunds, when it
     /// is not the predecessor.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refund_to: Option<AccountId>,
     /// What authorized the chain of receipts. Every action receipt created
     /// from protocol version 89 (nearcore 2.15) records it; older ones are
     /// `None`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization_context: Option<AuthorizationContext>,
     /// The protocol version the receipt was created at, whose fees price it.
     /// Recorded from protocol version 89 on, with
     /// [`authorization_context`](Self::authorization_context).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creation_protocol_version: Option<u32>,
 }
 
 /// What authorized an action receipt's chain of receipts.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum AuthorizationContext {
     /// A transaction signed with this key started the chain.
@@ -2804,7 +3009,7 @@ impl ActionReceiptData {
 }
 
 /// Data receipt data.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct DataReceiptData {
     /// Data ID.
@@ -2826,7 +3031,7 @@ impl DataReceiptData {
 }
 
 /// Node status response.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct StatusResponse {
     /// Protocol version.
@@ -2838,8 +3043,10 @@ pub struct StatusResponse {
     /// Genesis hash.
     pub genesis_hash: CryptoHash,
     /// RPC address.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rpc_addr: Option<String>,
     /// Node public key.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub node_public_key: Option<String>,
     /// Node key (deprecated).
     pub node_key: Option<String>,
@@ -2855,11 +3062,12 @@ pub struct StatusResponse {
     /// Node version.
     pub version: NodeVersion,
     /// Uptime in seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub uptime_sec: Option<u64>,
 }
 
 /// Validator information.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ValidatorInfo {
     /// Validator account ID.
@@ -2867,7 +3075,7 @@ pub struct ValidatorInfo {
 }
 
 /// Sync information.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct SyncInfo {
     /// Latest block hash.
@@ -2875,6 +3083,7 @@ pub struct SyncInfo {
     /// Latest block height.
     pub latest_block_height: u64,
     /// Latest state root.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_state_root: Option<CryptoHash>,
     /// Latest block timestamp.
     pub latest_block_time: String,
@@ -2893,7 +3102,7 @@ pub struct SyncInfo {
 }
 
 /// Node version information.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct NodeVersion {
     /// Version string.
@@ -2901,8 +3110,10 @@ pub struct NodeVersion {
     /// Build string.
     pub build: String,
     /// Git commit hash.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
     /// Rust compiler version.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rustc_version: Option<String>,
 }
 
@@ -3626,6 +3837,87 @@ mod tests {
         assert_eq!(failures[1].index, Some(1));
         assert!(matches!(
             &failures[1].kind,
+            ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
+        ));
+    }
+
+    /// The gas refund sent to an account the transaction deleted fails with
+    /// `AccountDoesNotExist`; `receipt_failures` leaves it out, and keeps a
+    /// real failure of the same kind.
+    #[test]
+    fn test_receipt_failures_skip_refund_to_deleted_account() {
+        let ok = serde_json::json!({"SuccessValue": ""});
+        let missing = |who: &str| {
+            serde_json::json!({"Failure": {"ActionError": {
+                "index": 0,
+                "kind": {"AccountDoesNotExist": {"account_id": who}}
+            }}})
+        };
+        // Send-shaped: no receipt details. The refund ran at gas price 0 on
+        // the deleted account; the user receipt to a missing account burnt
+        // tokens.
+        let mut json = outcome_json(
+            ok.clone(),
+            &[ok.clone(), missing("doomed.near"), missing("nobody.near")],
+            &[],
+        );
+        json["receipts_outcome"][1]["outcome"]["executor_id"] = "doomed.near".into();
+        json["receipts_outcome"][2]["outcome"]["executor_id"] = "nobody.near".into();
+        json["receipts_outcome"][2]["outcome"]["tokens_burnt"] = "22400000000000000000".into();
+        let outcome: FinalExecutionOutcome = serde_json::from_value(json.clone()).unwrap();
+        let failures: Vec<_> = outcome.receipt_failures().collect();
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(matches!(
+            &failures[0].kind,
+            ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
+        ));
+
+        // A zero-token failure for another account is not a refund.
+        let mut other = json.clone();
+        other["receipts_outcome"][1]["outcome"]["executor_id"] = "alice.near".into();
+        let outcome: FinalExecutionOutcome = serde_json::from_value(other).unwrap();
+        assert_eq!(outcome.receipt_failures().count(), 2);
+
+        // With receipt details (`tx_status`), the predecessor decides: one
+        // from `system` is a refund, one from a user is not, whatever it
+        // burnt.
+        let ids = [
+            "A6DJpKBhmAMmBuQXtY3dWbo8dGVSQ9yH7BQSJBfn8rBo",
+            "8MwVqbG4fPEbwh8TvyL6Q5hCz2NAJ1SHmChHiQaBdcHT",
+            "GGjpX8EJmbqBCrKvJ8zJGNaUHG5YZb5Dt5k9sqBBA1vr",
+        ];
+        let receipt = |id: &str, from: &str, to: &str| {
+            serde_json::json!({
+                "predecessor_id": from,
+                "receiver_id": to,
+                "receipt_id": id,
+                "receipt": {"Action": {
+                    "signer_id": "alice.near",
+                    "signer_public_key": PK,
+                    "gas_price": "0",
+                    "output_data_receivers": [],
+                    "input_data_ids": [],
+                    "actions": []
+                }}
+            })
+        };
+        let mut detailed = json;
+        for (i, id) in ids.iter().enumerate() {
+            detailed["receipts_outcome"][i]["id"] = (*id).into();
+        }
+        detailed["receipts_outcome"][1]["outcome"]["tokens_burnt"] = "1".into();
+        detailed["receipts_outcome"][2]["outcome"]["tokens_burnt"] = "0".into();
+        detailed["receipts_outcome"][2]["outcome"]["executor_id"] = "nobody.near".into();
+        detailed["receipts"] = serde_json::json!([
+            receipt(ids[0], "alice.near", "bob.near"),
+            receipt(ids[1], "system", "doomed.near"),
+            receipt(ids[2], "alice.near", "nobody.near"),
+        ]);
+        let outcome: FinalExecutionOutcome = serde_json::from_value(detailed).unwrap();
+        let failures: Vec<_> = outcome.receipt_failures().collect();
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(matches!(
+            &failures[0].kind,
             ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
         ));
     }
@@ -4419,6 +4711,417 @@ mod tests {
         assert_eq!(
             convert(json),
             Err(ActionViewConversionError::NestedDelegate)
+        );
+    }
+
+    /// Deserialize `json` as a `T` and serialize it back.
+    fn reserialize<T: serde::de::DeserializeOwned + Serialize>(
+        json: &serde_json::Value,
+    ) -> serde_json::Value {
+        let typed: T = serde_json::from_value(json.clone()).unwrap();
+        serde_json::to_value(&typed).unwrap()
+    }
+
+    #[track_caller]
+    fn assert_round_trips<T: serde::de::DeserializeOwned + Serialize>(json: serde_json::Value) {
+        assert_eq!(reserialize::<T>(&json), json);
+    }
+
+    /// Every `ActionView` variant serializes as nearcore's `ActionView`: gas
+    /// as a number, amounts as decimal strings, bytes and deploy code hashes
+    /// as base64, and a delegate's inner actions as protocol `Action`s.
+    #[test]
+    fn every_action_view_serializes_as_the_node_sends_it() {
+        let hash = CryptoHash::hash(b"code");
+        let inner = serde_json::json!([
+            { "CreateAccount": {} },
+            { "FunctionCall": {
+                "method_name": "hi", "args": "e30=", "gas": 5000000000000_u64, "deposit": "0"
+            } },
+        ]);
+        for json in [
+            serde_json::json!("CreateAccount"),
+            serde_json::json!({ "DeployContract": { "code": STANDARD.encode(hash) } }),
+            serde_json::json!({ "FunctionCall": {
+                "method_name": "set", "args": "eyJhIjoxfQ==", "gas": 30000000000000_u64,
+                "deposit": "1000000000000000000000000"
+            } }),
+            serde_json::json!({ "Transfer": { "deposit": "1" } }),
+            serde_json::json!({ "Stake": { "stake": "7", "public_key": PK } }),
+            serde_json::json!({ "AddKey": { "public_key": PK, "access_key": {
+                "nonce": 0, "permission": "FullAccess"
+            } } }),
+            serde_json::json!({ "AddKey": { "public_key": PK, "access_key": {
+                "nonce": 3, "permission": { "FunctionCall": {
+                    "allowance": null, "receiver_id": "c.near", "method_names": []
+                } }
+            } } }),
+            serde_json::json!({ "AddKey": { "public_key": PK, "access_key": {
+                "nonce": 0, "permission": { "GasKeyFunctionCall": {
+                    "balance": "0", "num_nonces": 4, "allowance": null,
+                    "receiver_id": "c.near", "method_names": ["a"]
+                } }
+            } } }),
+            serde_json::json!({ "AddKey": { "public_key": PK, "access_key": {
+                "nonce": 0, "permission": { "GasKeyFullAccess": { "balance": "5", "num_nonces": 2 } }
+            } } }),
+            serde_json::json!({ "DeleteKey": { "public_key": PK } }),
+            serde_json::json!({ "DeleteAccount": { "beneficiary_id": "bob.near" } }),
+            serde_json::json!({ "Delegate": {
+                "delegate_action": {
+                    "sender_id": "alice.near", "receiver_id": "c.near", "actions": inner,
+                    "nonce": 42, "max_block_height": 100, "public_key": PK
+                },
+                "signature": SIG
+            } }),
+            serde_json::json!({ "DelegateV2": {
+                "delegate_action": { "V2": {
+                    "sender_id": "alice.near", "receiver_id": "c.near", "actions": inner,
+                    "nonce": { "GasKeyNonce": { "nonce": 42, "nonce_index": 3 } },
+                    "max_block_height": 100, "public_key": PK
+                } },
+                "signature": SIG
+            } }),
+            serde_json::json!({ "DelegateV2": {
+                "delegate_action": { "V2": {
+                    "sender_id": "alice.near", "receiver_id": "c.near", "actions": [],
+                    "nonce": { "Nonce": { "nonce": 7 } },
+                    "max_block_height": 1, "public_key": PK
+                } },
+                "signature": SIG
+            } }),
+            serde_json::json!({ "DeployGlobalContract": { "code": STANDARD.encode(hash) } }),
+            serde_json::json!({
+                "DeployGlobalContractByAccountId": { "code": STANDARD.encode(hash) }
+            }),
+            serde_json::json!({ "UseGlobalContract": { "code_hash": hash.to_string() } }),
+            serde_json::json!({ "UseGlobalContractByAccountId": { "account_id": "pub.near" } }),
+            serde_json::json!({ "DeterministicStateInit": {
+                "code": { "hash": hash.to_string() },
+                "data": { STANDARD.encode(b"k"): STANDARD.encode(b"v") },
+                "deposit": "1"
+            } }),
+            serde_json::json!({ "DeterministicStateInit": {
+                "code": { "account_id": "pub.near" }, "data": {}, "deposit": "0"
+            } }),
+            serde_json::json!({ "TransferToGasKey": { "public_key": PK, "deposit": "3" } }),
+            serde_json::json!({ "WithdrawFromGasKey": { "public_key": PK, "amount": "4" } }),
+            serde_json::json!({ "UniversalStateInit": { "state_init": "AAAA", "deposit": "1" } }),
+        ] {
+            assert_round_trips::<ActionView>(json);
+        }
+    }
+
+    /// A view built in code serializes gas as a number and the deploy hash
+    /// as base64, not with `NearGas`'s or `CryptoHash`'s own string forms.
+    #[test]
+    fn action_view_gas_and_code_hash_encodings() {
+        let view = ActionView::function_call(
+            "m".into(),
+            b"{}".to_vec(),
+            Gas::from_tgas(30),
+            NearToken::from_near(1),
+        );
+        assert_eq!(
+            serde_json::to_value(&view).unwrap(),
+            serde_json::json!({ "FunctionCall": {
+                "method_name": "m", "args": "e30=", "gas": 30000000000000_u64,
+                "deposit": "1000000000000000000000000"
+            } })
+        );
+        let hash = CryptoHash::hash(b"");
+        let deploy = ActionView::DeployContract { code_hash: hash };
+        assert_eq!(
+            serde_json::to_value(&deploy).unwrap(),
+            serde_json::json!({ "DeployContract": {
+                "code": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+            } })
+        );
+    }
+
+    /// Every `ExecutionStatus` variant serializes as nearcore's
+    /// `ExecutionStatusView`, a failure inside its `TxExecutionError`.
+    #[test]
+    fn every_execution_status_serializes_as_the_node_sends_it() {
+        for json in [
+            serde_json::json!("Unknown"),
+            panicked("boom"),
+            serde_json::json!({ "Failure": { "InvalidTxError": "Expired" } }),
+            serde_json::json!({ "Failure": { "InvalidTxError": {
+                "InvalidNonce": { "tx_nonce": 1, "ak_nonce": 2 }
+            } } }),
+            serde_json::json!({ "SuccessValue": "" }),
+            serde_json::json!({ "SuccessValue": "aGVsbG8=" }),
+            serde_json::json!({ "SuccessReceiptId": RECEIPT_ID }),
+        ] {
+            assert_round_trips::<ExecutionStatus>(json);
+        }
+        assert_eq!(
+            serde_json::to_value(ExecutionStatus::SuccessValue(b"hello".to_vec())).unwrap(),
+            serde_json::json!({ "SuccessValue": "aGVsbG8=" })
+        );
+    }
+
+    #[test]
+    fn every_final_execution_status_serializes_as_the_node_sends_it() {
+        for json in [
+            serde_json::json!("NotStarted"),
+            serde_json::json!("Started"),
+            panicked("boom"),
+            serde_json::json!({ "Failure": { "InvalidTxError": "InvalidSignature" } }),
+            serde_json::json!({ "SuccessValue": "aGVsbG8=" }),
+        ] {
+            assert_round_trips::<FinalExecutionStatus>(json);
+        }
+    }
+
+    /// An outcome built in code, without `metadata` or receipts, leaves
+    /// both out; one deserialized keeps what the node sent.
+    #[test]
+    fn outcome_built_in_code_serializes() {
+        let mut json = outcome_json(
+            panicked("boom"),
+            &[serde_json::json!({"SuccessValue": ""})],
+            &[&["tx"], &["a"]],
+        );
+        // An older node's transaction has no `kind`; 2.15 writes one.
+        let emitted = reserialize::<FinalExecutionOutcome>(&json);
+        assert_eq!(emitted["transaction"]["kind"], "signed");
+        json["transaction"]["kind"] = "signed".into();
+        assert_eq!(emitted, json);
+
+        let outcome = FinalExecutionOutcome::new(
+            FinalExecutionStatus::SuccessValue(String::new()),
+            serde_json::from_value::<TransactionView>(json["transaction"].clone()).unwrap(),
+            ExecutionOutcomeWithId::new(
+                TX_HASH.parse().unwrap(),
+                ExecutionOutcome::new(
+                    "alice.near".parse().unwrap(),
+                    Gas::from_gas(1),
+                    NearToken::ZERO,
+                    vec![],
+                    vec![],
+                    ExecutionStatus::SuccessValue(vec![]),
+                ),
+                CryptoHash::default(),
+            ),
+            vec![],
+        );
+        let emitted = serde_json::to_value(&outcome).unwrap();
+        assert!(emitted.get("receipts").is_none());
+        assert!(
+            emitted["transaction_outcome"]["outcome"]
+                .get("metadata")
+                .is_none()
+        );
+        assert_eq!(
+            emitted["transaction_outcome"]["outcome"]["gas_burnt"],
+            serde_json::json!(1)
+        );
+    }
+
+    #[test]
+    fn tx_response_without_an_outcome_serializes_the_status_alone() {
+        let json = serde_json::json!({ "final_execution_status": "INCLUDED" });
+        assert_round_trips::<RpcTransactionResponse>(json.clone());
+        assert_round_trips::<ExternalCallResponse>(json);
+        let response =
+            RpcTransactionResponse::new(CryptoHash::hash(b"tx"), TxExecutionStatus::None);
+        assert_eq!(
+            serde_json::to_value(&response).unwrap(),
+            serde_json::json!({ "final_execution_status": "NONE" })
+        );
+    }
+
+    #[test]
+    fn validator_stake_serializes_with_its_version_tag() {
+        let key = crate::types::SecretKey::ed25519_from_bytes([1; 32]).public_key();
+        let json = serde_json::json!({
+            "validator_stake_struct_version": "V1",
+            "account_id": "validator.near",
+            "public_key": key.to_string(),
+            "stake": "100000000000000000000000000",
+        });
+        assert_round_trips::<ValidatorStakeView>(json);
+    }
+
+    #[test]
+    fn account_views_serialize_as_the_node_sends_them() {
+        let hash = CryptoHash::hash(b"code").to_string();
+        let base = serde_json::json!({
+            "amount": "1000000000000000000000000",
+            "locked": "5",
+            "code_hash": "11111111111111111111111111111111",
+            "storage_usage": 182,
+            "storage_paid_at": 0,
+            "block_height": 100,
+            "block_hash": "11111111111111111111111111111111"
+        });
+        assert_round_trips::<AccountView>(base.clone());
+        // An uninitialized universal account, and accounts on a global
+        // contract.
+        for extra in [
+            serde_json::json!({ "state": "uninitialized", "bootstrap_nonce": 100000000 }),
+            serde_json::json!({ "global_contract_hash": hash }),
+            serde_json::json!({ "global_contract_account_id": "pub.near" }),
+        ] {
+            let mut json = base.clone();
+            json.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            assert_round_trips::<AccountView>(json);
+        }
+        // An old node's view without `storage_paid_at` gains the 0 nearcore
+        // writes.
+        let mut old = base.clone();
+        old.as_object_mut().unwrap().remove("storage_paid_at");
+        assert_eq!(reserialize::<AccountView>(&old), base);
+
+        assert_round_trips::<ContractCodeView>(serde_json::json!({
+            "code_base64": "AGFzbQEAAAA=",
+            "hash": hash,
+            "block_height": 1,
+            "block_hash": "11111111111111111111111111111111"
+        }));
+        assert_round_trips::<AccessKeyView>(serde_json::json!({
+            "nonce": 5,
+            "permission": { "FunctionCall": {
+                "allowance": "1", "receiver_id": "c.near", "method_names": ["a", "b"]
+            } },
+            "block_height": 1,
+            "block_hash": "11111111111111111111111111111111"
+        }));
+        // A truncated page keeps its cursor.
+        let handle = format!("ml-dsa-65-hash:{}", bs58::encode([3u8; 32]).into_string());
+        assert_round_trips::<AccessKeyListView>(serde_json::json!({
+            "keys": [{
+                "public_key": handle,
+                "access_key": { "nonce": 1, "permission": "FullAccess" }
+            }],
+            "last_key": handle,
+            "block_height": 42,
+            "block_hash": "11111111111111111111111111111111"
+        }));
+    }
+
+    #[test]
+    fn view_function_result_serializes_its_payload() {
+        // Raw bytes: the node's `call_function` JSON.
+        let json = serde_json::json!({
+            "result": [52, 50],
+            "logs": ["log"],
+            "block_height": 7,
+            "block_hash": "11111111111111111111111111111111"
+        });
+        assert_round_trips::<ViewFunctionResult>(json);
+        // A decoded payload serializes as itself.
+        let typed = ViewFunctionResult::new(42_u64, 7, CryptoHash::default());
+        assert_eq!(
+            serde_json::to_value(&typed).unwrap(),
+            serde_json::json!({
+                "result": 42,
+                "logs": [],
+                "block_height": 7,
+                "block_hash": "11111111111111111111111111111111"
+            })
+        );
+    }
+
+    #[test]
+    fn global_contract_identifiers_serialize_in_the_current_form() {
+        let hash = "9SP8Y3sVADWNN5QoEB5CsvPUE5HT4o8YfBaCnhLss87K";
+        for json in [
+            serde_json::json!({ "hash": hash }),
+            serde_json::json!({ "CodeHash": hash }),
+            serde_json::json!(hash),
+        ] {
+            assert_eq!(
+                reserialize::<GlobalContractIdentifierView>(&json),
+                serde_json::json!({ "hash": hash })
+            );
+        }
+        for json in [
+            serde_json::json!({ "account_id": "alice.near" }),
+            serde_json::json!({ "AccountId": "alice.near" }),
+            serde_json::json!("alice.near"),
+        ] {
+            assert_eq!(
+                reserialize::<GlobalContractIdentifierView>(&json),
+                serde_json::json!({ "account_id": "alice.near" })
+            );
+        }
+    }
+
+    #[test]
+    fn receipts_serialize_as_the_node_sends_them() {
+        for content in [
+            serde_json::json!({ "Data": { "data_id": RECEIPT_ID, "data": "AQI=" } }),
+            serde_json::json!({ "Data": { "data_id": RECEIPT_ID, "data": null } }),
+            serde_json::json!({ "GlobalContractDistribution": {
+                "id": { "hash": "9SP8Y3sVADWNN5QoEB5CsvPUE5HT4o8YfBaCnhLss87K" },
+                "target_shard": 3,
+                "already_delivered_shards": [0, 1, 2],
+                "code": "AGFzbQ==",
+                "nonce": 42
+            } }),
+            serde_json::json!({ "GlobalContractDistribution": {
+                "id": { "account_id": "publisher.near" },
+                "target_shard": 0,
+                "already_delivered_shards": [],
+                "code": "AGFzbQ=="
+            } }),
+            serde_json::json!({ "Action": {
+                "signer_id": "alice.near",
+                "signer_public_key": PK,
+                "gas_price": "100000000",
+                "output_data_receivers": [{ "data_id": RECEIPT_ID, "receiver_id": "bob.near" }],
+                "input_data_ids": [TX_HASH],
+                "actions": [{ "Transfer": { "deposit": "1" } }],
+                "is_promise_yield": true,
+                "refund_to": "carol.near",
+                "authorization_context": { "AccessKey": PK },
+                "creation_protocol_version": 89
+            } }),
+        ] {
+            assert_round_trips::<Receipt>(serde_json::json!({
+                "predecessor_id": "alice.near",
+                "receiver_id": "bob.near",
+                "receipt_id": RECEIPT_ID,
+                "receipt": content,
+                "priority": 0
+            }));
+        }
+    }
+
+    #[test]
+    fn execution_metadata_serializes_as_the_node_sends_it() {
+        for json in [
+            serde_json::json!({ "version": 1, "gas_profile": null }),
+            serde_json::json!({
+                "version": 3,
+                "gas_profile": [
+                    { "cost_category": "WASM_HOST_COST", "cost": "BASE", "gas_used": "100" }
+                ]
+            }),
+            serde_json::json!({
+                "version": 4,
+                "gas_profile": [],
+                "contracts": [
+                    null,
+                    { "local": "11111111111111111111111111111111" },
+                    { "global_hash": "11111111111111111111111111111111" },
+                    { "global_account_id": "contract.near" }
+                ]
+            }),
+        ] {
+            assert_round_trips::<ExecutionMetadata>(json);
+        }
+        // `gas_used` is a decimal string even when it arrived as a number.
+        assert_eq!(
+            reserialize::<GasProfileEntry>(&serde_json::json!({
+                "cost_category": "ACTION_COST", "cost": "FUNCTION_CALL", "gas_used": 999
+            }))["gas_used"],
+            "999"
         );
     }
 }

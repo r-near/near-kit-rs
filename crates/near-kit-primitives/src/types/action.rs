@@ -915,7 +915,10 @@ impl From<NonDelegateAction> for Action {
 /// nearcore writes an action's gas as a JSON number (its `Gas` keeps the
 /// number form for RPC compatibility); `NearGas` alone would write a string.
 /// Reading accepts both, like `NearGas`.
-fn gas_as_number<S: serde::Serializer>(gas: &Gas, serializer: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn gas_as_number<S: serde::Serializer>(
+    gas: &Gas,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     serializer.serialize_u64(gas.as_gas())
 }
 

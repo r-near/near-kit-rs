@@ -304,12 +304,31 @@ transaction got in `cause`. `Timeout` is retryable, so with the default
 times (three rounds over every endpoint, with fallbacks) before you see it:
 
 ```rust,no_run
+use std::time::{Duration, Instant};
+
 use near_kit::protocol::Action;
-use near_kit::rpc::{RpcError, TimeoutCause};
+use near_kit::rpc::{FinalExecutionOutcome, RpcError, TimeoutCause};
 use near_kit::transaction::Final;
 use near_kit::*;
 
+/// Poll `hash` until it is final, through timeouts, until `deadline`.
+async fn wait_for_final(
+    near: &Near,
+    hash: CryptoHash,
+    sender: &AccountId,
+    deadline: Instant,
+) -> Result<FinalExecutionOutcome, Error> {
+    loop {
+        match near.tx_status(&hash, sender).wait_until::<Final>().await {
+            Err(e) if matches!(e.as_rpc(), Some(RpcError::Timeout { .. }))
+                && Instant::now() < deadline => {}
+            result => return result,
+        }
+    }
+}
+
 # async fn example(alice: &SigningNear) -> Result<(), Error> {
+let deadline = Instant::now() + Duration::from_secs(600);
 let result = alice
     .transaction(account!("bob.testnet"))
     .add_action(Action::transfer(NearToken::from_near(1)))
@@ -321,11 +340,7 @@ let outcome = match result.map_err(Error::into_rpc) {
         if let Some(TimeoutCause::Pending { final_execution_status, .. }) = &cause {
             println!("accepted, reached {final_execution_status:?}; waiting");
         }
-        alice
-            .near()
-            .tx_status(&hash, alice.account_id())
-            .wait_until::<Final>()
-            .await?
+        wait_for_final(alice.near(), hash, alice.account_id(), deadline).await?
     }
     Err(Ok(other)) => return Err(other.into()),
     Err(Err(other)) => return Err(other),
@@ -335,9 +350,15 @@ outcome.result()?;
 # }
 ```
 
-`TimeoutCause::NotObserved` means the node never saw the transaction on
-chain; re-sending the same signed transaction (with `Near::send_signed`) is
-safe then. `TimeoutCause::Pending` means it was accepted: wait for it.
+One RPC wait lasts about 10 seconds, and a call that yields and resumes
+(an MPC `sign`, say) can take up to 200 blocks, so a single `tx_status` can
+time out too; the deadline is how long you are willing to wait.
+
+`TimeoutCause::Pending` means the transaction was accepted: wait for it.
+`TimeoutCause::NotObserved` means the node never saw it on chain. A `Tx`
+keeps nothing to re-send, so poll it as above. A transaction you signed
+with `SigningNear::sign` can also be sent again with `Near::send_signed`:
+the same signed transaction runs at most once.
 
 ## Your own error type
 

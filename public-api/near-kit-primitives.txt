@@ -243,6 +243,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::ActionErrorKind
 pub fn near_kit_primitives::protocol::ActionErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::ActionErrorKind
 pub fn near_kit_primitives::protocol::ActionErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::ActionErrorKind
+pub fn near_kit_primitives::protocol::ActionErrorKind::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::ActionErrorKind
 pub fn near_kit_primitives::protocol::ActionErrorKind::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::ActionViewConversionError
@@ -345,6 +347,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::ActionsValidationError
 pub fn near_kit_primitives::protocol::ActionsValidationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::ActionsValidationError
 pub fn near_kit_primitives::protocol::ActionsValidationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::ActionsValidationError
+pub fn near_kit_primitives::protocol::ActionsValidationError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::ActionsValidationError
 pub fn near_kit_primitives::protocol::ActionsValidationError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::CompilationError
@@ -361,6 +365,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::CompilationError
 pub fn near_kit_primitives::protocol::CompilationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::CompilationError
 pub fn near_kit_primitives::protocol::CompilationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::CompilationError
+pub fn near_kit_primitives::protocol::CompilationError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::CompilationError
 pub fn near_kit_primitives::protocol::CompilationError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::DecodeDelegateError
@@ -393,6 +399,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::DepositCostFailureReaso
 pub fn near_kit_primitives::protocol::DepositCostFailureReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::DepositCostFailureReason
 pub fn near_kit_primitives::protocol::DepositCostFailureReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::DepositCostFailureReason
+pub fn near_kit_primitives::protocol::DepositCostFailureReason::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::DepositCostFailureReason
 pub fn near_kit_primitives::protocol::DepositCostFailureReason::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::ExternalCallChunkLimit
@@ -410,6 +418,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::ExternalCallChunkLimit
 pub fn near_kit_primitives::protocol::ExternalCallChunkLimit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::ExternalCallChunkLimit
 pub fn near_kit_primitives::protocol::ExternalCallChunkLimit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::ExternalCallChunkLimit
+pub fn near_kit_primitives::protocol::ExternalCallChunkLimit::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::ExternalCallChunkLimit
 pub fn near_kit_primitives::protocol::ExternalCallChunkLimit::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::FunctionCallError
@@ -430,6 +440,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::FunctionCallError
 pub fn near_kit_primitives::protocol::FunctionCallError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::FunctionCallError
 pub fn near_kit_primitives::protocol::FunctionCallError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::FunctionCallError
+pub fn near_kit_primitives::protocol::FunctionCallError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::FunctionCallError
 pub fn near_kit_primitives::protocol::FunctionCallError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::HostError
@@ -508,6 +520,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::HostError
 pub fn near_kit_primitives::protocol::HostError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::HostError
 pub fn near_kit_primitives::protocol::HostError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::HostError
+pub fn near_kit_primitives::protocol::HostError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::HostError
 pub fn near_kit_primitives::protocol::HostError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::InvalidAccessKeyError
@@ -536,6 +550,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::InvalidAccessKeyError
 pub fn near_kit_primitives::protocol::InvalidAccessKeyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::InvalidAccessKeyError
 pub fn near_kit_primitives::protocol::InvalidAccessKeyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::InvalidAccessKeyError
+pub fn near_kit_primitives::protocol::InvalidAccessKeyError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::InvalidAccessKeyError
 pub fn near_kit_primitives::protocol::InvalidAccessKeyError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::InvalidTxError
@@ -601,6 +617,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::InvalidTxError
 pub fn near_kit_primitives::protocol::InvalidTxError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::InvalidTxError
 pub fn near_kit_primitives::protocol::InvalidTxError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::InvalidTxError
+pub fn near_kit_primitives::protocol::InvalidTxError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::InvalidTxError
 pub fn near_kit_primitives::protocol::InvalidTxError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::MethodResolveError
@@ -615,6 +633,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::MethodResolveError
 pub fn near_kit_primitives::protocol::MethodResolveError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::MethodResolveError
 pub fn near_kit_primitives::protocol::MethodResolveError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::MethodResolveError
+pub fn near_kit_primitives::protocol::MethodResolveError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::MethodResolveError
 pub fn near_kit_primitives::protocol::MethodResolveError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::MissingTrieValueContext
@@ -629,6 +649,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::MissingTrieValueContext
 pub fn near_kit_primitives::protocol::MissingTrieValueContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::MissingTrieValueContext
 pub fn near_kit_primitives::protocol::MissingTrieValueContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::MissingTrieValueContext
+pub fn near_kit_primitives::protocol::MissingTrieValueContext::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::MissingTrieValueContext
 pub fn near_kit_primitives::protocol::MissingTrieValueContext::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::NonceMode
@@ -698,6 +720,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::PrepareError
 pub fn near_kit_primitives::protocol::PrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::PrepareError
 pub fn near_kit_primitives::protocol::PrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::PrepareError
+pub fn near_kit_primitives::protocol::PrepareError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::PrepareError
 pub fn near_kit_primitives::protocol::PrepareError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[repr(u8)] pub enum near_kit_primitives::protocol::PublishMode
@@ -751,6 +775,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::ReceiptValidationError
 pub fn near_kit_primitives::protocol::ReceiptValidationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::ReceiptValidationError
 pub fn near_kit_primitives::protocol::ReceiptValidationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::ReceiptValidationError
+pub fn near_kit_primitives::protocol::ReceiptValidationError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::ReceiptValidationError
 pub fn near_kit_primitives::protocol::ReceiptValidationError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::StorageError
@@ -770,6 +796,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::StorageError
 pub fn near_kit_primitives::protocol::StorageError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::StorageError
 pub fn near_kit_primitives::protocol::StorageError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::StorageError
+pub fn near_kit_primitives::protocol::StorageError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::StorageError
 pub fn near_kit_primitives::protocol::StorageError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::TransactionNonce
@@ -814,6 +842,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::TxExecutionError
 pub fn near_kit_primitives::protocol::TxExecutionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::TxExecutionError
 pub fn near_kit_primitives::protocol::TxExecutionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::TxExecutionError
+pub fn near_kit_primitives::protocol::TxExecutionError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::TxExecutionError
 pub fn near_kit_primitives::protocol::TxExecutionError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::protocol::VersionedDelegateActionPayload
@@ -889,6 +919,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::WasmTrap
 pub fn near_kit_primitives::protocol::WasmTrap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::WasmTrap
 pub fn near_kit_primitives::protocol::WasmTrap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::WasmTrap
+pub fn near_kit_primitives::protocol::WasmTrap::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::WasmTrap
 pub fn near_kit_primitives::protocol::WasmTrap::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct near_kit_primitives::protocol::AccessKey
@@ -925,6 +957,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::ActionError
 pub fn near_kit_primitives::protocol::ActionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::ActionError
 pub fn near_kit_primitives::protocol::ActionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::ActionError
+pub fn near_kit_primitives::protocol::ActionError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::ActionError
 pub fn near_kit_primitives::protocol::ActionError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct near_kit_primitives::protocol::AddKeyAction
@@ -1236,6 +1270,8 @@ impl core::clone::Clone for near_kit_primitives::protocol::MissingTrieValue
 pub fn near_kit_primitives::protocol::MissingTrieValue::clone(&self) -> near_kit_primitives::protocol::MissingTrieValue
 impl core::fmt::Debug for near_kit_primitives::protocol::MissingTrieValue
 pub fn near_kit_primitives::protocol::MissingTrieValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::MissingTrieValue
+pub fn near_kit_primitives::protocol::MissingTrieValue::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::MissingTrieValue
 pub fn near_kit_primitives::protocol::MissingTrieValue::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct near_kit_primitives::protocol::NonDelegateAction(_)
@@ -1313,6 +1349,10 @@ pub fn near_kit_primitives::protocol::SignedTransactionV1::from(near_kit_primiti
 impl core::fmt::Debug for near_kit_primitives::protocol::SignedTransaction
 pub fn near_kit_primitives::protocol::SignedTransaction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::SignedTransaction
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::SignedTransaction
+pub fn near_kit_primitives::protocol::SignedTransaction::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::SignedTransaction
+pub fn near_kit_primitives::protocol::SignedTransaction::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct near_kit_primitives::protocol::SignedTransactionV1
 pub near_kit_primitives::protocol::SignedTransactionV1::signature: near_kit_primitives::signer::Signature
 pub near_kit_primitives::protocol::SignedTransactionV1::transaction: near_kit_primitives::protocol::VersionedTransaction
@@ -1336,6 +1376,10 @@ pub fn near_kit_primitives::protocol::SignedTransactionV1::from(near_kit_primiti
 impl core::fmt::Debug for near_kit_primitives::protocol::SignedTransactionV1
 pub fn near_kit_primitives::protocol::SignedTransactionV1::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::SignedTransactionV1
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::SignedTransactionV1
+pub fn near_kit_primitives::protocol::SignedTransactionV1::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::SignedTransactionV1
+pub fn near_kit_primitives::protocol::SignedTransactionV1::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct near_kit_primitives::protocol::StakeAction
 pub near_kit_primitives::protocol::StakeAction::public_key: near_kit_primitives::signer::PublicKey
 pub near_kit_primitives::protocol::StakeAction::stake: near_token::NearToken
@@ -1382,6 +1426,8 @@ pub fn near_kit_primitives::protocol::Transaction::eq(&self, &near_kit_primitive
 impl core::fmt::Debug for near_kit_primitives::protocol::Transaction
 pub fn near_kit_primitives::protocol::Transaction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::Transaction
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::Transaction
+pub fn near_kit_primitives::protocol::Transaction::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 pub struct near_kit_primitives::protocol::TransactionV1
 pub near_kit_primitives::protocol::TransactionV1::actions: alloc::vec::Vec<near_kit_primitives::protocol::Action>
 pub near_kit_primitives::protocol::TransactionV1::block_hash: near_kit_primitives::CryptoHash
@@ -1472,6 +1518,8 @@ impl core::fmt::Debug for near_kit_primitives::protocol::UnknownError
 pub fn near_kit_primitives::protocol::UnknownError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::protocol::UnknownError
 pub fn near_kit_primitives::protocol::UnknownError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::UnknownError
+pub fn near_kit_primitives::protocol::UnknownError::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::UnknownError
 pub fn near_kit_primitives::protocol::UnknownError::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct near_kit_primitives::protocol::UseGlobalContractAction
@@ -1565,6 +1613,8 @@ impl core::convert::From<near_kit_primitives::rpc::AccessKeyPermissionView> for 
 pub fn near_kit_primitives::protocol::AccessKeyPermission::from(near_kit_primitives::rpc::AccessKeyPermissionView) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyPermissionView
 pub fn near_kit_primitives::rpc::AccessKeyPermissionView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyPermissionView
+pub fn near_kit_primitives::rpc::AccessKeyPermissionView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccessKeyPermissionView
 pub fn near_kit_primitives::rpc::AccessKeyPermissionView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::AccountContractView
@@ -1579,6 +1629,8 @@ pub fn near_kit_primitives::rpc::AccountContractView::eq(&self, &near_kit_primit
 impl core::fmt::Debug for near_kit_primitives::rpc::AccountContractView
 pub fn near_kit_primitives::rpc::AccountContractView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::AccountContractView
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccountContractView
+pub fn near_kit_primitives::rpc::AccountContractView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccountContractView
 pub fn near_kit_primitives::rpc::AccountContractView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::AccountState
@@ -1595,6 +1647,8 @@ impl core::fmt::Debug for near_kit_primitives::rpc::AccountState
 pub fn near_kit_primitives::rpc::AccountState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for near_kit_primitives::rpc::AccountState
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::AccountState
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccountState
+pub fn near_kit_primitives::rpc::AccountState::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccountState
 pub fn near_kit_primitives::rpc::AccountState::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::ActionView
@@ -1659,6 +1713,8 @@ pub type near_kit_primitives::protocol::NonDelegateAction::Error = near_kit_prim
 pub fn near_kit_primitives::protocol::NonDelegateAction::try_from(near_kit_primitives::rpc::ActionView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::ActionView
 pub fn near_kit_primitives::rpc::ActionView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ActionView
+pub fn near_kit_primitives::rpc::ActionView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ActionView
 pub fn near_kit_primitives::rpc::ActionView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::AuthorizationContext
@@ -1672,6 +1728,8 @@ pub fn near_kit_primitives::rpc::AuthorizationContext::eq(&self, &near_kit_primi
 impl core::fmt::Debug for near_kit_primitives::rpc::AuthorizationContext
 pub fn near_kit_primitives::rpc::AuthorizationContext::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::AuthorizationContext
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AuthorizationContext
+pub fn near_kit_primitives::rpc::AuthorizationContext::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AuthorizationContext
 pub fn near_kit_primitives::rpc::AuthorizationContext::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::BandwidthRequests
@@ -1680,6 +1738,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::BandwidthRequests
 pub fn near_kit_primitives::rpc::BandwidthRequests::clone(&self) -> near_kit_primitives::rpc::BandwidthRequests
 impl core::fmt::Debug for near_kit_primitives::rpc::BandwidthRequests
 pub fn near_kit_primitives::rpc::BandwidthRequests::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::BandwidthRequests
+pub fn near_kit_primitives::rpc::BandwidthRequests::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::BandwidthRequests
 pub fn near_kit_primitives::rpc::BandwidthRequests::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum near_kit_primitives::rpc::BlockReference
@@ -1720,6 +1780,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ExecutionStatus
 pub fn near_kit_primitives::rpc::ExecutionStatus::clone(&self) -> near_kit_primitives::rpc::ExecutionStatus
 impl core::fmt::Debug for near_kit_primitives::rpc::ExecutionStatus
 pub fn near_kit_primitives::rpc::ExecutionStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExecutionStatus
+pub fn near_kit_primitives::rpc::ExecutionStatus::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExecutionStatus
 pub fn near_kit_primitives::rpc::ExecutionStatus::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::FinalExecutionStatus
@@ -1731,6 +1793,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::FinalExecutionStatus
 pub fn near_kit_primitives::rpc::FinalExecutionStatus::clone(&self) -> near_kit_primitives::rpc::FinalExecutionStatus
 impl core::fmt::Debug for near_kit_primitives::rpc::FinalExecutionStatus
 pub fn near_kit_primitives::rpc::FinalExecutionStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::FinalExecutionStatus
+pub fn near_kit_primitives::rpc::FinalExecutionStatus::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::FinalExecutionStatus
 pub fn near_kit_primitives::rpc::FinalExecutionStatus::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum near_kit_primitives::rpc::Finality
@@ -1767,6 +1831,8 @@ impl core::fmt::Debug for near_kit_primitives::rpc::GlobalContractIdentifierView
 pub fn near_kit_primitives::rpc::GlobalContractIdentifierView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit_primitives::rpc::GlobalContractIdentifierView
 pub fn near_kit_primitives::rpc::GlobalContractIdentifierView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::GlobalContractIdentifierView
+pub fn near_kit_primitives::rpc::GlobalContractIdentifierView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::GlobalContractIdentifierView
 pub fn near_kit_primitives::rpc::GlobalContractIdentifierView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum near_kit_primitives::rpc::MerkleDirection
@@ -1776,6 +1842,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::MerkleDirection
 pub fn near_kit_primitives::rpc::MerkleDirection::clone(&self) -> near_kit_primitives::rpc::MerkleDirection
 impl core::fmt::Debug for near_kit_primitives::rpc::MerkleDirection
 pub fn near_kit_primitives::rpc::MerkleDirection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::MerkleDirection
+pub fn near_kit_primitives::rpc::MerkleDirection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::MerkleDirection
 pub fn near_kit_primitives::rpc::MerkleDirection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::OutcomeError
@@ -1808,6 +1876,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ReceiptContent
 pub fn near_kit_primitives::rpc::ReceiptContent::clone(&self) -> near_kit_primitives::rpc::ReceiptContent
 impl core::fmt::Debug for near_kit_primitives::rpc::ReceiptContent
 pub fn near_kit_primitives::rpc::ReceiptContent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ReceiptContent
+pub fn near_kit_primitives::rpc::ReceiptContent::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ReceiptContent
 pub fn near_kit_primitives::rpc::ReceiptContent::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum near_kit_primitives::rpc::SyncCheckpoint
@@ -1845,6 +1915,8 @@ impl core::convert::From<near_kit_primitives::rpc::TransactionView> for near_kit
 pub fn near_kit_primitives::rpc::TransactionEnvelopeView::from(near_kit_primitives::rpc::TransactionView) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::TransactionEnvelopeView
 pub fn near_kit_primitives::rpc::TransactionEnvelopeView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::TransactionEnvelopeView
+pub fn near_kit_primitives::rpc::TransactionEnvelopeView::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::TransactionEnvelopeView
 pub fn near_kit_primitives::rpc::TransactionEnvelopeView::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::TransactionNonceView
@@ -1863,6 +1935,8 @@ pub fn near_kit_primitives::protocol::TransactionNonce::from(near_kit_primitives
 impl core::fmt::Debug for near_kit_primitives::rpc::TransactionNonceView
 pub fn near_kit_primitives::rpc::TransactionNonceView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::TransactionNonceView
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::TransactionNonceView
+pub fn near_kit_primitives::rpc::TransactionNonceView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::TransactionNonceView
 pub fn near_kit_primitives::rpc::TransactionNonceView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum near_kit_primitives::rpc::TxExecutionStatus
@@ -1923,6 +1997,8 @@ pub type near_kit_primitives::protocol::VersionedDelegateActionPayload::Error = 
 pub fn near_kit_primitives::protocol::VersionedDelegateActionPayload::try_from(near_kit_primitives::rpc::VersionedDelegateActionPayloadView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::VersionedDelegateActionPayloadView
 pub fn near_kit_primitives::rpc::VersionedDelegateActionPayloadView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::VersionedDelegateActionPayloadView
+pub fn near_kit_primitives::rpc::VersionedDelegateActionPayloadView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::VersionedDelegateActionPayloadView
 pub fn near_kit_primitives::rpc::VersionedDelegateActionPayloadView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::AccessKeyDetails
@@ -1934,6 +2010,8 @@ impl core::convert::From<near_kit_primitives::rpc::AccessKeyDetails> for near_ki
 pub fn near_kit_primitives::protocol::AccessKey::from(near_kit_primitives::rpc::AccessKeyDetails) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyDetails
 pub fn near_kit_primitives::rpc::AccessKeyDetails::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyDetails
+pub fn near_kit_primitives::rpc::AccessKeyDetails::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccessKeyDetails
 pub fn near_kit_primitives::rpc::AccessKeyDetails::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::AccessKeyInfoView
@@ -1943,6 +2021,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::AccessKeyInfoView
 pub fn near_kit_primitives::rpc::AccessKeyInfoView::clone(&self) -> near_kit_primitives::rpc::AccessKeyInfoView
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyInfoView
 pub fn near_kit_primitives::rpc::AccessKeyInfoView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyInfoView
+pub fn near_kit_primitives::rpc::AccessKeyInfoView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccessKeyInfoView
 pub fn near_kit_primitives::rpc::AccessKeyInfoView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::AccessKeyListView
@@ -1954,6 +2034,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::AccessKeyListView
 pub fn near_kit_primitives::rpc::AccessKeyListView::clone(&self) -> near_kit_primitives::rpc::AccessKeyListView
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyListView
 pub fn near_kit_primitives::rpc::AccessKeyListView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyListView
+pub fn near_kit_primitives::rpc::AccessKeyListView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccessKeyListView
 pub fn near_kit_primitives::rpc::AccessKeyListView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::AccessKeyView
@@ -1967,6 +2049,8 @@ impl core::convert::From<near_kit_primitives::rpc::AccessKeyView> for near_kit_p
 pub fn near_kit_primitives::protocol::AccessKey::from(near_kit_primitives::rpc::AccessKeyView) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyView
 pub fn near_kit_primitives::rpc::AccessKeyView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyView
+pub fn near_kit_primitives::rpc::AccessKeyView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccessKeyView
 pub fn near_kit_primitives::rpc::AccessKeyView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::AccountBalance
@@ -2005,6 +2089,8 @@ impl core::convert::From<near_kit_primitives::rpc::AccountView> for near_kit_pri
 pub fn near_kit_primitives::rpc::AccountBalance::from(near_kit_primitives::rpc::AccountView) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::AccountView
 pub fn near_kit_primitives::rpc::AccountView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccountView
+pub fn near_kit_primitives::rpc::AccountView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccountView
 pub fn near_kit_primitives::rpc::AccountView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ActionReceiptData
@@ -2024,6 +2110,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ActionReceiptData
 pub fn near_kit_primitives::rpc::ActionReceiptData::clone(&self) -> near_kit_primitives::rpc::ActionReceiptData
 impl core::fmt::Debug for near_kit_primitives::rpc::ActionReceiptData
 pub fn near_kit_primitives::rpc::ActionReceiptData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ActionReceiptData
+pub fn near_kit_primitives::rpc::ActionReceiptData::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ActionReceiptData
 pub fn near_kit_primitives::rpc::ActionReceiptData::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::BandwidthRequest
@@ -2033,6 +2121,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::BandwidthRequest
 pub fn near_kit_primitives::rpc::BandwidthRequest::clone(&self) -> near_kit_primitives::rpc::BandwidthRequest
 impl core::fmt::Debug for near_kit_primitives::rpc::BandwidthRequest
 pub fn near_kit_primitives::rpc::BandwidthRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::BandwidthRequest
+pub fn near_kit_primitives::rpc::BandwidthRequest::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::BandwidthRequest
 pub fn near_kit_primitives::rpc::BandwidthRequest::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::BandwidthRequestBitmap
@@ -2041,6 +2131,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::BandwidthRequestBitmap
 pub fn near_kit_primitives::rpc::BandwidthRequestBitmap::clone(&self) -> near_kit_primitives::rpc::BandwidthRequestBitmap
 impl core::fmt::Debug for near_kit_primitives::rpc::BandwidthRequestBitmap
 pub fn near_kit_primitives::rpc::BandwidthRequestBitmap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::BandwidthRequestBitmap
+pub fn near_kit_primitives::rpc::BandwidthRequestBitmap::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::BandwidthRequestBitmap
 pub fn near_kit_primitives::rpc::BandwidthRequestBitmap::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::BandwidthRequestsV1
@@ -2049,6 +2141,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::BandwidthRequestsV1
 pub fn near_kit_primitives::rpc::BandwidthRequestsV1::clone(&self) -> near_kit_primitives::rpc::BandwidthRequestsV1
 impl core::fmt::Debug for near_kit_primitives::rpc::BandwidthRequestsV1
 pub fn near_kit_primitives::rpc::BandwidthRequestsV1::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::BandwidthRequestsV1
+pub fn near_kit_primitives::rpc::BandwidthRequestsV1::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::BandwidthRequestsV1
 pub fn near_kit_primitives::rpc::BandwidthRequestsV1::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::BlockHeaderView
@@ -2091,6 +2185,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::BlockHeaderView
 pub fn near_kit_primitives::rpc::BlockHeaderView::clone(&self) -> near_kit_primitives::rpc::BlockHeaderView
 impl core::fmt::Debug for near_kit_primitives::rpc::BlockHeaderView
 pub fn near_kit_primitives::rpc::BlockHeaderView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::BlockHeaderView
+pub fn near_kit_primitives::rpc::BlockHeaderView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::BlockHeaderView
 pub fn near_kit_primitives::rpc::BlockHeaderView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::BlockView
@@ -2101,6 +2197,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::BlockView
 pub fn near_kit_primitives::rpc::BlockView::clone(&self) -> near_kit_primitives::rpc::BlockView
 impl core::fmt::Debug for near_kit_primitives::rpc::BlockView
 pub fn near_kit_primitives::rpc::BlockView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::BlockView
+pub fn near_kit_primitives::rpc::BlockView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::BlockView
 pub fn near_kit_primitives::rpc::BlockView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct near_kit_primitives::rpc::CheckedOutcome(_)
@@ -2145,6 +2243,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ChunkHeaderView
 pub fn near_kit_primitives::rpc::ChunkHeaderView::clone(&self) -> near_kit_primitives::rpc::ChunkHeaderView
 impl core::fmt::Debug for near_kit_primitives::rpc::ChunkHeaderView
 pub fn near_kit_primitives::rpc::ChunkHeaderView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ChunkHeaderView
+pub fn near_kit_primitives::rpc::ChunkHeaderView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ChunkHeaderView
 pub fn near_kit_primitives::rpc::ChunkHeaderView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::CongestionInfoView
@@ -2156,6 +2256,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::CongestionInfoView
 pub fn near_kit_primitives::rpc::CongestionInfoView::clone(&self) -> near_kit_primitives::rpc::CongestionInfoView
 impl core::fmt::Debug for near_kit_primitives::rpc::CongestionInfoView
 pub fn near_kit_primitives::rpc::CongestionInfoView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::CongestionInfoView
+pub fn near_kit_primitives::rpc::CongestionInfoView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::CongestionInfoView
 pub fn near_kit_primitives::rpc::CongestionInfoView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ContractCodeView
@@ -2171,6 +2273,8 @@ pub fn near_kit_primitives::rpc::ContractCodeView::eq(&self, &near_kit_primitive
 impl core::fmt::Debug for near_kit_primitives::rpc::ContractCodeView
 pub fn near_kit_primitives::rpc::ContractCodeView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::ContractCodeView
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ContractCodeView
+pub fn near_kit_primitives::rpc::ContractCodeView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ContractCodeView
 pub fn near_kit_primitives::rpc::ContractCodeView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::CurrentEpochValidatorInfo
@@ -2205,6 +2309,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::DataReceiptData
 pub fn near_kit_primitives::rpc::DataReceiptData::clone(&self) -> near_kit_primitives::rpc::DataReceiptData
 impl core::fmt::Debug for near_kit_primitives::rpc::DataReceiptData
 pub fn near_kit_primitives::rpc::DataReceiptData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::DataReceiptData
+pub fn near_kit_primitives::rpc::DataReceiptData::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::DataReceiptData
 pub fn near_kit_primitives::rpc::DataReceiptData::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::DataReceiverView
@@ -2216,6 +2322,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::DataReceiverView
 pub fn near_kit_primitives::rpc::DataReceiverView::clone(&self) -> near_kit_primitives::rpc::DataReceiverView
 impl core::fmt::Debug for near_kit_primitives::rpc::DataReceiverView
 pub fn near_kit_primitives::rpc::DataReceiverView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::DataReceiverView
+pub fn near_kit_primitives::rpc::DataReceiverView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::DataReceiverView
 pub fn near_kit_primitives::rpc::DataReceiverView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::DelegateActionV2View
@@ -2232,6 +2340,8 @@ pub type near_kit_primitives::protocol::DelegateActionV2::Error = near_kit_primi
 pub fn near_kit_primitives::protocol::DelegateActionV2::try_from(near_kit_primitives::rpc::DelegateActionV2View) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::DelegateActionV2View
 pub fn near_kit_primitives::rpc::DelegateActionV2View::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::DelegateActionV2View
+pub fn near_kit_primitives::rpc::DelegateActionV2View::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::DelegateActionV2View
 pub fn near_kit_primitives::rpc::DelegateActionV2View::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::DelegateActionView
@@ -2248,6 +2358,8 @@ pub type near_kit_primitives::protocol::DelegateAction::Error = near_kit_primiti
 pub fn near_kit_primitives::protocol::DelegateAction::try_from(near_kit_primitives::rpc::DelegateActionView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::DelegateActionView
 pub fn near_kit_primitives::rpc::DelegateActionView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::DelegateActionView
+pub fn near_kit_primitives::rpc::DelegateActionView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::DelegateActionView
 pub fn near_kit_primitives::rpc::DelegateActionView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::EpochValidatorInfo
@@ -2274,6 +2386,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ExecutionMetadata
 pub fn near_kit_primitives::rpc::ExecutionMetadata::clone(&self) -> near_kit_primitives::rpc::ExecutionMetadata
 impl core::fmt::Debug for near_kit_primitives::rpc::ExecutionMetadata
 pub fn near_kit_primitives::rpc::ExecutionMetadata::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExecutionMetadata
+pub fn near_kit_primitives::rpc::ExecutionMetadata::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExecutionMetadata
 pub fn near_kit_primitives::rpc::ExecutionMetadata::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ExecutionOutcome
@@ -2291,6 +2405,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ExecutionOutcome
 pub fn near_kit_primitives::rpc::ExecutionOutcome::clone(&self) -> near_kit_primitives::rpc::ExecutionOutcome
 impl core::fmt::Debug for near_kit_primitives::rpc::ExecutionOutcome
 pub fn near_kit_primitives::rpc::ExecutionOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExecutionOutcome
+pub fn near_kit_primitives::rpc::ExecutionOutcome::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExecutionOutcome
 pub fn near_kit_primitives::rpc::ExecutionOutcome::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ExecutionOutcomeWithId
@@ -2304,6 +2420,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ExecutionOutcomeWithId
 pub fn near_kit_primitives::rpc::ExecutionOutcomeWithId::clone(&self) -> near_kit_primitives::rpc::ExecutionOutcomeWithId
 impl core::fmt::Debug for near_kit_primitives::rpc::ExecutionOutcomeWithId
 pub fn near_kit_primitives::rpc::ExecutionOutcomeWithId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExecutionOutcomeWithId
+pub fn near_kit_primitives::rpc::ExecutionOutcomeWithId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExecutionOutcomeWithId
 pub fn near_kit_primitives::rpc::ExecutionOutcomeWithId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ExternalCallResponse
@@ -2315,6 +2433,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ExternalCallResponse
 pub fn near_kit_primitives::rpc::ExternalCallResponse::clone(&self) -> near_kit_primitives::rpc::ExternalCallResponse
 impl core::fmt::Debug for near_kit_primitives::rpc::ExternalCallResponse
 pub fn near_kit_primitives::rpc::ExternalCallResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExternalCallResponse
+pub fn near_kit_primitives::rpc::ExternalCallResponse::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExternalCallResponse
 pub fn near_kit_primitives::rpc::ExternalCallResponse::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ExternalCallView
@@ -2334,6 +2454,8 @@ pub fn near_kit_primitives::rpc::TransactionEnvelopeView::from(near_kit_primitiv
 impl core::fmt::Debug for near_kit_primitives::rpc::ExternalCallView
 pub fn near_kit_primitives::rpc::ExternalCallView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::ExternalCallView
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExternalCallView
+pub fn near_kit_primitives::rpc::ExternalCallView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExternalCallView
 pub fn near_kit_primitives::rpc::ExternalCallView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::FinalExecutionOutcome
@@ -2366,6 +2488,8 @@ impl core::convert::From<near_kit_primitives::rpc::FinalExecutionOutcome> for ne
 pub fn near_kit_primitives::rpc::SendTxResponse::from(near_kit_primitives::rpc::FinalExecutionOutcome) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::FinalExecutionOutcome
 pub fn near_kit_primitives::rpc::FinalExecutionOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::FinalExecutionOutcome
+pub fn near_kit_primitives::rpc::FinalExecutionOutcome::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::FinalExecutionOutcome
 pub fn near_kit_primitives::rpc::FinalExecutionOutcome::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::GasKeyNoncesView
@@ -2376,6 +2500,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::GasKeyNoncesView
 pub fn near_kit_primitives::rpc::GasKeyNoncesView::clone(&self) -> near_kit_primitives::rpc::GasKeyNoncesView
 impl core::fmt::Debug for near_kit_primitives::rpc::GasKeyNoncesView
 pub fn near_kit_primitives::rpc::GasKeyNoncesView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::GasKeyNoncesView
+pub fn near_kit_primitives::rpc::GasKeyNoncesView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::GasKeyNoncesView
 pub fn near_kit_primitives::rpc::GasKeyNoncesView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::GasPrice
@@ -2384,6 +2510,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::GasPrice
 pub fn near_kit_primitives::rpc::GasPrice::clone(&self) -> near_kit_primitives::rpc::GasPrice
 impl core::fmt::Debug for near_kit_primitives::rpc::GasPrice
 pub fn near_kit_primitives::rpc::GasPrice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::GasPrice
+pub fn near_kit_primitives::rpc::GasPrice::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::GasPrice
 pub fn near_kit_primitives::rpc::GasPrice::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::GasProfileEntry
@@ -2394,6 +2522,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::GasProfileEntry
 pub fn near_kit_primitives::rpc::GasProfileEntry::clone(&self) -> near_kit_primitives::rpc::GasProfileEntry
 impl core::fmt::Debug for near_kit_primitives::rpc::GasProfileEntry
 pub fn near_kit_primitives::rpc::GasProfileEntry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::GasProfileEntry
+pub fn near_kit_primitives::rpc::GasProfileEntry::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::GasProfileEntry
 pub fn near_kit_primitives::rpc::GasProfileEntry::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::MerklePathItem
@@ -2403,6 +2533,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::MerklePathItem
 pub fn near_kit_primitives::rpc::MerklePathItem::clone(&self) -> near_kit_primitives::rpc::MerklePathItem
 impl core::fmt::Debug for near_kit_primitives::rpc::MerklePathItem
 pub fn near_kit_primitives::rpc::MerklePathItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::MerklePathItem
+pub fn near_kit_primitives::rpc::MerklePathItem::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::MerklePathItem
 pub fn near_kit_primitives::rpc::MerklePathItem::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::NextEpochValidatorInfo
@@ -2425,6 +2557,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::NodeVersion
 pub fn near_kit_primitives::rpc::NodeVersion::clone(&self) -> near_kit_primitives::rpc::NodeVersion
 impl core::fmt::Debug for near_kit_primitives::rpc::NodeVersion
 pub fn near_kit_primitives::rpc::NodeVersion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::NodeVersion
+pub fn near_kit_primitives::rpc::NodeVersion::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::NodeVersion
 pub fn near_kit_primitives::rpc::NodeVersion::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::Receipt
@@ -2439,6 +2573,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::Receipt
 pub fn near_kit_primitives::rpc::Receipt::clone(&self) -> near_kit_primitives::rpc::Receipt
 impl core::fmt::Debug for near_kit_primitives::rpc::Receipt
 pub fn near_kit_primitives::rpc::Receipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::Receipt
+pub fn near_kit_primitives::rpc::Receipt::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::Receipt
 pub fn near_kit_primitives::rpc::Receipt::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ReceiptToTxResponse
@@ -2448,6 +2584,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ReceiptToTxResponse
 pub fn near_kit_primitives::rpc::ReceiptToTxResponse::clone(&self) -> near_kit_primitives::rpc::ReceiptToTxResponse
 impl core::fmt::Debug for near_kit_primitives::rpc::ReceiptToTxResponse
 pub fn near_kit_primitives::rpc::ReceiptToTxResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ReceiptToTxResponse
+pub fn near_kit_primitives::rpc::ReceiptToTxResponse::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ReceiptToTxResponse
 pub fn near_kit_primitives::rpc::ReceiptToTxResponse::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::RpcTransactionResponse
@@ -2460,6 +2598,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::RpcTransactionResponse
 pub fn near_kit_primitives::rpc::RpcTransactionResponse::clone(&self) -> near_kit_primitives::rpc::RpcTransactionResponse
 impl core::fmt::Debug for near_kit_primitives::rpc::RpcTransactionResponse
 pub fn near_kit_primitives::rpc::RpcTransactionResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::RpcTransactionResponse
+pub fn near_kit_primitives::rpc::RpcTransactionResponse::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::RpcTransactionResponse
 pub fn near_kit_primitives::rpc::RpcTransactionResponse::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::SendTxResponse
@@ -2483,6 +2623,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::SlashedValidator
 pub fn near_kit_primitives::rpc::SlashedValidator::clone(&self) -> near_kit_primitives::rpc::SlashedValidator
 impl core::fmt::Debug for near_kit_primitives::rpc::SlashedValidator
 pub fn near_kit_primitives::rpc::SlashedValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::SlashedValidator
+pub fn near_kit_primitives::rpc::SlashedValidator::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::SlashedValidator
 pub fn near_kit_primitives::rpc::SlashedValidator::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::StateItem
@@ -2496,6 +2638,8 @@ pub fn near_kit_primitives::rpc::StateItem::eq(&self, &near_kit_primitives::rpc:
 impl core::fmt::Debug for near_kit_primitives::rpc::StateItem
 pub fn near_kit_primitives::rpc::StateItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::StateItem
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::StateItem
+pub fn near_kit_primitives::rpc::StateItem::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::StateItem
 pub fn near_kit_primitives::rpc::StateItem::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::StatusResponse
@@ -2516,6 +2660,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::StatusResponse
 pub fn near_kit_primitives::rpc::StatusResponse::clone(&self) -> near_kit_primitives::rpc::StatusResponse
 impl core::fmt::Debug for near_kit_primitives::rpc::StatusResponse
 pub fn near_kit_primitives::rpc::StatusResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::StatusResponse
+pub fn near_kit_primitives::rpc::StatusResponse::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::StatusResponse
 pub fn near_kit_primitives::rpc::StatusResponse::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::SyncInfo
@@ -2533,6 +2679,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::SyncInfo
 pub fn near_kit_primitives::rpc::SyncInfo::clone(&self) -> near_kit_primitives::rpc::SyncInfo
 impl core::fmt::Debug for near_kit_primitives::rpc::SyncInfo
 pub fn near_kit_primitives::rpc::SyncInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::SyncInfo
+pub fn near_kit_primitives::rpc::SyncInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::SyncInfo
 pub fn near_kit_primitives::rpc::SyncInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::TransactionView
@@ -2554,6 +2702,8 @@ impl core::convert::From<near_kit_primitives::rpc::TransactionView> for near_kit
 pub fn near_kit_primitives::rpc::TransactionEnvelopeView::from(near_kit_primitives::rpc::TransactionView) -> Self
 impl core::fmt::Debug for near_kit_primitives::rpc::TransactionView
 pub fn near_kit_primitives::rpc::TransactionView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::TransactionView
+pub fn near_kit_primitives::rpc::TransactionView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::TransactionView
 pub fn near_kit_primitives::rpc::TransactionView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::TrieSplit
@@ -2564,6 +2714,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::TrieSplit
 pub fn near_kit_primitives::rpc::TrieSplit::clone(&self) -> near_kit_primitives::rpc::TrieSplit
 impl core::fmt::Debug for near_kit_primitives::rpc::TrieSplit
 pub fn near_kit_primitives::rpc::TrieSplit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::TrieSplit
+pub fn near_kit_primitives::rpc::TrieSplit::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::TrieSplit
 pub fn near_kit_primitives::rpc::TrieSplit::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ValidatorInfo
@@ -2572,6 +2724,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ValidatorInfo
 pub fn near_kit_primitives::rpc::ValidatorInfo::clone(&self) -> near_kit_primitives::rpc::ValidatorInfo
 impl core::fmt::Debug for near_kit_primitives::rpc::ValidatorInfo
 pub fn near_kit_primitives::rpc::ValidatorInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ValidatorInfo
+pub fn near_kit_primitives::rpc::ValidatorInfo::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ValidatorInfo
 pub fn near_kit_primitives::rpc::ValidatorInfo::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ValidatorKickoutView
@@ -2591,6 +2745,8 @@ impl core::clone::Clone for near_kit_primitives::rpc::ValidatorStakeView
 pub fn near_kit_primitives::rpc::ValidatorStakeView::clone(&self) -> near_kit_primitives::rpc::ValidatorStakeView
 impl core::fmt::Debug for near_kit_primitives::rpc::ValidatorStakeView
 pub fn near_kit_primitives::rpc::ValidatorStakeView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ValidatorStakeView
+pub fn near_kit_primitives::rpc::ValidatorStakeView::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ValidatorStakeView
 pub fn near_kit_primitives::rpc::ValidatorStakeView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ViewFunctionResult<T>
@@ -2611,6 +2767,8 @@ impl<T: core::clone::Clone> core::clone::Clone for near_kit_primitives::rpc::Vie
 pub fn near_kit_primitives::rpc::ViewFunctionResult<T>::clone(&self) -> near_kit_primitives::rpc::ViewFunctionResult<T>
 impl<T: core::fmt::Debug> core::fmt::Debug for near_kit_primitives::rpc::ViewFunctionResult<T>
 pub fn near_kit_primitives::rpc::ViewFunctionResult<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> serde_core::ser::Serialize for near_kit_primitives::rpc::ViewFunctionResult<T> where T: serde_core::ser::Serialize
+pub fn near_kit_primitives::rpc::ViewFunctionResult<T>::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ViewStateAllResult
 pub near_kit_primitives::rpc::ViewStateAllResult::block_hash: near_kit_primitives::CryptoHash
 pub near_kit_primitives::rpc::ViewStateAllResult::block_height: u64
@@ -2646,6 +2804,8 @@ pub fn near_kit_primitives::rpc::ViewStateResult::eq(&self, &near_kit_primitives
 impl core::fmt::Debug for near_kit_primitives::rpc::ViewStateResult
 pub fn near_kit_primitives::rpc::ViewStateResult::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::ViewStateResult
+impl serde_core::ser::Serialize for near_kit_primitives::rpc::ViewStateResult
+pub fn near_kit_primitives::rpc::ViewStateResult::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ViewStateResult
 pub fn near_kit_primitives::rpc::ViewStateResult::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub const near_kit_primitives::rpc::STORAGE_AMOUNT_PER_BYTE: near_token::NearToken
@@ -2776,6 +2936,17 @@ impl serde_core::ser::Serialize for near_kit_primitives::signer::PublicKeyHandle
 pub fn near_kit_primitives::signer::PublicKeyHandle::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::signer::PublicKeyHandle where Self: core::str::traits::FromStr, <Self as core::str::traits::FromStr>::Err: core::fmt::Display
 pub fn near_kit_primitives::signer::PublicKeyHandle::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+#[non_exhaustive] pub enum near_kit_primitives::signer::SignRequest<'a>
+pub near_kit_primitives::signer::SignRequest::DelegateAction(&'a near_kit_primitives::protocol::DelegateAction)
+pub near_kit_primitives::signer::SignRequest::Nep413(&'a near_kit_primitives::standards::nep413::SignMessageParams)
+pub near_kit_primitives::signer::SignRequest::Transaction(&'a near_kit_primitives::protocol::Transaction)
+impl near_kit_primitives::signer::SignRequest<'_>
+pub fn near_kit_primitives::signer::SignRequest<'_>::hash(&self) -> near_kit_primitives::CryptoHash
+impl<'a> core::clone::Clone for near_kit_primitives::signer::SignRequest<'a>
+pub fn near_kit_primitives::signer::SignRequest<'a>::clone(&self) -> near_kit_primitives::signer::SignRequest<'a>
+impl<'a> core::fmt::Debug for near_kit_primitives::signer::SignRequest<'a>
+pub fn near_kit_primitives::signer::SignRequest<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for near_kit_primitives::signer::SignRequest<'a>
 #[non_exhaustive] pub enum near_kit_primitives::signer::Signature
 pub near_kit_primitives::signer::Signature::Ed25519([u8; 64])
 pub near_kit_primitives::signer::Signature::MlDsa65(alloc::boxed::Box<[u8; 3309]>)
@@ -2893,6 +3064,7 @@ pub fn near_kit_primitives::signer::SigningKey::new(near_kit_primitives::signer:
 pub fn near_kit_primitives::signer::SigningKey::public_key(&self) -> &near_kit_primitives::signer::PublicKey
 pub async fn near_kit_primitives::signer::SigningKey::sign(&self, &[u8]) -> core::result::Result<near_kit_primitives::signer::Signature, near_kit_primitives::signer::SignerError>
 pub async fn near_kit_primitives::signer::SigningKey::sign_nep413(&self, &near_account_id::account_id::AccountId, &near_kit_primitives::standards::nep413::SignMessageParams) -> core::result::Result<near_kit_primitives::standards::nep413::SignedMessage, near_kit_primitives::signer::SignerError>
+pub async fn near_kit_primitives::signer::SigningKey::sign_request(&self, near_kit_primitives::signer::SignRequest<'_>) -> core::result::Result<near_kit_primitives::signer::Signature, near_kit_primitives::signer::SignerError>
 impl core::clone::Clone for near_kit_primitives::signer::SigningKey
 pub fn near_kit_primitives::signer::SigningKey::clone(&self) -> near_kit_primitives::signer::SigningKey
 impl core::fmt::Debug for near_kit_primitives::signer::SigningKey
@@ -2915,6 +3087,7 @@ pub fn alloc::sync::Arc<T>::key(&self) -> near_kit_primitives::signer::SigningKe
 pub fn alloc::sync::Arc<T>::public_key(&self) -> near_kit_primitives::signer::PublicKey
 pub trait near_kit_primitives::signer::SigningBackend: near_kit_primitives::MaybeSend + near_kit_primitives::MaybeSync
 pub fn near_kit_primitives::signer::SigningBackend::sign<'a>(&'a self, &'a [u8]) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::signer::Signature, near_kit_primitives::signer::SignerError>> + core::marker::Send + 'a
+pub fn near_kit_primitives::signer::SigningBackend::sign_request<'a>(&'a self, near_kit_primitives::signer::SignRequest<'a>) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::signer::Signature, near_kit_primitives::signer::SignerError>> + core::marker::Send + 'a
 pub mod near_kit_primitives::standards
 pub mod near_kit_primitives::standards::nep413
 pub enum near_kit_primitives::standards::nep413::NonceValidation

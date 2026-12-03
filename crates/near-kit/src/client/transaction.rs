@@ -8,15 +8,15 @@ use crate::trace::{self, Instrument};
 
 use crate::error::{Error, RpcError};
 use crate::types::{
-    AccountId, Action, BlockReference, ChainId, CryptoHash, DelegateAction, Finality,
-    NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction, Transaction,
-    VersionedDelegateActionPayload, WaitLevel,
+    AccessKeyPermissionView, AccountId, Action, BlockReference, ChainId, CryptoHash,
+    DelegateAction, Finality, NonDelegateAction, PublicKey, SignedDelegateAction,
+    SignedTransaction, SignedTransactionV1, Transaction, VersionedDelegateActionPayload, WaitLevel,
 };
 
 use super::near::Near;
 use super::nonce_manager::{Chain, GenesisHash, NonceManager, no_next_nonce};
 use super::rpc::RpcClient;
-use crate::types::{Signer, SigningKey};
+use crate::types::{SignRequest, Signer, SigningKey};
 
 /// Global nonce manager shared across all signing clients, keyed by the
 /// chain's genesis hash, account and public key, so clients for one chain
@@ -322,7 +322,9 @@ impl PreparedTransaction {
         key: &SigningKey,
     ) -> Result<(SignedTransaction, CryptoHash), Error> {
         let tx_hash = transaction.get_hash();
-        let signature = key.sign(tx_hash.as_bytes()).await?;
+        let signature = key
+            .sign_request(SignRequest::Transaction(&transaction))
+            .await?;
         Ok((transaction.into_signed(signature), tx_hash))
     }
 
@@ -402,7 +404,11 @@ impl PreparedTransaction {
                 let (signed_tx, _) = PreparedTransaction::sign_transaction(tx, &key).await?;
 
                 // Send
-                match prepared.rpc.send_tx(&signed_tx, wait_until).await {
+                match prepared
+                    .rpc
+                    .send_versioned_tx(&signed_tx.into(), wait_until)
+                    .await
+                {
                     Ok(response) => {
                         // W::convert handles the response appropriately:
                         // - Executed levels: extract outcome, check for InvalidTxError
@@ -518,6 +524,19 @@ impl PreparedTransaction {
                         BlockReference::Finality(Finality::Optimistic),
                     )
                     .await?;
+                // nearcore fails a delegate action signed with a gas key
+                // (`DelegateActionRequiresNonGasKey`), and only after the
+                // relayer has paid for its transaction.
+                if matches!(
+                    access_key.permission,
+                    AccessKeyPermissionView::GasKeyFullAccess { .. }
+                        | AccessKeyPermissionView::GasKeyFunctionCall { .. }
+                ) {
+                    return Err(Error::Validation(format!(
+                        "{public_key} is a gas key, and gas keys can't sign delegate actions; \
+                         sign with a full-access or function-call key"
+                    )));
+                }
                 nonce_manager().next(
                     &self.chain().await?,
                     &sender_id,
@@ -557,8 +576,9 @@ impl PreparedTransaction {
             public_key: public_key.clone(),
         };
 
-        let hash = delegate_action.get_hash();
-        let signature = key.sign(hash.as_bytes()).await?;
+        let signature = key
+            .sign_request(SignRequest::DelegateAction(&delegate_action))
+            .await?;
 
         Ok(delegate_action.into_signed(signature))
     }
@@ -572,8 +592,9 @@ impl PreparedTransaction {
 /// [`SigningNear`](crate::SigningNear),
 /// while [`wait_until`](Self::wait_until) selects a different wait level at compile time.
 ///
-/// The builder borrows the signed transaction, so the future produced by
-/// [`IntoFuture`] is tied to the `'tx` lifetime rather than `'static`. To
+/// The builder holds a copy of the signed transaction, made by
+/// `send_signed`, but keeps the `'tx` lifetime of the borrow it was made
+/// from, so the future produced by [`IntoFuture`] is not `'static`. To
 /// satisfy a `'static` bound (for example `tokio::spawn`), wrap the send in an
 /// `async move` block that owns the transaction.
 ///
@@ -597,12 +618,12 @@ impl PreparedTransaction {
 #[must_use = "signed transactions are not sent unless awaited"]
 pub struct SignedTransactionSend<'tx, W: WaitLevel = crate::types::Final> {
     rpc: Arc<RpcClient>,
-    signed_tx: &'tx SignedTransaction,
-    _marker: PhantomData<W>,
+    signed_tx: SignedTransactionV1,
+    _marker: PhantomData<(&'tx (), W)>,
 }
 
 impl<'tx> SignedTransactionSend<'tx> {
-    pub(crate) fn new(rpc: Arc<RpcClient>, signed_tx: &'tx SignedTransaction) -> Self {
+    pub(crate) fn new(rpc: Arc<RpcClient>, signed_tx: SignedTransactionV1) -> Self {
         Self {
             rpc,
             signed_tx,
@@ -628,9 +649,14 @@ impl<'tx, W: WaitLevel> IntoFuture for SignedTransactionSend<'tx, W> {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let sender_id = &self.signed_tx.transaction.signer_id;
-            let response = self.rpc.send_tx(self.signed_tx, W::STATUS).await?;
-            Ok(W::convert(response, sender_id)?)
+            let response = self
+                .rpc
+                .send_versioned_tx(&self.signed_tx, W::STATUS)
+                .await?;
+            Ok(W::convert(
+                response,
+                self.signed_tx.transaction.signer_id(),
+            )?)
         })
     }
 }
@@ -1377,6 +1403,146 @@ mod tests {
         }
     }
 
+    /// What a [`PayloadRecorder`] was asked to sign.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Recorded {
+        Transaction(crate::protocol::Transaction),
+        Delegate(DelegateAction),
+        Nep413(crate::standards::nep413::SignMessageParams),
+    }
+
+    /// A backend that refuses raw hashes, as a hardware wallet may, and records the
+    /// payloads `sign_request` gets.
+    struct PayloadRecorder {
+        secret: SecretKey,
+        seen: Arc<Mutex<Vec<Recorded>>>,
+    }
+
+    impl crate::signer::SigningBackend for PayloadRecorder {
+        async fn sign(
+            &self,
+            _message: &[u8],
+        ) -> Result<crate::signer::Signature, crate::signer::SignerError> {
+            Err(crate::signer::SignerError::SigningFailed(
+                "asked for a raw hash".into(),
+            ))
+        }
+
+        async fn sign_request(
+            &self,
+            request: SignRequest<'_>,
+        ) -> Result<crate::signer::Signature, crate::signer::SignerError> {
+            let recorded = match request {
+                SignRequest::Transaction(tx) => Recorded::Transaction(tx.clone()),
+                SignRequest::DelegateAction(d) => Recorded::Delegate(d.clone()),
+                SignRequest::Nep413(p) => Recorded::Nep413(p.clone()),
+                other => panic!("unexpected request {other:?}"),
+            };
+            self.seen.lock().unwrap().push(recorded);
+            Ok(self.secret.sign(request.hash().as_bytes()))
+        }
+    }
+
+    struct BackendSigner {
+        account_id: AccountId,
+        key: SigningKey,
+    }
+
+    impl Signer for BackendSigner {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn key(&self) -> SigningKey {
+            self.key.clone()
+        }
+        fn public_key(&self) -> crate::signer::PublicKey {
+            self.key.public_key().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn signing_near_hands_backends_whole_payloads() {
+        let secret = SecretKey::generate_ed25519();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let signer = BackendSigner {
+            account_id: account!("alice.testnet"),
+            key: SigningKey::from_backend(
+                secret.public_key(),
+                PayloadRecorder {
+                    secret: secret.clone(),
+                    seen: seen.clone(),
+                },
+            ),
+        };
+        let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
+        let alice = signing_via(
+            "http://127.0.0.1:3030",
+            "payloads",
+            transport.clone(),
+            signer,
+        );
+
+        // Sent transaction.
+        alice
+            .wait_until::<Submitted>()
+            .transaction(account!("bob.testnet"))
+            .add_action(Action::transfer(NearToken::from_yoctonear(1)))
+            .await
+            .unwrap();
+        let sent = SignedTransaction::from_base64(&transport.sent.lock().unwrap()[0]).unwrap();
+        assert_eq!(
+            seen.lock().unwrap()[0],
+            Recorded::Transaction(sent.transaction.clone())
+        );
+        assert!(
+            sent.signature
+                .verify(sent.get_hash().as_bytes(), &secret.public_key())
+        );
+
+        // Signed, not sent.
+        let signed = alice
+            .sign(account!("bob.testnet"), transfer())
+            .await
+            .unwrap();
+        assert_eq!(
+            seen.lock().unwrap()[1],
+            Recorded::Transaction(signed.transaction.clone())
+        );
+
+        // Delegate action.
+        let delegate = alice
+            .sign_delegate(account!("bob.testnet"), transfer(), Default::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            seen.lock().unwrap()[2],
+            Recorded::Delegate(delegate.delegate_action.clone())
+        );
+        assert!(delegate.verify());
+
+        // NEP-413, through the signer's key.
+        let params = crate::standards::nep413::SignMessageParams {
+            message: "hi".into(),
+            recipient: "app.near".into(),
+            nonce: [7; 32],
+            callback_url: None,
+            state: None,
+        };
+        let message = alice
+            .signer()
+            .key()
+            .sign_nep413(alice.account_id(), &params)
+            .await
+            .unwrap();
+        assert_eq!(seen.lock().unwrap()[3], Recorded::Nep413(params.clone()));
+        assert!(crate::standards::nep413::verify_signature(
+            &message,
+            &params,
+            std::time::Duration::MAX
+        ));
+        assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
     /// How the primary in [`FailoverSendTransport`] fails a `send_tx`.
     #[derive(Clone, Copy, Debug)]
     enum PrimarySend {
@@ -1533,7 +1699,7 @@ mod tests {
         url: &str,
         chain_id: &str,
         transport: Arc<ScriptedNonceTransport>,
-        signer: InMemorySigner,
+        signer: impl Signer + 'static,
     ) -> SigningNear {
         crate::Near::custom(url, chain_id)
             .transport(transport)
@@ -1938,6 +2104,95 @@ mod tests {
                 assert_eq!(deploy.code.as_ptr(), code_ptr, "the code was copied");
             }
             other => panic!("expected one deployment, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn send_signed_sends_a_gas_key_v1_as_signed() {
+        let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
+        let near = crate::Near::custom("http://send-v1.invalid", "send-v1")
+            .transport(transport.clone())
+            .build();
+        let key = SecretKey::generate_ed25519();
+        let signed = Transaction::new(
+            account!("alice.testnet"),
+            key.public_key(),
+            6,
+            account!("bob.testnet"),
+            CryptoHash::ZERO,
+            transfer(),
+        )
+        .into_gas_key_v1(3, crate::types::NonceMode::Monotonic)
+        .sign(&key);
+
+        let response = near
+            .send_signed(&signed)
+            .wait_until::<Submitted>()
+            .await
+            .unwrap();
+        assert_eq!(response.transaction_hash, signed.get_hash());
+        assert_eq!(response.sender_id, account!("alice.testnet"));
+        assert_eq!(transport.sent.lock().unwrap()[..], [signed.to_base64()]);
+    }
+
+    #[tokio::test]
+    async fn sign_delegate_refuses_a_gas_key_before_signing() {
+        /// A node whose only access key is a gas key with `permission`.
+        struct GasKeyNode(serde_json::Value);
+        impl RpcTransport for GasKeyNode {
+            fn post_json(
+                &self,
+                _url: &str,
+                body: Vec<u8>,
+            ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
+                let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let body = match request["method"].as_str().unwrap() {
+                    "EXPERIMENTAL_view_access_key" => rpc_result(serde_json::json!({
+                        "nonce": 5,
+                        "permission": self.0,
+                        "block_height": 100,
+                        "block_hash": "11111111111111111111111111111111",
+                    })),
+                    other => panic!("unexpected RPC method {other}"),
+                };
+                Box::pin(async move { Ok(TransportResponse::new(200, body)) })
+            }
+        }
+
+        let permissions = [
+            serde_json::json!({ "GasKeyFullAccess": { "balance": "5", "num_nonces": 2 } }),
+            serde_json::json!({ "GasKeyFunctionCall": {
+                "balance": "0", "num_nonces": 4, "allowance": null,
+                "receiver_id": "bob.testnet", "method_names": []
+            } }),
+        ];
+        for permission in permissions {
+            let secret = SecretKey::generate_ed25519();
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let signer = BackendSigner {
+                account_id: account!("alice.testnet"),
+                key: SigningKey::from_backend(
+                    secret.public_key(),
+                    PayloadRecorder {
+                        secret: secret.clone(),
+                        seen: seen.clone(),
+                    },
+                ),
+            };
+            let alice = crate::Near::custom("http://gas-key-delegate.invalid", "gas-key-delegate")
+                .transport(GasKeyNode(permission.clone()))
+                .build()
+                .with_signer(signer);
+
+            let error = alice
+                .sign_delegate(account!("bob.testnet"), transfer(), delegate_options())
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&error, Error::Validation(message) if message.contains("gas key")),
+                "{permission}: {error:?}"
+            );
+            assert!(seen.lock().unwrap().is_empty(), "{permission}: signed");
         }
     }
 
