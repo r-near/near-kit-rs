@@ -252,8 +252,8 @@ retries, failed requests and each step of a send at `DEBUG`, and raw
 request and response bodies at `TRACE`.
 
 near-kit doesn't log errors it returns to you at `WARN` or `ERROR`; whether
-an error matters is the caller's call, and a probe such as
-`account_exists` fails routinely. A `WARN` subscriber therefore stays quiet
+an error matters is the caller's call, and a probe such as a
+`view_account` of an account that may not exist fails routinely. A `WARN` subscriber therefore stays quiet
 in normal operation. The one `WARN` is for something that isn't returned as
 an error: an RPC error variant near-kit doesn't recognize, which it decodes
 as `Unknown` (usually a node newer than near-kit). Seeing it is a sign to

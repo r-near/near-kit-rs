@@ -12,7 +12,7 @@ use crate::types::{AccountId, AccountIdRef, BlockReference, ChainId, ViewFunctio
 
 use super::endpoint::RpcEndpoint;
 use super::nonce_manager::GenesisHash;
-use super::query::{AccountExistsQuery, BalanceQuery, TransactionStatusQuery};
+use super::query::TransactionStatusQuery;
 use super::rpc::{RetryConfig, RpcClient};
 use super::signing::SigningNear;
 use super::transaction::SignedTransactionSend;
@@ -36,12 +36,13 @@ const DEFAULT_MAX_NONCE_RETRIES: u32 = 3;
 /// use near_kit::*;
 /// use near_kit::signer::InMemorySigner;
 /// use near_kit::protocol::Action;
+/// use near_kit::rpc::Finality;
 ///
 /// #[tokio::main]
 /// async fn main() -> Result<(), near_kit::Error> {
 ///     let near = Near::testnet().build();
-///     let balance = near.balance(account!("alice.testnet")).await?;
-///     println!("Balance: {}", balance);
+///     let account = near.rpc().view_account(&account!("alice.testnet"), Finality::Final).await?;
+///     println!("Balance: {}", account.available());
 ///
 ///     let alice = near.with_signer(InMemorySigner::new(account!("alice.testnet"), "ed25519:...".parse()?));
 ///     alice
@@ -155,57 +156,6 @@ impl Near {
     // Only reads that add something to the matching `RpcClient` method live
     // here; for everything else use `near.rpc()` (e.g.
     // `near.rpc().view_account(&id, block)`).
-
-    /// Get an account's balance: total, available, locked and the amount
-    /// reserved for storage.
-    ///
-    /// Assembles an [`AccountBalance`](crate::rpc::AccountBalance) from the
-    /// account view and the storage cost. Reads at the final block unless
-    /// [`at`](BalanceQuery::at) picks another.
-    ///
-    /// # Example
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::rpc::Finality;
-    /// # async fn example() -> Result<(), near_kit::Error> {
-    /// let near = Near::testnet().build();
-    ///
-    /// let balance = near.balance(account!("alice.testnet")).await?;
-    /// println!("Available: {}", balance.available);
-    ///
-    /// // At a block height (a recent one: the default endpoints aren't
-    /// // archival), or with another finality
-    /// let height = near.rpc().block(Finality::Final).await?.header.height;
-    /// let balance = near.balance(account!("alice.testnet")).at(height).await?;
-    /// let balance = near.balance(account!("alice.testnet")).at(Finality::Optimistic).await?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn balance(&self, account_id: impl Into<AccountId>) -> BalanceQuery {
-        BalanceQuery::new(self.rpc.clone(), account_id.into())
-    }
-
-    /// Check whether an account exists.
-    ///
-    /// Maps [`RpcError::AccountNotFound`] to `false`. For the account itself,
-    /// use `near.rpc().view_account(&id, block)`.
-    ///
-    /// # Example
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # async fn example() -> Result<(), near_kit::Error> {
-    /// let near = Near::testnet().build();
-    /// if near.account_exists(account!("alice.testnet")).await? {
-    ///     println!("Account exists!");
-    /// }
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn account_exists(&self, account_id: impl Into<AccountId>) -> AccountExistsQuery {
-        AccountExistsQuery::new(self.rpc.clone(), account_id.into())
-    }
 
     /// Call a view function and decode its JSON result.
     ///

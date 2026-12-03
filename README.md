@@ -27,6 +27,7 @@ For typed contract clients (`#[near_kit::contract]`), add near-kit with the
 
 ```rust,no_run
 use near_kit::protocol::Action;
+use near_kit::rpc::Finality;
 use near_kit::*;
 
 #[tokio::main]
@@ -34,9 +35,9 @@ async fn main() -> Result<(), Error> {
     // Reads need no signer and read the latest final block by default.
     let near = Near::testnet().build();
     let guestbook = account!("guestbook.near-examples.testnet");
-    let balance = near.balance(&guestbook).await?;
+    let account = near.rpc().view_account(&guestbook, Finality::Final).await?;
     let messages: u64 = near.view(&guestbook, "total_messages").await?;
-    println!("{} available, {messages} messages", balance.available);
+    println!("{} available, {messages} messages", account.available());
 
     // Sends need a signer. This one reads NEAR_ACCOUNT_ID and NEAR_PRIVATE_KEY.
     let alice = SigningNear::from_env()?;

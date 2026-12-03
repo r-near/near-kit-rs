@@ -3,6 +3,7 @@
 
 use near_kit::protocol::Action;
 use near_kit::protocol::SignedDelegateAction;
+use near_kit::rpc::Finality;
 use near_kit::transaction::{DelegateOptions, Final, FunctionCall};
 use near_kit::*;
 
@@ -20,7 +21,12 @@ async fn test_delegate_action_transfer() {
     let (_, recipient_id, _) =
         funded_account(&root_near, sandbox, "recipient", NearToken::from_near(1)).await;
 
-    let initial_balance = root_near.near().balance(&recipient_id).await.unwrap();
+    let initial_balance = root_near
+        .near()
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
+        .await
+        .unwrap();
 
     let delegate_result = sender_near
         .sign_delegate(
@@ -51,8 +57,13 @@ async fn test_delegate_action_transfer() {
         .result()
         .unwrap();
 
-    let final_balance = root_near.near().balance(&recipient_id).await.unwrap();
-    let diff = final_balance.total.as_yoctonear() - initial_balance.total.as_yoctonear();
+    let final_balance = root_near
+        .near()
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
+        .await
+        .unwrap();
+    let diff = final_balance.amount.as_yoctonear() - initial_balance.amount.as_yoctonear();
     let expected = NearToken::from_near(2).as_yoctonear();
     assert_eq!(diff, expected, "Expected +2 NEAR, got diff: {} yocto", diff);
 }

@@ -1075,7 +1075,7 @@ impl From<OutcomeError> for Error {
 impl Error {
     /// The underlying [`RpcError`], if this is an [`Error::Rpc`].
     ///
-    /// Queries such as `Near::balance`, signed sends, and views converted with
+    /// Queries such as `Near::tx_status`, signed sends, and views converted with
     /// `?` or `Error::from` give an [`Error`](crate::Error), which boxes the
     /// RPC error. Use this to inspect it without matching through the box.
     ///

@@ -128,7 +128,12 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         "a dry run writes nothing"
     );
 
-    let before = near.balance(&contract_id).await.expect("balance").total;
+    let before = near
+        .rpc()
+        .view_account(&contract_id, Finality::Final)
+        .await
+        .expect("balance")
+        .amount;
     let outcome = near
         .send_external_call(&call)
         .await
@@ -144,7 +149,12 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         stored_payload(near, &contract_id).await.as_deref(),
         Some(&b"ok-1"[..])
     );
-    let after = near.balance(&contract_id).await.expect("balance").total;
+    let after = near
+        .rpc()
+        .view_account(&contract_id, Finality::Final)
+        .await
+        .expect("balance")
+        .amount;
     assert!(after < before, "the contract pays for its call");
 
     // `tx` takes the unique id, with the contract as the sender; the

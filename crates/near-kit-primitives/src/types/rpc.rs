@@ -129,41 +129,6 @@ impl AccountView {
     }
 }
 
-/// Simplified balance info.
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct AccountBalance {
-    /// The account's [`amount`](AccountView::amount): its liquid balance,
-    /// `available + storage_cost`. Excludes `locked`.
-    pub total: NearToken,
-    /// Available balance (spendable, accounting for storage).
-    pub available: NearToken,
-    /// Locked balance (staked).
-    pub locked: NearToken,
-    /// Amount reserved for storage costs.
-    pub storage_cost: NearToken,
-    /// Storage used in bytes.
-    pub storage_usage: u64,
-}
-
-impl std::fmt::Display for AccountBalance {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.available)
-    }
-}
-
-impl From<AccountView> for AccountBalance {
-    fn from(view: AccountView) -> Self {
-        Self {
-            total: view.amount,
-            available: view.available(),
-            locked: view.locked,
-            storage_cost: view.storage_cost(),
-            storage_usage: view.storage_usage,
-        }
-    }
-}
-
 /// Access key information from view_access_key RPC.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
@@ -3591,24 +3556,6 @@ mod tests {
         let view = make_account_view(1_000_000_000_000_000_000_000_000, locked, 1000);
 
         assert_eq!(view.storage_cost(), NearToken::ZERO);
-    }
-
-    #[test]
-    fn test_account_balance_from_view() {
-        let amount = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR
-        let locked = 500_000_000_000_000_000_000_000u128; // 0.5 NEAR
-        let storage_usage = 1000u64;
-
-        let view = make_account_view(amount, locked, storage_usage);
-        let balance = AccountBalance::from(view.clone());
-
-        assert_eq!(balance.total, view.amount);
-        assert_eq!(balance.available, view.available());
-        assert_eq!(balance.locked, view.locked);
-        assert_eq!(balance.storage_cost, view.storage_cost());
-        assert_eq!(balance.storage_usage, storage_usage);
-        // Display shows the spendable amount.
-        assert_eq!(balance.to_string(), view.available().to_string());
     }
 
     #[test]

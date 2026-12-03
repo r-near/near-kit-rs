@@ -10,6 +10,7 @@
 //! fails the test rather than silently skipping its assertions.
 
 use near_kit::protocol::Action;
+use near_kit::rpc::Finality;
 use near_kit::*;
 use near_kit::{signer::*, transaction::Final};
 
@@ -83,7 +84,13 @@ async fn test_ml_dsa65_signed_transfer_accepted_on_chain() {
         .near()
         .with_signer(InMemorySigner::new(&account_id, ml_dsa_key.clone()));
 
-    let before = near.near().balance(&recipient).await.unwrap().total;
+    let before = near
+        .near()
+        .rpc()
+        .view_account(&recipient, Finality::Final)
+        .await
+        .unwrap()
+        .amount;
 
     signed
         .wait_until::<Final>()
@@ -94,7 +101,13 @@ async fn test_ml_dsa65_signed_transfer_accepted_on_chain() {
         .result()
         .unwrap();
 
-    let after = near.near().balance(&recipient).await.unwrap().total;
+    let after = near
+        .near()
+        .rpc()
+        .view_account(&recipient, Finality::Final)
+        .await
+        .unwrap()
+        .amount;
     assert_eq!(
         after,
         before.saturating_add(NearToken::from_near(5)),

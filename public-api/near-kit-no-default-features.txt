@@ -101,7 +101,6 @@ pub use near_kit::rpc::AccessKeyInfoView
 pub use near_kit::rpc::AccessKeyListView
 pub use near_kit::rpc::AccessKeyPermissionView
 pub use near_kit::rpc::AccessKeyView
-pub use near_kit::rpc::AccountBalance
 pub use near_kit::rpc::AccountContractView
 pub use near_kit::rpc::AccountState
 pub use near_kit::rpc::AccountView

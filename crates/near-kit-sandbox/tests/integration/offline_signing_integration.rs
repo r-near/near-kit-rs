@@ -18,7 +18,8 @@ async fn pre_signed_transactions_roundtrip_and_execute() {
         funded_account(&root, sandbox, "offlinerecv", NearToken::from_near(1)).await;
     let before = root
         .near()
-        .balance(&receiver_id)
+        .rpc()
+        .view_account(&receiver_id, Finality::Final)
         .await
         .expect("receiver balance");
 
@@ -90,11 +91,12 @@ async fn pre_signed_transactions_roundtrip_and_execute() {
 
     let after = root
         .near()
-        .balance(&receiver_id)
+        .rpc()
+        .view_account(&receiver_id, Finality::Final)
         .await
         .expect("receiver balance");
     assert_eq!(
-        after.total.as_yoctonear() - before.total.as_yoctonear(),
+        after.amount.as_yoctonear() - before.amount.as_yoctonear(),
         NearToken::from_near(5).as_yoctonear()
     );
 }

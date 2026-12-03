@@ -477,12 +477,11 @@ let near = Near::custom("http://mock", "mocknet")
     .retry_config(RetryConfig::none())
     .build();
 
-// Parsing: the balance is computed from the account view.
-let balance = near.balance(account!("alice.testnet")).await?;
-assert_eq!(balance.total, NearToken::from_near(5));
+// Parsing: the account view decodes the node's JSON.
+let account = near.rpc().view_account(&account!("alice.testnet"), near_kit::rpc::Finality::Final).await?;
+assert_eq!(account.amount, NearToken::from_near(5));
 
-// Error mapping: UNKNOWN_ACCOUNT becomes a typed error, and `false` here.
-assert!(!near.account_exists(account!("ghost.testnet")).await?);
+// Error mapping: UNKNOWN_ACCOUNT becomes a typed error.
 let error = near.rpc().view_account(&account!("ghost.testnet"), near_kit::rpc::Finality::Final).await.unwrap_err();
 assert!(matches!(error, near_kit::rpc::RpcError::AccountNotFound { .. }));
 

@@ -7,7 +7,7 @@
 use near_kit::protocol::Action;
 use near_kit::transaction::FunctionCall;
 use near_kit::*;
-use near_kit::{protocol::*, rpc::RpcError, signer::*, transaction::Final};
+use near_kit::{protocol::*, rpc::Finality, rpc::RpcError, signer::*, transaction::Final};
 use std::collections::BTreeMap;
 
 use super::support::{funded_account, guestbook_wasm, unique_account};
@@ -365,13 +365,12 @@ async fn test_action_delete_account() {
         .result()
         .unwrap();
 
-    assert!(
-        root_near
-            .near()
-            .account_exists(&to_delete_id)
-            .await
-            .unwrap()
-    );
+    root_near
+        .near()
+        .rpc()
+        .view_account(&to_delete_id, Finality::Final)
+        .await
+        .expect("the account exists");
 
     let to_delete_near = sandbox
         .root_account()
@@ -387,12 +386,14 @@ async fn test_action_delete_account() {
         .result()
         .unwrap();
 
+    let deleted = root_near
+        .near()
+        .rpc()
+        .view_account(&to_delete_id, Finality::Final)
+        .await;
     assert!(
-        !root_near
-            .near()
-            .account_exists(&to_delete_id)
-            .await
-            .unwrap()
+        matches!(deleted, Err(RpcError::AccountNotFound { .. })),
+        "{deleted:?}"
     );
 }
 
@@ -412,8 +413,13 @@ async fn test_action_stake() {
         .await
         .unwrap();
 
-    let balance = root_near.near().balance(&staker_id).await.unwrap();
-    assert_eq!(balance.total, staking_balance);
+    let balance = root_near
+        .near()
+        .rpc()
+        .view_account(&staker_id, Finality::Final)
+        .await
+        .unwrap();
+    assert_eq!(balance.amount, staking_balance);
 
     let stake_amount = NearToken::from_near(1_000_000);
     staker_near

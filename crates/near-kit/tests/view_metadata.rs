@@ -209,25 +209,6 @@ async fn views_accept_a_block_reference() {
     assert_eq!(requests[3]["params"]["finality"], "optimistic");
 }
 
-#[tokio::test]
-async fn account_queries_accept_a_block_reference() {
-    use near_kit::rpc::BlockReference;
-
-    let (near, requests) = client(Vec::new());
-    let hash = CryptoHash::from_bytes([9; 32]);
-    // The canned response is a view-function result, so decoding fails; only
-    // the request shape matters here.
-    let _ = near
-        .account_exists(account!("alice.testnet"))
-        .at(BlockReference::Hash(hash))
-        .await;
-    let _ = near.balance(account!("alice.testnet")).at(7_u64).await;
-
-    let requests = requests.lock().unwrap();
-    assert_eq!(requests[0]["params"]["block_id"], hash.to_string());
-    assert_eq!(requests[1]["params"]["block_id"], 7);
-}
-
 #[cfg(feature = "contracts")]
 #[tokio::test]
 async fn generated_borsh_views_can_be_pinned_to_a_block() {

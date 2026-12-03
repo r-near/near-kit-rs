@@ -22,6 +22,7 @@ mod common;
 
 use common::create_account;
 use near_kit::protocol::Action;
+use near_kit::rpc::Finality;
 use near_kit::signer::{InMemorySigner, RotatingSigner, SecretKey};
 use near_kit::transaction::Included;
 use near_kit::{NearToken, account};
@@ -59,7 +60,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .result()?;
 
-    let before = near.balance(account!("alice.sandbox")).await?.total;
+    let before = near
+        .rpc()
+        .view_account(&account!("alice.sandbox"), Finality::Final)
+        .await?
+        .amount;
     let start = std::time::Instant::now();
 
     // One task per key. Each `bot` signs with a single key and waits only
@@ -101,9 +106,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let expected = NearToken::from_millinear(10 * KEYS as u128 * PER_KEY);
     for _ in 0..20 {
         let received = near
-            .balance(account!("alice.sandbox"))
+            .rpc()
+            .view_account(&account!("alice.sandbox"), Finality::Final)
             .await?
-            .total
+            .amount
             .saturating_sub(before);
         if received == expected {
             println!("alice received {received}");

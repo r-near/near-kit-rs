@@ -22,6 +22,7 @@ mod common;
 
 use common::create_account;
 use near_kit::protocol::Action;
+use near_kit::rpc::Finality;
 use near_kit::signer::{InMemorySigner, RotatingSigner, SecretKey};
 use near_kit::{NearToken, account};
 use near_kit_sandbox::Sandbox;
@@ -63,7 +64,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // each send through any clone takes the next key in turn.
     let bot = near.with_signer(RotatingSigner::new(account!("bot.sandbox"), keys)?);
 
-    let before = near.balance(account!("alice.sandbox")).await?.total;
+    let before = near
+        .rpc()
+        .view_account(&account!("alice.sandbox"), Finality::Final)
+        .await?
+        .amount;
     let start = std::time::Instant::now();
 
     let sends = (0..TRANSFERS).map(|_| {
@@ -101,9 +106,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let received = near
-        .balance(account!("alice.sandbox"))
+        .rpc()
+        .view_account(&account!("alice.sandbox"), Finality::Final)
         .await?
-        .total
+        .amount
         .saturating_sub(before);
     println!("alice received {received}");
     if failed > 0 || received != NearToken::from_millinear(100 * TRANSFERS) {

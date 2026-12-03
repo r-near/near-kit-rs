@@ -34,7 +34,7 @@ pub use external_call::ExternalCallSend;
 #[cfg(feature = "rpc")]
 pub use near::{Near, NearBuilder};
 #[cfg(feature = "rpc")]
-pub use query::{AccountExistsQuery, BalanceQuery, TransactionStatusQuery};
+pub use query::TransactionStatusQuery;
 #[cfg(feature = "rpc")]
 pub use rpc::{RetryConfig, RpcClient};
 #[cfg(feature = "file-signer")]

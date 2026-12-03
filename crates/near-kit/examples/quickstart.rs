@@ -2,7 +2,8 @@
 //!
 //! What it shows:
 //!
-//! - A read-only `Near` client: `balance`, `account_exists`, and a contract
+//! - A read-only `Near` client: an account read through `near.rpc()`, a
+//!   missing account as `RpcError::AccountNotFound`, and a contract
 //!   view with `view(..).args(..)`, read at `Final` (the default) and at
 //!   `Optimistic` with `.at(..)`.
 //! - A `SigningNear` from `SigningNear::from_env()`, and one transaction with
@@ -37,24 +38,35 @@
 //! (required with a URL), to point the writes elsewhere.
 
 use near_kit::protocol::Action;
-use near_kit::rpc::Finality;
+use near_kit::rpc::{Finality, RpcError};
 use near_kit::signer::{InMemorySigner, SecretKey};
 use near_kit::{AccountId, Error, Near, NearToken, SigningNear, account};
 
 async fn reads(near: &Near) -> Result<(), Error> {
-    // Balances come back as `NearToken`s; `available` excludes what's
+    // Balances come back as `NearToken`s; `available()` excludes what's
     // locked for storage.
-    let balance = near
-        .balance(account!("guestbook.near-examples.testnet"))
+    let guestbook = near
+        .rpc()
+        .view_account(
+            &account!("guestbook.near-examples.testnet"),
+            Finality::Final,
+        )
         .await?;
     println!(
         "guestbook balance: {} ({} available)",
-        balance.total, balance.available
+        guestbook.amount,
+        guestbook.available()
     );
 
-    let exists = near
-        .account_exists(account!("no-such-account.testnet"))
-        .await?;
+    let exists = match near
+        .rpc()
+        .view_account(&account!("no-such-account.testnet"), Finality::Final)
+        .await
+    {
+        Ok(_) => true,
+        Err(RpcError::AccountNotFound { .. }) => false,
+        Err(e) => return Err(e.into()),
+    };
     println!("no-such-account.testnet exists: {exists}");
 
     // A contract view: JSON arguments in, a JSON result decoded into `T`.
@@ -117,8 +129,12 @@ async fn writes(alice: &SigningNear) -> Result<(), Box<dyn std::error::Error>> {
     println!("deleted {sub_id} in {}", outcome.transaction_hash());
 
     // Sends wait for `Final` by default, so this read already sees both.
-    let balance = alice.near().balance(alice.account_id()).await?;
-    println!("{} now has {}", alice.account_id(), balance.total);
+    let account = alice
+        .near()
+        .rpc()
+        .view_account(alice.account_id(), Finality::Final)
+        .await?;
+    println!("{} now has {}", alice.account_id(), account.amount);
     Ok(())
 }
 

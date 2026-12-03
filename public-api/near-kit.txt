@@ -115,7 +115,6 @@ pub use near_kit::rpc::AccessKeyInfoView
 pub use near_kit::rpc::AccessKeyListView
 pub use near_kit::rpc::AccessKeyPermissionView
 pub use near_kit::rpc::AccessKeyView
-pub use near_kit::rpc::AccountBalance
 pub use near_kit::rpc::AccountContractView
 pub use near_kit::rpc::AccountState
 pub use near_kit::rpc::AccountView
@@ -336,20 +335,6 @@ impl core::fmt::Debug for near_kit::rpc::TimeoutCause
 pub fn near_kit::rpc::TimeoutCause::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit::rpc::TimeoutCause
 pub fn near_kit::rpc::TimeoutCause::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct near_kit::rpc::AccountExistsQuery
-impl near_kit::rpc::AccountExistsQuery
-pub fn near_kit::rpc::AccountExistsQuery::at(self, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> Self
-impl core::future::into_future::IntoFuture for near_kit::rpc::AccountExistsQuery
-pub type near_kit::rpc::AccountExistsQuery::IntoFuture = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = <near_kit::rpc::AccountExistsQuery as core::future::into_future::IntoFuture>::Output> + core::marker::Send)>>
-pub type near_kit::rpc::AccountExistsQuery::Output = core::result::Result<bool, near_kit::Error>
-pub fn near_kit::rpc::AccountExistsQuery::into_future(self) -> Self::IntoFuture
-pub struct near_kit::rpc::BalanceQuery
-impl near_kit::rpc::BalanceQuery
-pub fn near_kit::rpc::BalanceQuery::at(self, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> Self
-impl core::future::into_future::IntoFuture for near_kit::rpc::BalanceQuery
-pub type near_kit::rpc::BalanceQuery::IntoFuture = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = <near_kit::rpc::BalanceQuery as core::future::into_future::IntoFuture>::Output> + core::marker::Send)>>
-pub type near_kit::rpc::BalanceQuery::Output = core::result::Result<near_kit_primitives::types::rpc::AccountBalance, near_kit::Error>
-pub fn near_kit::rpc::BalanceQuery::into_future(self) -> Self::IntoFuture
 pub struct near_kit::rpc::ReqwestTransport
 impl near_kit::rpc::ReqwestTransport
 pub fn near_kit::rpc::ReqwestTransport::new() -> Self
@@ -731,8 +716,6 @@ impl<E: core::convert::Into<near_kit::Error> + core::fmt::Display> core::convert
 pub fn near_kit::Error::from(near_kit_primitives::backend::ContractError<E>) -> Self
 pub struct near_kit::Near
 impl near_kit::Near
-pub fn near_kit::Near::account_exists(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> near_kit::rpc::AccountExistsQuery
-pub fn near_kit::Near::balance(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> near_kit::rpc::BalanceQuery
 pub fn near_kit::Near::chain_id(&self) -> &near_kit_primitives::types::network::ChainId
 pub fn near_kit::Near::contract<T: near_kit_primitives::backend::Contract>(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> <T as near_kit_primitives::backend::Contract>::Client
 pub fn near_kit::Near::custom(impl core::convert::Into<near_kit::rpc::RpcEndpoint>, impl core::convert::Into<near_kit_primitives::types::network::ChainId>) -> near_kit::NearBuilder

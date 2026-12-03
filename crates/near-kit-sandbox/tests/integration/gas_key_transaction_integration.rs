@@ -122,10 +122,11 @@ async fn test_gas_key_signed_transaction() {
 
     let recipient_before = root_near
         .near()
-        .balance(&recipient_id)
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
         .await
         .expect("recipient balance before")
-        .total;
+        .amount;
 
     let transfer_amount = NearToken::from_near(2);
     let v1 = TransactionV1 {
@@ -172,10 +173,11 @@ async fn test_gas_key_signed_transaction() {
 
     let recipient_after = root_near
         .near()
-        .balance(&recipient_id)
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
         .await
         .expect("recipient balance after")
-        .total;
+        .amount;
     assert!(
         recipient_after.as_yoctonear()
             >= recipient_before.as_yoctonear() + transfer_amount.as_yoctonear(),

@@ -64,6 +64,23 @@ permission, so the conversions from the views can fail.
 |---|---|
 | `AccessKey::from(view)`, `AccessKeyPermission::from(view)`, `view.into()` on an `AccessKeyView`, `AccessKeyDetails` or `AccessKeyPermissionView` | `AccessKey::try_from(view)?` (or `.try_into()?`), failing with `ActionViewConversionError::UnknownPermission { name }` for an `Unknown` permission |
 
+**Accounts are read with `view_account`.** `Near::balance`,
+`Near::account_exists`, `BalanceQuery`, `AccountExistsQuery` and
+`AccountBalance` are gone. `near.rpc().view_account(&id, block)` returns
+the `AccountView` they were built from, and fails with an `RpcError`
+rather than an `Error` (`?` still converts it). From a `SigningNear`, call
+`alice.near().rpc().view_account(..)`.
+
+| 0.34 | 0.35 |
+|---|---|
+| `near.balance(&id).await?` | `near.rpc().view_account(&id, Finality::Final).await?`, an `AccountView` |
+| `near.balance(&id).at(block).await?` | `near.rpc().view_account(&id, block).await?` |
+| `balance.total`, `.available`, `.locked`, `.storage_cost`, `.storage_usage` | `account.amount`, `account.available()`, `account.locked`, `account.storage_cost()`, `account.storage_usage` |
+| `balance.to_string()` (the available amount) | `account.available().to_string()` |
+| `AccountBalance::from(view)` | Read the `AccountView` directly, as above |
+| `near.account_exists(&id).await?` | `match near.rpc().view_account(&id, Finality::Final).await { Ok(_) => true, Err(RpcError::AccountNotFound { .. }) => false, Err(e) => return Err(e.into()) }` |
+| `Err(Error::Rpc(e))` with `RpcError::AccountNotFound` inside, from `near.balance(..)` | `Err(RpcError::AccountNotFound { .. })`, unboxed |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**

@@ -109,7 +109,7 @@ lists every failed receipt's action error, in RPC order.
 
 | You call | Error type |
 |---|---|
-| `Near::balance`, `account_exists`, `tx_status`, `send_signed`; awaiting a `Tx`, a `#[call]` method or a token call through a `SigningNear`; `SigningNear::sign`, `sign_delegate`, `from_env` | [`Error`](crate::Error) |
+| `Near::tx_status`, `send_signed`; awaiting a `Tx`, a `#[call]` method or a token call through a `SigningNear`; `SigningNear::sign`, `sign_delegate`, `from_env` | [`Error`](crate::Error) |
 | `near.rpc().view_account(..)` and every other [`RpcClient`](crate::rpc::RpcClient) method | [`RpcError`](crate::rpc::RpcError) |
 | `Near::view`, and the views of typed contract and token clients | [`ContractError<RpcError>`](crate::ContractError) |
 | `FinalExecutionOutcome::result` / `checked` / `json` | [`OutcomeError`](crate::rpc::OutcomeError) |
@@ -269,24 +269,27 @@ let patient = Near::testnet()
 
 ### Retrying in your own code
 
-[`Error`](crate::Error) has no `is_retryable`; ask the RPC error inside it.
+[`Error`](crate::Error) has no `is_retryable`; ask the RPC error inside it
+with `as_rpc()`. An [`RpcClient`](crate::rpc::RpcClient) method, as below,
+returns the `RpcError` itself.
 With the default `RetryConfig` a retryable error has already been retried
 before it reaches you, so a loop of your own mostly makes sense on a client
 built with `RetryConfig::none()`, where you choose the backoff:
 
 ```rust,no_run
+use near_kit::rpc::Finality;
 use near_kit::*;
 
 async fn balance_with_retries(near: &Near, id: &AccountId) -> Result<NearToken, Error> {
     let mut attempt = 0;
     loop {
-        match near.balance(id).await {
-            Ok(balance) => return Ok(balance.available),
-            Err(e) if attempt < 5 && e.as_rpc().is_some_and(|e| e.is_retryable()) => {
+        match near.rpc().view_account(id, Finality::Final).await {
+            Ok(account) => return Ok(account.available()),
+            Err(e) if attempt < 5 && e.is_retryable() => {
                 attempt += 1;
                 tokio::time::sleep(std::time::Duration::from_secs(attempt)).await;
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
     }
 }
@@ -364,12 +367,12 @@ the same signed transaction runs at most once.
 
 If your error enum wraps `near_kit::Error` with a `From` impl, `?` reaches
 it from anything that returns `Error`, typed calls included. It doesn't
-reach it from a view: `ContractError<RpcError>` to `Error` to your enum is
-two conversions, and `?` makes one. Convert first, or add the second `From`
-once:
+reach it from a view or an `RpcClient` read: `ContractError<RpcError>` or
+`RpcError` to `Error` to your enum is two conversions, and `?` makes one.
+Convert first, or add the second `From` once:
 
 ```rust,no_run
-use near_kit::rpc::RpcError;
+use near_kit::rpc::{Finality, RpcError};
 use near_kit::*;
 
 #[derive(Debug)]
@@ -392,12 +395,16 @@ impl From<ContractError<RpcError>> for AppError {
 }
 
 async fn check(near: &Near) -> Result<u64, AppError> {
-    let balance = near.balance(account!("counter.testnet")).await?; // Error
+    let account = near
+        .rpc()
+        .view_account(&account!("counter.testnet"), Finality::Final)
+        .await
+        .map_err(near_kit::Error::from)?; // RpcError, converted first
     let count: u64 = near.view(account!("counter.testnet"), "get_count").await?; // ContractError
     if count > 100 {
         return Err(AppError::CounterTooHigh(count));
     }
-    println!("{} available", balance.available);
+    println!("{} available", account.available());
     Ok(count)
 }
 ```

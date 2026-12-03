@@ -37,6 +37,7 @@
 //!
 //! ```rust,no_run
 //! use near_kit::protocol::Action;
+//! use near_kit::rpc::Finality;
 //! use near_kit::signer::{InMemorySigner, SecretKey};
 //! use near_kit::{NearToken, account};
 //! use near_kit_sandbox::Sandbox;
@@ -55,7 +56,7 @@
 //!     .result()?;
 //!
 //! let alice = root.with_signer(InMemorySigner::new(account!("alice.sandbox"), alice_key));
-//! let balance = alice.near().balance(alice.account_id()).await?;
+//! let account = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await?;
 //! # Ok(())
 //! # }
 //! ```

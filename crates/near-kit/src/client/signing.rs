@@ -41,6 +41,7 @@ use crate::Tx;
 /// ```rust,no_run
 /// use near_kit::*;
 /// use near_kit::protocol::Action;
+/// use near_kit::rpc::Finality;
 /// use near_kit::signer::InMemorySigner;
 /// use near_kit::transaction::Included;
 ///
@@ -57,7 +58,7 @@ use crate::Tx;
 /// let alice_fast = alice.wait_until::<Included>();
 ///
 /// // Reads go through the read-only client.
-/// let balance = alice.near().balance(alice.account_id()).await?;
+/// let account = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await?;
 /// # Ok(())
 /// # }
 /// ```
@@ -74,8 +75,8 @@ use crate::Tx;
 /// ) -> Result<(u64, NearToken), Error> {
 ///     let near = client.as_ref();
 ///     let height = near.rpc().block(Finality::Final).await?.header.height;
-///     let balance = near.balance(account_id).at(height).await?;
-///     Ok((height, balance.available))
+///     let account = near.rpc().view_account(account_id, height).await?;
+///     Ok((height, account.available()))
 /// }
 ///
 /// # async fn example(alice: SigningNear) -> Result<(), Error> {

@@ -117,7 +117,7 @@ pub use near_kit_primitives::rpc::OutcomeError;
 #[doc(inline)]
 pub use near_kit_primitives::rpc::{
     AccessKeyDetails, AccessKeyInfoView, AccessKeyListView, AccessKeyPermissionView, AccessKeyView,
-    AccountBalance, AccountContractView, AccountState, AccountView, ActionReceiptData, ActionView,
+    AccountContractView, AccountState, AccountView, ActionReceiptData, ActionView,
     AuthorizationContext, BandwidthRequest, BandwidthRequestBitmap, BandwidthRequests,
     BandwidthRequestsV1, BlockHeaderView, BlockReference, BlockView, ChunkHeaderView,
     CongestionInfoView, ContractCodeView, CurrentEpochValidatorInfo, DataReceiptData,
@@ -144,6 +144,6 @@ pub use crate::client::ReqwestTransport;
 pub use crate::client::WasiHttpTransport;
 #[cfg(feature = "rpc")]
 pub use crate::client::{
-    AccountExistsQuery, BalanceQuery, BoxFuture, RetryConfig, RpcClient, RpcEndpoint, RpcTransport,
-    TransactionStatusQuery, TransportResponse,
+    BoxFuture, RetryConfig, RpcClient, RpcEndpoint, RpcTransport, TransactionStatusQuery,
+    TransportResponse,
 };

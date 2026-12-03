@@ -75,10 +75,11 @@ async fn test_delegate_v2_relay() {
 
     let recipient_before = root_near
         .near()
-        .balance(&recipient_id)
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
         .await
         .expect("recipient balance before")
-        .total;
+        .amount;
 
     let status = root_near.near().rpc().status().await.expect("status");
     let transfer_amount = NearToken::from_near(2);
@@ -112,10 +113,11 @@ async fn test_delegate_v2_relay() {
 
     let recipient_after = root_near
         .near()
-        .balance(&recipient_id)
+        .rpc()
+        .view_account(&recipient_id, Finality::Final)
         .await
         .expect("recipient balance after")
-        .total;
+        .amount;
     let diff = recipient_after.as_yoctonear() - recipient_before.as_yoctonear();
     assert_eq!(
         diff,

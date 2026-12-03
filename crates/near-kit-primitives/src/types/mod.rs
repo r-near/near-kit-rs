@@ -46,7 +46,7 @@ pub use network::ChainId;
 pub use rpc::CheckedOutcome;
 pub use rpc::{
     AccessKeyDetails, AccessKeyInfoView, AccessKeyListView, AccessKeyPermissionView, AccessKeyView,
-    AccountBalance, AccountContractView, AccountState, AccountView, ActionReceiptData, ActionView,
+    AccountContractView, AccountState, AccountView, ActionReceiptData, ActionView,
     AuthorizationContext, BandwidthRequest, BandwidthRequestBitmap, BandwidthRequests,
     BandwidthRequestsV1, BlockHeaderView, BlockView, ChunkHeaderView, CongestionInfoView,
     ContractCodeView, DataReceiptData, DataReceiverView, DelegateActionV2View, DelegateActionView,

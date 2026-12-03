@@ -57,7 +57,7 @@ pub use crate::error::OutcomeError;
 pub use crate::types::CheckedOutcome;
 pub use crate::types::{
     AccessKeyDetails, AccessKeyInfoView, AccessKeyListView, AccessKeyPermissionView, AccessKeyView,
-    AccountBalance, AccountContractView, AccountState, AccountView, ActionReceiptData, ActionView,
+    AccountContractView, AccountState, AccountView, ActionReceiptData, ActionView,
     AuthorizationContext, BandwidthRequest, BandwidthRequestBitmap, BandwidthRequests,
     BandwidthRequestsV1, BlockHeaderView, BlockReference, BlockView, ChunkHeaderView,
     CongestionInfoView, ContractCodeView, CurrentEpochValidatorInfo, DataReceiptData,

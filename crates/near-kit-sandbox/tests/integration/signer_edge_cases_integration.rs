@@ -51,12 +51,11 @@ async fn rotating_signer_uses_every_on_chain_key() {
             .expect("rotating-key transaction")
             .result()
             .unwrap();
-        assert!(
-            root.near()
-                .account_exists(&child)
-                .await
-                .expect("child query")
-        );
+        root.near()
+            .rpc()
+            .view_account(&child, Finality::Final)
+            .await
+            .expect("the child account exists");
     }
 }
 
@@ -85,12 +84,11 @@ async fn with_signer_replaces_the_client_signer() {
         .result()
         .unwrap();
 
-    assert!(
-        root.near()
-            .account_exists(&child)
-            .await
-            .expect("child query")
-    );
+    root.near()
+        .rpc()
+        .view_account(&child, Finality::Final)
+        .await
+        .expect("the child account exists");
 }
 
 #[tokio::test]
