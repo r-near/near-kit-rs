@@ -144,12 +144,15 @@ struct JsonRpcRequest<'a, P: Serialize> {
 /// The `result` field is deserialized as raw JSON first, then parsed into `T`
 /// only after confirming no error is present. This avoids deserialization
 /// failures when the RPC returns an error with a partial/unexpected `result`.
+///
+/// `id` is `null` on JSON-RPC 2.0 errors for requests the server couldn't
+/// read (parse errors, invalid requests), so it is optional here; a `result`
+/// without an `id` is still rejected in `try_request`.
 #[derive(Deserialize)]
 struct JsonRpcResponse {
     #[allow(dead_code)]
     jsonrpc: String,
-    #[allow(dead_code)]
-    id: u64,
+    id: Option<u64>,
     result: Option<serde_json::Value>,
     error: Option<JsonRpcError>,
 }
@@ -1028,6 +1031,12 @@ impl RpcClient {
 
         if let Some(error) = rpc_response.error {
             return Err(parse_method_rpc_error(request.method, &error));
+        }
+
+        if rpc_response.id.is_none() {
+            return Err(RpcError::Json(serde::de::Error::custom(
+                "JSON-RPC result without a numeric `id`",
+            )));
         }
 
         let result_value = rpc_response
@@ -5916,6 +5925,48 @@ mod tests {
             assert!(!error.is_retryable(), "{shown}: {error:?}");
             assert_eq!(transport.calls(), 1, "{shown}");
         }
+    }
+
+    /// JSON-RPC 2.0 servers answer a request they couldn't read with
+    /// `"id": null`; the error inside is still decoded, at HTTP 200 and 400.
+    #[tokio::test]
+    async fn test_error_body_with_null_id_is_decoded() {
+        // nearcore's reply to a body that isn't JSON.
+        let parse_error = serde_json::to_vec(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": null,
+            "error": {
+                "name": "REQUEST_VALIDATION_ERROR",
+                "cause": { "name": "PARSE_ERROR", "info": { "error_message": "expected value" } },
+                "code": -32700,
+                "message": "Parse error",
+                "data": "expected value",
+            },
+        }))
+        .unwrap();
+        // A plain JSON-RPC 2.0 "invalid request", without NEAR's `cause`.
+        let invalid_request =
+            br#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}"#;
+        for status in [200, 400] {
+            let error = CountingTransport::new(status, parse_error.clone())
+                .client()
+                .request::<_, serde_json::Value>("status", serde_json::json!([]))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(error, RpcError::ParseError(ref m) if m == "Parse error"),
+                "HTTP {status}: {error:?}"
+            );
+        }
+        let error = CountingTransport::new(200, invalid_request.as_slice())
+            .client()
+            .request::<_, serde_json::Value>("status", serde_json::json!([]))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, RpcError::Rpc { code: -32600, .. }),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
