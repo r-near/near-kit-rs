@@ -37,6 +37,10 @@ use crate::events::Event;
 pub const STORAGE_AMOUNT_PER_BYTE: NearToken =
     NearToken::from_yoctonear(10_000_000_000_000_000_000);
 
+/// Accounts using at most this many bytes need no storage stake: NEP-448's
+/// zero-balance accounts (nearcore's `ZERO_BALANCE_ACCOUNT_STORAGE_LIMIT`).
+const ZERO_BALANCE_ACCOUNT_STORAGE_LIMIT: u64 = 770;
+
 /// Account information from view_account RPC.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
@@ -101,8 +105,13 @@ impl AccountView {
     }
 
     /// Get the amount of NEAR reserved for storage costs:
-    /// `max(0, storage_usage * STORAGE_AMOUNT_PER_BYTE - locked)`.
+    /// `max(0, storage_usage * STORAGE_AMOUNT_PER_BYTE - locked)`, or zero for
+    /// an account of at most 770 bytes, which needs no storage stake
+    /// ([NEP-448](https://github.com/near/NEPs/blob/master/neps/nep-0448.md)).
     pub fn storage_cost(&self) -> NearToken {
+        if self.storage_usage <= ZERO_BALANCE_ACCOUNT_STORAGE_LIMIT {
+            return NearToken::ZERO;
+        }
         STORAGE_AMOUNT_PER_BYTE
             .saturating_mul(u128::from(self.storage_usage))
             .saturating_sub(self.locked)
@@ -3419,6 +3428,19 @@ mod tests {
         let view = make_account_view(amount, locked, storage_usage);
         let expected = NearToken::from_yoctonear(amount - reserved);
         assert_eq!(view.available(), expected);
+    }
+
+    #[test]
+    fn test_zero_balance_accounts_keep_no_storage_stake() {
+        // NEP-448: up to 770 bytes needs no stake; one byte more needs it all.
+        let amount = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR
+        let small = make_account_view(amount, 0, 770);
+        assert_eq!(small.storage_cost(), NearToken::ZERO);
+        assert_eq!(small.available(), small.amount);
+        let over = make_account_view(amount, 0, 771);
+        let cost = STORAGE_AMOUNT_PER_BYTE.as_yoctonear() * 771;
+        assert_eq!(over.storage_cost(), NearToken::from_yoctonear(cost));
+        assert_eq!(over.available(), NearToken::from_yoctonear(amount - cost));
     }
 
     #[test]

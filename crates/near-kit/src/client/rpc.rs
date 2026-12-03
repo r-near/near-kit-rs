@@ -1151,7 +1151,9 @@ impl RpcClient {
     /// Every request sends a `limit` of 100, so it never hits the node's
     /// [`RpcError::TooManyAccessKeys`] cap, and it follows the
     /// [`last_key`](AccessKeyListView::last_key) cursor with `after_key` until
-    /// the node reports no more keys.
+    /// the node reports no more keys. It also stops on an empty page or a page
+    /// that hands back the cursor it was asked from, so a node that doesn't
+    /// move the cursor on can't loop it forever.
     ///
     /// The first page is read at `block`; every later page is pinned to that
     /// page's `block_hash`, so a moving reference (`Final`/`Optimistic`) cannot
@@ -1179,8 +1181,11 @@ impl RpcClient {
             let page = self
                 .view_access_key_list_page(account_id, Some(&cursor), Some(limit), pinned)
                 .await?;
+            let stalled = page.keys.is_empty() || page.last_key.as_ref() == Some(&cursor);
             list.keys.extend(page.keys);
-            list.last_key = page.last_key;
+            if !stalled {
+                list.last_key = page.last_key;
+            }
         }
         Ok(list)
     }
@@ -3816,6 +3821,41 @@ mod tests {
             params[1]["limit"],
             RpcClient::DEFAULT_VIEW_ACCESS_KEYS_PAGE_SIZE.get()
         );
+    }
+
+    #[tokio::test]
+    async fn test_view_access_key_list_stops_when_the_cursor_stalls() {
+        // A page that hands back the cursor it was asked from, then an empty
+        // page with a fresh cursor: each ends the walk instead of looping.
+        let account: AccountId = "relayer.near".parse().unwrap();
+        let block = || BlockReference::Finality(Finality::Final);
+
+        let repeated = CountingTransport::results([
+            access_key_page(&[ED_KEY], Some(ED_KEY), PAGE_ONE_HASH),
+            access_key_page(&[SECP_KEY], Some(ED_KEY), PAGE_ONE_HASH),
+        ]);
+        let list = repeated
+            .client()
+            .view_access_key_list(&account, block())
+            .await
+            .unwrap();
+        let keys: Vec<String> = list.keys.iter().map(|k| k.public_key.to_string()).collect();
+        assert_eq!(keys, [ED_KEY, SECP_KEY]);
+        assert_eq!(list.last_key, None);
+        assert_eq!(repeated.params().len(), 2);
+
+        let empty = CountingTransport::results([
+            access_key_page(&[ED_KEY], Some(ED_KEY), PAGE_ONE_HASH),
+            access_key_page(&[], Some(SECP_KEY), PAGE_ONE_HASH),
+        ]);
+        let list = empty
+            .client()
+            .view_access_key_list(&account, block())
+            .await
+            .unwrap();
+        assert_eq!(list.keys.len(), 1);
+        assert_eq!(list.last_key, None);
+        assert_eq!(empty.params().len(), 2);
     }
 
     #[tokio::test]
