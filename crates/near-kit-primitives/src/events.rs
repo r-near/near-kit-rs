@@ -70,14 +70,29 @@ pub struct Event<T = RawEvent> {
     pub payload: T,
 }
 
-/// An event's name and data, not decoded. A `"data": null` reads as `None`.
+/// An event's name and data, not decoded.
+///
+/// `data` is `None` when the log has no `data` key and
+/// `Some(Value::Null)` for `"data": null`, so [`Event::decode`] reads the
+/// same line [`Event::from_log`] would.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RawEvent {
     /// The event's name, such as `"ft_transfer"`.
     pub event: String,
-    /// The event's data, if it has any.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The event's data, if the log has a `data` key.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub data: Option<serde_json::Value>,
+}
+
+/// A `data` key that is present is `Some`, even when it is `null`.
+fn present<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(deserializer).map(Some)
 }
 
 impl<T> Event<T> {
@@ -159,27 +174,76 @@ mod tests {
         assert_eq!(raw.payload.event, "fee_changed");
         assert_eq!(raw.decode::<TestEvent>().unwrap(), fee_changed());
 
-        // No `data`, a null `data` and unknown keys all read as the same event.
-        let expected = Event::new(
-            "dip4",
-            "1.0.0",
-            RawEvent {
-                event: "paused".into(),
-                data: None,
-            },
-        );
-        for log in [
-            PAUSED,
-            r#"EVENT_JSON:{"standard":"dip4","version":"1.0.0","event":"paused","data":null}"#,
-            r#"EVENT_JSON:{"standard":"dip4","version":"1.0.0","event":"paused","extra":1}"#,
+        // Unknown keys are dropped; a null `data` is kept, so the raw event
+        // writes back the line it was read from.
+        let paused_null =
+            r#"EVENT_JSON:{"standard":"dip4","version":"1.0.0","event":"paused","data":null}"#;
+        let paused_extra =
+            r#"EVENT_JSON:{"standard":"dip4","version":"1.0.0","event":"paused","extra":1}"#;
+        let raw_paused = |data| {
+            Event::new(
+                "dip4",
+                "1.0.0",
+                RawEvent {
+                    event: "paused".into(),
+                    data,
+                },
+            )
+        };
+        for (log, data, written) in [
+            (PAUSED, None, PAUSED),
+            (paused_null, Some(serde_json::Value::Null), paused_null),
+            (paused_extra, None, PAUSED),
         ] {
             let raw: Event = Event::from_log(log).unwrap().unwrap();
-            assert_eq!(raw, expected);
-            assert_eq!(raw.to_log(), PAUSED);
+            assert_eq!(raw, raw_paused(data), "{log}");
+            assert_eq!(raw.to_log(), written);
             let typed = Event::new("dip4", "1.0.0", TestEvent::Paused);
             assert_eq!(Event::from_log(log).unwrap().unwrap(), typed);
             assert_eq!(raw.decode::<TestEvent>().unwrap(), typed);
         }
+    }
+
+    /// `decode` gives what `from_log` gives on the same line, `Ok` or `Err`,
+    /// whether `data` is missing, `null` or a value, for unit, newtype and
+    /// struct variants.
+    #[test]
+    fn decode_agrees_with_from_log() {
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(tag = "event", content = "data", rename_all = "snake_case")]
+        enum Variants {
+            Paused,
+            Cleared(serde_json::Value),
+            Reset(Option<u32>),
+            Moved { to: String },
+        }
+        for event in ["paused", "cleared", "reset", "moved"] {
+            for data in [
+                "",
+                r#","data":null"#,
+                r#","data":7"#,
+                r#","data":{"to":"x"}"#,
+            ] {
+                let log = format!(
+                    r#"EVENT_JSON:{{"standard":"s","version":"1.0.0","event":"{event}"{data}}}"#
+                );
+                let typed = Event::<Variants>::from_log(&log).unwrap();
+                let raw: Event = Event::from_log(&log).unwrap().unwrap();
+                let decoded = raw.decode::<Variants>();
+                match (&typed, &decoded) {
+                    (Ok(typed), Ok(decoded)) => assert_eq!(typed, decoded, "{log}"),
+                    (Err(_), Err(_)) => {}
+                    _ => panic!("{log}: from_log {typed:?}, decode {decoded:?}"),
+                }
+            }
+        }
+        // The case that used to differ: a payload variant logged with null data.
+        let log = r#"EVENT_JSON:{"standard":"s","version":"1.0.0","event":"cleared","data":null}"#;
+        let raw: Event = Event::from_log(log).unwrap().unwrap();
+        assert_eq!(
+            raw.decode::<Variants>().unwrap().payload,
+            Variants::Cleared(serde_json::Value::Null)
+        );
     }
 
     #[test]

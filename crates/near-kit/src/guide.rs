@@ -34,6 +34,17 @@ macro_rules! needs_features {
 }
 
 #[doc = include_str!("../docs/guide/clients.md")]
+// reqwest isn't built on WASI, so link its items on docs.rs there.
+#[cfg_attr(
+    not(all(target_arch = "wasm32", target_os = "wasi")),
+    doc = "[with_client]: crate::rpc::ReqwestTransport::with_client\n\
+           [reqwest]: crate::reqwest"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "wasi"),
+    doc = "[with_client]: https://docs.rs/near-kit/latest/near_kit/rpc/struct.ReqwestTransport.html#method.with_client\n\
+           [reqwest]: https://docs.rs/reqwest"
+)]
 pub mod clients {}
 
 #[cfg_attr(

@@ -211,10 +211,7 @@ impl NearSandbox {
         let image = std::env::var("NEAR_SANDBOX_IMAGE").ok();
         let (image_name, tag) = match image.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
             None => (DEFAULT_IMAGE, version),
-            Some(image) => match image.rsplit_once(':') {
-                Some((name, tag)) if !name.is_empty() && !tag.is_empty() => (name, tag),
-                _ => (image, version),
-            },
+            Some(image) => split_image(image, version),
         };
         let mut env_vars = vec![
             // Enable sandbox logging for easier debugging
@@ -227,6 +224,18 @@ impl NearSandbox {
             tag: tag.to_owned(),
             env_vars,
         }
+    }
+}
+
+/// Splits an image reference into its name and tag, using `default_tag`
+/// when it has none. A `:` followed by a `/` belongs to a registry's port
+/// (`localhost:5000/near-sandbox`), not a tag.
+fn split_image<'a>(image: &'a str, default_tag: &'a str) -> (&'a str, &'a str) {
+    match image.rsplit_once(':') {
+        Some((name, tag)) if !name.is_empty() && !tag.is_empty() && !tag.contains('/') => {
+            (name, tag)
+        }
+        _ => (image, default_tag),
     }
 }
 
@@ -689,6 +698,29 @@ impl SandboxBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_references_split_into_name_and_tag() {
+        for (image, expected) in [
+            ("nearprotocol/sandbox", ("nearprotocol/sandbox", "2.14.0")),
+            (
+                "nearprotocol/sandbox:2.13.0",
+                ("nearprotocol/sandbox", "2.13.0"),
+            ),
+            (
+                "localhost:5000/near-sandbox",
+                ("localhost:5000/near-sandbox", "2.14.0"),
+            ),
+            (
+                "localhost:5000/near-sandbox:dev",
+                ("localhost:5000/near-sandbox", "dev"),
+            ),
+            ("sandbox:", ("sandbox:", "2.14.0")),
+            (":dev", (":dev", "2.14.0")),
+        ] {
+            assert_eq!(split_image(image, "2.14.0"), expected, "{image}");
+        }
+    }
 
     #[test]
     fn root_secret_key_parses() {

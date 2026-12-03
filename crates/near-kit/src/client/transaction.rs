@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::trace::{self, Instrument};
 
-use crate::error::{Error, RpcError};
+use crate::error::{Error, OutcomeError, RpcError};
 use crate::types::{
     AccessKeyPermissionView, AccountId, Action, BlockReference, ChainId, CryptoHash,
     DelegateAction, Finality, NonDelegateAction, PublicKey, SignedDelegateAction,
@@ -423,24 +423,32 @@ impl PreparedTransaction {
                 let (signed_tx, _) = PreparedTransaction::sign_transaction(tx, &key).await?;
 
                 // Send
-                match prepared
+                let rejection = match prepared
                     .rpc
                     .send_versioned_tx(&signed_tx.into(), wait_until)
                     .await
                 {
-                    Ok(response) => {
-                        // W::convert handles the response appropriately:
-                        // - Executed levels: extract outcome, check for InvalidTxError
-                        // - Non-executed levels: build SendTxResponse (hash + sender,
-                        //   plus the outcome, which the node returns from
-                        //   IncludedFinal and possibly at Included).
-                        return Ok(W::convert(response, &signer_id)?);
-                    }
-                    Err(RpcError::InvalidTx(crate::types::InvalidTxError::InvalidNonce {
+                    // W::convert handles the response appropriately:
+                    // - Executed levels: extract outcome, check for InvalidTxError
+                    // - Non-executed levels: build SendTxResponse (hash + sender,
+                    //   plus the outcome, which the node returns from
+                    //   IncludedFinal and possibly at Included).
+                    Ok(response) => match W::convert(response, &signer_id) {
+                        Ok(response) => return Ok(response),
+                        // Rejected when its chunk was applied: nothing ran
+                        // and no nonce was consumed, so it is retried like
+                        // the same rejection from the RPC.
+                        Err(OutcomeError::InvalidTx(e)) => RpcError::InvalidTx(*e),
+                        Err(e) => return Err(e.into()),
+                    },
+                    Err(e) => e,
+                };
+                match rejection {
+                    RpcError::InvalidTx(crate::types::InvalidTxError::InvalidNonce {
                         tx_nonce: _tx_nonce,
                         ak_nonce,
                         ..
-                    })) if attempt < max_nonce_retries => {
+                    }) if attempt < max_nonce_retries => {
                         trace::debug!(
                             tx_nonce = _tx_nonce,
                             ak_nonce = ak_nonce,
@@ -454,7 +462,7 @@ impl PreparedTransaction {
                         attempt += 1;
                         continue;
                     }
-                    Err(RpcError::InvalidTx(crate::types::InvalidTxError::Expired))
+                    RpcError::InvalidTx(crate::types::InvalidTxError::Expired)
                         if attempt < max_nonce_retries =>
                     {
                         trace::debug!(
@@ -468,11 +476,11 @@ impl PreparedTransaction {
                         attempt += 1;
                         continue;
                     }
-                    Err(RpcError::InvalidTx(crate::types::InvalidTxError::NonceTooLarge {
+                    RpcError::InvalidTx(crate::types::InvalidTxError::NonceTooLarge {
                         tx_nonce,
                         upper_bound: _upper_bound,
                         ..
-                    })) if attempt < max_nonce_retries => {
+                    }) if attempt < max_nonce_retries => {
                         trace::debug!(
                             tx_nonce = tx_nonce,
                             upper_bound = _upper_bound,
@@ -497,7 +505,7 @@ impl PreparedTransaction {
                         attempt += 1;
                         continue;
                     }
-                    Err(e) => {
+                    e => {
                         // DEBUG, not ERROR: the error is returned to the
                         // caller (see `RpcClient::request`).
                         trace::debug!(error = %e, "Transaction send failed");
@@ -1706,6 +1714,81 @@ mod tests {
                 1,
                 "signed once: the access key was read once"
             );
+        }
+    }
+
+    /// A `send_tx` answer at `FINAL` for a transaction the RPC accepted but
+    /// its chunk rejected with the `InvalidTxError` `error`.
+    fn chunk_rejected_body(error: serde_json::Value) -> Vec<u8> {
+        let mut body: serde_json::Value = serde_json::from_slice(&final_outcome_body()).unwrap();
+        let failure = serde_json::json!({ "Failure": { "InvalidTxError": error } });
+        body["result"]["status"] = failure.clone();
+        body["result"]["transaction_outcome"]["outcome"]["status"] = failure;
+        serde_json::to_vec(&body).unwrap()
+    }
+
+    /// A rejection found when the chunk was applied comes back as an outcome,
+    /// not an RPC error; it is retried with a fresh nonce or block hash all
+    /// the same, and returned once the retries run out.
+    #[tokio::test]
+    async fn chunk_rejected_sends_are_retried_like_rpc_rejections() {
+        // The retried nonce: past the reported `ak_nonce`; the next one in
+        // the cache; the view's again, as the rejected nonce was forgotten.
+        let invalid_nonce =
+            serde_json::json!({ "InvalidNonce": { "tx_nonce": 6, "ak_nonce": 20 } });
+        let nonce_too_large =
+            serde_json::json!({ "NonceTooLarge": { "tx_nonce": 6, "upper_bound": 5 } });
+        for (rejection, retried_nonce) in [
+            (invalid_nonce, 21),
+            ("Expired".into(), 7),
+            (nonce_too_large, 6),
+        ] {
+            let transport = ScriptedNonceTransport::new(
+                vec![(5, 100)],
+                vec![chunk_rejected_body(rejection.clone()), final_outcome_body()],
+            );
+            let alice = crate::Near::custom("http://chunk-rejected.invalid", "test")
+                .transport(transport.clone())
+                .build()
+                .with_signer(InMemorySigner::new(
+                    account!("alice.testnet"),
+                    SecretKey::generate_ed25519(),
+                ));
+
+            let outcome = alice
+                .transaction(account!("bob.testnet"))
+                .add_action(Action::transfer(NearToken::from_yoctonear(1)))
+                .await
+                .unwrap_or_else(|e| panic!("{rejection}: the retry succeeds, got {e:?}"));
+            assert!(outcome.is_success(), "{rejection}");
+            assert_eq!(transport.sent_nonces(), [6, retried_nonce], "{rejection}");
+            assert_eq!(
+                transport.view_finalities.lock().unwrap().len(),
+                2,
+                "{rejection}: re-signed with a fresh access key view"
+            );
+
+            let transport = ScriptedNonceTransport::new(
+                vec![(5, 100)],
+                vec![chunk_rejected_body(rejection.clone())],
+            );
+            let error = crate::Near::custom("http://chunk-rejected-no-retry.invalid", "test")
+                .transport(transport.clone())
+                .max_nonce_retries(0)
+                .build()
+                .with_signer(InMemorySigner::new(
+                    account!("alice.testnet"),
+                    SecretKey::generate_ed25519(),
+                ))
+                .transaction(account!("bob.testnet"))
+                .add_action(Action::transfer(NearToken::from_yoctonear(1)))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(error, Error::InvalidTx(_)),
+                "{rejection}: {error:?}"
+            );
+            assert_eq!(transport.sent_nonces(), [6], "{rejection}");
         }
     }
 

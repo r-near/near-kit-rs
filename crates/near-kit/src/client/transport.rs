@@ -131,9 +131,12 @@ impl TransportResponse {
 /// [`RpcError::Network`] is the portable error variant: set `retryable: true`
 /// for plausibly-transient failures (DNS, connect, timeout, connection reset)
 /// and `false` for deterministic ones (malformed URL, invalid request), and the
-/// client's retry/backoff loop will honor it. The built-in
-/// [`ReqwestTransport`] instead returns [`RpcError::Http`] so reqwest's own
-/// retryability classification keeps applying unchanged.
+/// client's retry/backoff loop will honor it.
+#[cfg_attr(
+    not(all(target_arch = "wasm32", target_os = "wasi")),
+    doc = "The built-in [`ReqwestTransport`] instead returns [`RpcError::Http`] so \
+           reqwest's own retryability classification keeps applying unchanged."
+)]
 ///
 /// # Implementing
 ///

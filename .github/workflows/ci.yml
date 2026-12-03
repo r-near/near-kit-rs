@@ -94,7 +94,7 @@ jobs:
       - name: Run offline doctests
         run: cargo test -p near-kit --no-default-features --doc
       - name: Run offline mnemonic tests
-        run: cargo test -p near-kit --no-default-features --features mnemonic --lib
+        run: cargo test -p near-kit-primitives --no-default-features --features mnemonic
       - name: Run near-kit-primitives tests, with #[contract] through it alone
         run: cargo test -p near-kit-primitives --no-default-features --features contracts
       - name: Run offline (no rpc) contract macro compile tests
@@ -164,6 +164,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: stable
@@ -178,6 +180,8 @@ jobs:
       - run: cargo doc -p near-kit --no-deps --features contracts,file-signer,keyring,mnemonic,tracing
       - run: cargo doc -p near-kit-primitives --no-deps --features contracts,mnemonic,tracing
       - run: cargo doc -p near-kit-sandbox --no-deps --features tracing
+      # WASI, where reqwest and its items aren't built.
+      - run: cargo doc --target wasm32-wasip2 -p near-kit --no-deps --no-default-features --features wasi-http
 
   public-api:
     name: Public API

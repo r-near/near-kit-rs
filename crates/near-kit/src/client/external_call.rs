@@ -155,7 +155,7 @@ async fn send<W: WaitLevel<Response = FinalExecutionOutcome>>(
     // Blocks up to the final head cannot change, so a copy of this send is
     // included above it. An optimistic head could be forked away and the
     // copy included below it.
-    let first_height = final_height(rpc).await? + 1;
+    let first_height = final_height(rpc).await?.saturating_add(1);
 
     let error = match rpc.send_external_call(call, W::STATUS).await {
         Ok(response) => return settle::<W>(rpc, call, first_height, executed(response)?).await,
