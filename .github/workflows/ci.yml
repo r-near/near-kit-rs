@@ -82,7 +82,7 @@ jobs:
       - name: Run offline doctests
         run: cargo test -p near-kit --no-default-features --doc
       - name: Run offline mnemonic tests
-        run: cargo test -p near-kit --no-default-features --features mnemonic --lib
+        run: cargo test -p near-kit-primitives --no-default-features --features mnemonic
       - name: Run near-kit-primitives tests, with #[contract] through it alone
         run: cargo test -p near-kit-primitives --no-default-features --features contracts
       - name: Run offline (no rpc) contract macro compile tests
