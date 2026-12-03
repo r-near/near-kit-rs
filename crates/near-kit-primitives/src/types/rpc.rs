@@ -17,7 +17,7 @@ use super::action::{
     VersionedDelegateActionPayload, VersionedSignedDelegateAction, WithdrawFromGasKeyAction,
 };
 use super::block_reference::TxExecutionStatus;
-use super::error::{ActionError, InvalidTxError, TxExecutionError};
+use super::error::{ActionError, ActionErrorKind, InvalidTxError, TxExecutionError};
 use super::transaction::{NonceMode, TransactionNonce};
 use super::{
     AccountId, AccountIdRef, CryptoHash, Gas, NearToken, Nonce, PublicKey, PublicKeyHandle,
@@ -1048,6 +1048,16 @@ impl FinalExecutionOutcome {
     /// detached promise or a cross-contract call whose callback handled the
     /// failure.
     ///
+    /// Gas refunds are left out. When a transaction deletes an account, the
+    /// protocol (predecessor `system`) still sends that account the refund
+    /// for unused gas, and the refund always fails with
+    /// `AccountDoesNotExist`. That failure says nothing about the
+    /// transaction, so it isn't listed. With [`receipts`](Self::receipts)
+    /// filled in (from `tx_status`), a refund is a receipt whose predecessor
+    /// is `system`. Without them (from a send), it is a receipt that burnt
+    /// no tokens (refunds run at gas price 0) and failed because its own
+    /// executor doesn't exist.
+    ///
     /// # Example
     ///
     /// ```rust
@@ -1062,7 +1072,26 @@ impl FinalExecutionOutcome {
     pub fn receipt_failures(&self) -> impl Iterator<Item = &ActionError> {
         self.receipts_outcome
             .iter()
+            .filter(|receipt| !self.is_refund(receipt))
             .filter_map(|receipt| receipt.outcome.status.failure())
+    }
+
+    /// Whether `receipt` is a gas refund from the protocol: a receipt from
+    /// `system` when the receipt details are known, else one that burnt no
+    /// tokens and failed because its executor doesn't exist.
+    fn is_refund(&self, receipt: &ExecutionOutcomeWithId) -> bool {
+        if let Some(details) = self.receipts.iter().find(|r| r.receipt_id == receipt.id) {
+            return details.predecessor_id.as_str() == "system";
+        }
+        let outcome = &receipt.outcome;
+        outcome.tokens_burnt.is_zero()
+            && outcome.status.failure().is_some_and(|error| {
+                matches!(
+                    &error.kind,
+                    ActionErrorKind::AccountDoesNotExist { account_id }
+                        if *account_id == outcome.executor_id
+                )
+            })
     }
 
     /// Get the transaction hash.
@@ -3626,6 +3655,87 @@ mod tests {
         assert_eq!(failures[1].index, Some(1));
         assert!(matches!(
             &failures[1].kind,
+            ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
+        ));
+    }
+
+    /// The gas refund sent to an account the transaction deleted fails with
+    /// `AccountDoesNotExist`; `receipt_failures` leaves it out, and keeps a
+    /// real failure of the same kind.
+    #[test]
+    fn test_receipt_failures_skip_refund_to_deleted_account() {
+        let ok = serde_json::json!({"SuccessValue": ""});
+        let missing = |who: &str| {
+            serde_json::json!({"Failure": {"ActionError": {
+                "index": 0,
+                "kind": {"AccountDoesNotExist": {"account_id": who}}
+            }}})
+        };
+        // Send-shaped: no receipt details. The refund ran at gas price 0 on
+        // the deleted account; the user receipt to a missing account burnt
+        // tokens.
+        let mut json = outcome_json(
+            ok.clone(),
+            &[ok.clone(), missing("doomed.near"), missing("nobody.near")],
+            &[],
+        );
+        json["receipts_outcome"][1]["outcome"]["executor_id"] = "doomed.near".into();
+        json["receipts_outcome"][2]["outcome"]["executor_id"] = "nobody.near".into();
+        json["receipts_outcome"][2]["outcome"]["tokens_burnt"] = "22400000000000000000".into();
+        let outcome: FinalExecutionOutcome = serde_json::from_value(json.clone()).unwrap();
+        let failures: Vec<_> = outcome.receipt_failures().collect();
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(matches!(
+            &failures[0].kind,
+            ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
+        ));
+
+        // A zero-token failure for another account is not a refund.
+        let mut other = json.clone();
+        other["receipts_outcome"][1]["outcome"]["executor_id"] = "alice.near".into();
+        let outcome: FinalExecutionOutcome = serde_json::from_value(other).unwrap();
+        assert_eq!(outcome.receipt_failures().count(), 2);
+
+        // With receipt details (`tx_status`), the predecessor decides: one
+        // from `system` is a refund, one from a user is not, whatever it
+        // burnt.
+        let ids = [
+            "A6DJpKBhmAMmBuQXtY3dWbo8dGVSQ9yH7BQSJBfn8rBo",
+            "8MwVqbG4fPEbwh8TvyL6Q5hCz2NAJ1SHmChHiQaBdcHT",
+            "GGjpX8EJmbqBCrKvJ8zJGNaUHG5YZb5Dt5k9sqBBA1vr",
+        ];
+        let receipt = |id: &str, from: &str, to: &str| {
+            serde_json::json!({
+                "predecessor_id": from,
+                "receiver_id": to,
+                "receipt_id": id,
+                "receipt": {"Action": {
+                    "signer_id": "alice.near",
+                    "signer_public_key": PK,
+                    "gas_price": "0",
+                    "output_data_receivers": [],
+                    "input_data_ids": [],
+                    "actions": []
+                }}
+            })
+        };
+        let mut detailed = json;
+        for (i, id) in ids.iter().enumerate() {
+            detailed["receipts_outcome"][i]["id"] = (*id).into();
+        }
+        detailed["receipts_outcome"][1]["outcome"]["tokens_burnt"] = "1".into();
+        detailed["receipts_outcome"][2]["outcome"]["tokens_burnt"] = "0".into();
+        detailed["receipts_outcome"][2]["outcome"]["executor_id"] = "nobody.near".into();
+        detailed["receipts"] = serde_json::json!([
+            receipt(ids[0], "alice.near", "bob.near"),
+            receipt(ids[1], "system", "doomed.near"),
+            receipt(ids[2], "alice.near", "nobody.near"),
+        ]);
+        let outcome: FinalExecutionOutcome = serde_json::from_value(detailed).unwrap();
+        let failures: Vec<_> = outcome.receipt_failures().collect();
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(matches!(
+            &failures[0].kind,
             ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
         ));
     }
