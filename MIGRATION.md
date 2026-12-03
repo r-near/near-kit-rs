@@ -36,8 +36,8 @@ longer pulls in `dirs`.
 
 | 0.34 | 0.35 |
 |---|---|
-| `signer::from_credentials(network, id)` | `signer::from_credentials(std::env::home_dir()?.join(".near-credentials"), network, id)` |
-| `signer::from_keyring(network, id, &public_key)` | `InMemorySigner::new(id, signer::read_keyring(network, &id, &public_key)?.secret_key)` |
+| `signer::from_credentials(network, id)` | `signer::from_credentials(home.join(".near-credentials"), network, id)`, with `home` from `std::env::home_dir()` (an `Option`) |
+| `signer::from_keyring(network, id, &public_key)` | `let stored = signer::read_keyring(network, &id, &public_key)?;` then `InMemorySigner::new(id, stored.secret_key)` |
 
 **`UniversalStateInit` and `UniversalStateInitV1` are near-global-contracts' types.**
 near-kit re-exports them, as it already did `RawStateInit`, so a state init
