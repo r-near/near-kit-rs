@@ -1001,10 +1001,12 @@ impl Signature {
 
     /// Verify this signature against a message and public key.
     ///
-    /// Mirrors nearcore's `near_crypto::Signature::verify`: Secp256k1
-    /// signatures are checked against `message` as a 32-byte digest (no extra
-    /// hashing), and any `message` that is not exactly 32 bytes, as well as
-    /// any high-S signature, is rejected.
+    /// Secp256k1 signatures are checked as nearcore's
+    /// `near_crypto::Signature::verify` checks them: against `message` as a
+    /// 32-byte digest (no extra hashing), rejecting any `message` that is not
+    /// exactly 32 bytes and any high-S signature. Ed25519 uses strict
+    /// verification, which also rejects small-order public keys and `R`
+    /// values that nearcore accepts.
     pub fn verify(&self, message: &[u8], public_key: &PublicKey) -> bool {
         match self {
             Self::Ed25519(sig_bytes) => {

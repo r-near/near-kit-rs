@@ -98,7 +98,8 @@ impl<T: Serialize> Event<T> {
     ///
     /// # Panics
     ///
-    /// If `T`'s `Serialize` impl fails, which serde's derives don't.
+    /// If `T` doesn't serialize to JSON, for example a map with non-string
+    /// keys.
     pub fn to_log(&self) -> String {
         let json = serde_json::to_string(self).expect("an event serializes to JSON");
         format!("{EVENT_LOG_PREFIX}{json}")

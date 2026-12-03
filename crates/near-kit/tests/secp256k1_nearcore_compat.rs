@@ -183,7 +183,7 @@ async fn signing_key_paths_verify_like_nearcore() {
     assert!(nep413::verify_signature(
         &signed,
         &params,
-        nep413::NonceValidation::None
+        std::time::Duration::MAX
     ));
 
     // Signing arbitrary-length bytes is an error, not a silently different hash.

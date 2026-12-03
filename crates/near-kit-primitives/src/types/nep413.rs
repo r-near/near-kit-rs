@@ -1,7 +1,8 @@
 //! NEP-413: Off-chain message signing for authentication.
 //!
-//! NEP-413 enables users to sign messages for authentication and ownership verification
-//! without gas fees or blockchain transactions.
+//! [NEP-413](https://github.com/near/NEPs/blob/master/neps/nep-0413.md) lets a
+//! user sign a message, rather than a transaction, to log in or to prove that
+//! an account holds a key. Nothing goes on chain and no gas is spent.
 //!
 //! # Example
 //!
@@ -12,7 +13,6 @@
 //! # async fn example() -> Result<(), near_kit_primitives::signer::SignerError> {
 //! let signer = InMemorySigner::implicit(SecretKey::generate_ed25519())?;
 //!
-//! // Sign a message
 //! let params = nep413::SignMessageParams {
 //!     message: "Login to MyApp".to_string(),
 //!     recipient: "myapp.com".to_string(),
@@ -22,37 +22,37 @@
 //! };
 //! let signed = signer.key().sign_nep413(signer.account_id(), &params).await?;
 //!
-//! // Verify the signature (offline: checks the signature and nonce age only)
-//! assert!(nep413::verify_signature(&signed, &params, nep413::NonceValidation::default()));
+//! // Offline: the signature, and that the nonce is under 5 minutes old.
+//! assert!(nep413::verify_signature(&signed, &params, nep413::DEFAULT_MAX_AGE));
 //! # Ok(())
 //! # }
 //! ```
 //!
 //! [`verify_signature()`] does not check that the public key belongs to the
-//! claimed account. `near-kit`'s `nep413::verify` adds that check by querying
-//! the account's access keys over RPC.
+//! account the message names: anyone can sign a message claiming to be
+//! `alice.near` with a key of their own. near-kit's `nep413::verify` adds
+//! that check, looking the key up over RPC.
 //!
 //! # Nonces
 //!
-//! NEP-413 defines the nonce as an arbitrary, opaque 32-byte value; the spec attaches no
-//! semantics to it. As a convenience, near-kit's [`generate_nonce()`] embeds a big-endian
-//! millisecond timestamp in the first 8 bytes so that verification can enforce a maximum
-//! signature age. This timestamp embedding is a near-kit convention, not part of the spec.
+//! NEP-413 calls the nonce an opaque 32-byte value. [`generate_nonce()`]
+//! follows an ecosystem convention on top of it: an 8-byte big-endian
+//! millisecond timestamp, then 24 random bytes. [`verify_signature()`]
+//! reads that timestamp back and rejects a nonce older than `max_age`, or
+//! more than 30 seconds in the future (room for a client clock running
+//! fast). [`DEFAULT_MAX_AGE`] is 5 minutes. `Duration::MAX` skips the nonce,
+//! for apps that issue opaque nonces and track them themselves; a zero
+//! `max_age` (`Duration::default()`) rejects every signature.
 //!
-//! By default, [`verify_signature()`] (and `near-kit`'s RPC-backed `verify()`) assume this
-//! convention ([`NonceValidation::Timestamp`]). If you are verifying messages from an app that
-//! uses its own nonce scheme (e.g. random bytes, or a custom structured nonce), pass
-//! [`NonceValidation::None`] to skip the timestamp interpretation. You are then responsible
-//! for replay protection yourself (e.g. tracking used nonces or validating your own embedded
-//! structure).
-//!
-//! @see <https://github.com/near/NEPs/blob/master/neps/nep-0413.md>
+//! The timestamp only bounds how long a signature is accepted. Within
+//! `max_age` the same signature verifies again, so to make a login one-time,
+//! remember the nonces you have accepted until they expire and reject
+//! repeats.
 
 use std::time::Duration;
 
 use base64::prelude::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_with::{hex::Hex, serde_as};
 
 use crate::types::{AccountId, CryptoHash, PublicKey, Signature};
 
@@ -62,8 +62,12 @@ use crate::types::{AccountId, CryptoHash, PublicKey, Signature};
 /// The tag makes the message too long to be a valid signer account ID.
 pub(crate) const NEP413_TAG: u32 = (1 << 31) + 413;
 
-/// Default maximum age for signature validity (5 minutes).
+/// The usual maximum age of a nonce from [`generate_nonce()`]: 5 minutes.
 pub const DEFAULT_MAX_AGE: Duration = Duration::from_secs(5 * 60);
+
+/// How far in the future a nonce's timestamp may be, for a client clock that
+/// runs fast.
+const MAX_CLOCK_SKEW: Duration = Duration::from_secs(30);
 
 /// Parameters for signing a NEP-413 message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,90 +88,8 @@ pub struct SignMessageParams {
     pub state: Option<String>,
 }
 
-/// HTTP request payload for NEP-413 authentication.
-///
-/// This is the typical JSON structure sent from a frontend to a backend
-/// for authentication. Use this to deserialize the HTTP request body.
-///
-/// # Example
-///
-/// The recipient, message and nonce come from the request, so a login
-/// handler compares them with what the app asked for: otherwise a signature
-/// the user made for another app, or a replay of an earlier login, passes.
-///
-/// ```rust,no_run
-/// use std::collections::HashSet;
-///
-/// use near_kit_primitives::standards::nep413::{AuthPayload, NonceValidation, verify_signature};
-///
-/// /// The offline checks on a login request body (in a real app, from
-/// /// req.body). `issued` holds the nonces this server generated with
-/// /// `generate_nonce()` and handed to the frontend.
-/// fn check_login(body: &str, issued: &HashSet<[u8; 32]>) -> Option<AuthPayload> {
-///     let payload: AuthPayload = serde_json::from_str(body).ok()?;
-///     if payload.recipient != "example.app"
-///         || payload.message != "Log in to example.app"
-///         || !issued.contains(&payload.nonce)
-///     {
-///         return None;
-///     }
-///     let params = payload.to_params();
-///     verify_signature(&payload.signed_message, &params, NonceValidation::default())
-///         .then_some(payload)
-/// }
-/// ```
-///
-/// `verify_signature` checks the signature and the nonce's age, not that the
-/// key belongs to the account the message names. Before accepting the
-/// account, confirm that with near-kit's `nep413::verify` (an RPC lookup),
-/// then remove the nonce from `issued` so it is accepted once.
-#[serde_as]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuthPayload {
-    /// The signed message from the client.
-    pub signed_message: SignedMessage,
-
-    /// The nonce as a hex-encoded string (64 characters for 32 bytes).
-    #[serde_as(as = "Hex")]
-    pub nonce: [u8; 32],
-
-    /// The message that was signed (must match what the client signed).
-    pub message: String,
-
-    /// The recipient identifier (must match what the client signed).
-    pub recipient: String,
-
-    /// Optional callback URL (must match what the client signed, if any).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub callback_url: Option<String>,
-}
-
-impl AuthPayload {
-    /// Convert to [`SignMessageParams`] for verification.
-    pub fn to_params(&self) -> SignMessageParams {
-        SignMessageParams {
-            message: self.message.clone(),
-            recipient: self.recipient.clone(),
-            nonce: self.nonce,
-            callback_url: self.callback_url.clone(),
-            state: self.signed_message.state.clone(),
-        }
-    }
-
-    /// The payload a client sends for `signed_message`, signed over `params`.
-    pub fn from_signed(signed_message: SignedMessage, params: &SignMessageParams) -> Self {
-        Self {
-            signed_message,
-            nonce: params.nonce,
-            message: params.message.clone(),
-            recipient: params.recipient.clone(),
-            callback_url: params.callback_url.clone(),
-        }
-    }
-}
-
-/// A signed NEP-413 message.
+/// A signed NEP-413 message, as a wallet returns it
+/// (`{"accountId", "publicKey", "signature"}`, camelCase).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SignedMessage {
@@ -189,75 +111,17 @@ pub struct SignedMessage {
     pub state: Option<String>,
 }
 
-/// How to interpret the nonce during verification; see [Nonces](self#nonces).
-///
-/// A [`Duration`] converts into this type for convenience: `max_age.into()` yields
-/// `Timestamp { max_age }`, and `Duration::MAX` yields `None` (no expiration checking).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NonceValidation {
-    /// Interpret the first 8 bytes of the nonce as a big-endian millisecond timestamp
-    /// (the near-kit convention produced by [`generate_nonce()`]) and reject signatures
-    /// older than `max_age` or with a timestamp in the future.
-    Timestamp {
-        /// Maximum age for the signature to be considered valid.
-        max_age: Duration,
-    },
-
-    /// Treat the nonce as opaque, per the NEP-413 spec; replay protection is then
-    /// the caller's job.
-    None,
-}
-
-impl Default for NonceValidation {
-    /// Defaults to [`NonceValidation::Timestamp`] with [`DEFAULT_MAX_AGE`] (5 minutes).
-    fn default() -> Self {
-        Self::Timestamp {
-            max_age: DEFAULT_MAX_AGE,
-        }
-    }
-}
-
-impl From<Duration> for NonceValidation {
-    /// Maps a maximum age to [`NonceValidation::Timestamp`].
-    /// `Duration::MAX` maps to [`NonceValidation::None`] (disables expiration checking).
-    fn from(max_age: Duration) -> Self {
-        if max_age == Duration::MAX {
-            Self::None
-        } else {
-            Self::Timestamp { max_age }
-        }
-    }
-}
-
-/// Options for signature verification.
-#[derive(Debug, Clone)]
-pub struct VerifyOptions {
-    /// How to interpret the nonce. Defaults to [`NonceValidation::Timestamp`] with a
-    /// 5 minute maximum age (matches nonces from [`generate_nonce()`]).
-    /// Use [`NonceValidation::None`] for messages that use a custom nonce scheme.
-    pub nonce_validation: NonceValidation,
-
-    /// Whether to verify that the public key belongs to the account
-    /// and has full access permission via RPC.
-    /// Default: true.
-    pub require_full_access: bool,
-}
-
-impl Default for VerifyOptions {
-    fn default() -> Self {
-        Self {
-            nonce_validation: NonceValidation::default(),
-            require_full_access: true,
-        }
-    }
-}
-
 /// Current time in milliseconds since the Unix epoch.
 ///
 /// `std::time::SystemTime::now()` panics on `wasm32-unknown-unknown` (there's no OS
-/// clock without a JS shim), so that target uses `js_sys::Date::now()` instead.
-/// WASI targets have a real clock and take the `SystemTime` path.
-fn now_millis() -> u64 {
+/// clock without a JS shim), so that target uses `js_sys::Date::now()` instead,
+/// and only with the `js` feature. WASI targets have a real clock and take the
+/// `SystemTime` path.
+#[cfg(any(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "js"
+))]
+fn clock_millis() -> u64 {
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     {
         std::time::SystemTime::now()
@@ -272,19 +136,70 @@ fn now_millis() -> u64 {
     }
 }
 
-/// Generate a 32-byte nonce: a big-endian millisecond timestamp, then 24 random
-/// bytes (a near-kit convention; see [Nonces](self#nonces)).
+/// The current time in milliseconds, or `None` where there is no clock:
+/// `wasm32-unknown-unknown` without `js`, such as a contract.
+fn now_millis() -> Option<u64> {
+    #[cfg(any(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        feature = "js"
+    ))]
+    {
+        Some(clock_millis())
+    }
+
+    #[cfg(not(any(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        feature = "js"
+    )))]
+    {
+        None
+    }
+}
+
+/// Generate a 32-byte nonce: a big-endian millisecond timestamp, then 24
+/// random bytes (see [Nonces](self#nonces)).
+///
+/// It needs a clock and randomness, so it isn't there on
+/// `wasm32-unknown-unknown` without the `js` feature.
+#[cfg(any(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "js"
+))]
 pub fn generate_nonce() -> [u8; 32] {
     let mut nonce = [0u8; 32];
-    nonce[..8].copy_from_slice(&now_millis().to_be_bytes());
+    nonce[..8].copy_from_slice(&clock_millis().to_be_bytes());
     super::csprng::fill_random(&mut nonce[8..]);
     nonce
 }
 
-/// Extract the timestamp from a nonce (first 8 bytes as big-endian u64 milliseconds).
-/// Only meaningful for nonces from [`generate_nonce()`].
-pub fn extract_timestamp_from_nonce(nonce: &[u8; 32]) -> u64 {
-    u64::from_be_bytes(nonce[..8].try_into().unwrap())
+/// The millisecond timestamp in the first 8 bytes of a nonce.
+fn nonce_timestamp(nonce: &[u8; 32]) -> u64 {
+    let mut timestamp = [0u8; 8];
+    timestamp.copy_from_slice(&nonce[..8]);
+    u64::from_be_bytes(timestamp)
+}
+
+/// Whether a nonce's timestamp is at most `max_age` old and at most
+/// [`MAX_CLOCK_SKEW`] ahead of `now_ms`.
+fn nonce_is_fresh(nonce: &[u8; 32], max_age: Duration, now_ms: u64) -> bool {
+    let timestamp_ms = nonce_timestamp(nonce);
+    // The nonce comes from the request: compare without overflowing.
+    let latest_ms = u128::from(now_ms) + MAX_CLOCK_SKEW.as_millis();
+    let age_ms = now_ms.saturating_sub(timestamp_ms);
+    u128::from(timestamp_ms) <= latest_ms && u128::from(age_ms) <= max_age.as_millis()
+}
+
+/// Whether `nonce` passes the `max_age` check, at `now_ms` (`None` when there
+/// is no clock). A zero `max_age` never passes and `Duration::MAX` always does;
+/// any other `max_age` fails without a clock.
+fn nonce_passes(nonce: &[u8; 32], max_age: Duration, now_ms: Option<u64>) -> bool {
+    if max_age.is_zero() {
+        return false;
+    }
+    if max_age == Duration::MAX {
+        return true;
+    }
+    now_ms.is_some_and(|now_ms| nonce_is_fresh(nonce, max_age, now_ms))
 }
 
 /// Hash a NEP-413 message, ready for signing: SHA-256 of the borsh tag
@@ -300,29 +215,29 @@ pub fn hash_message(p: &SignMessageParams) -> CryptoHash {
     CryptoHash::hash(&borsh::to_vec(&payload).expect("borsh to Vec cannot fail"))
 }
 
-/// Verify a NEP-413 signature and the nonce without RPC.
+/// Verify a NEP-413 signature offline.
 ///
-/// This doesn't check that the key belongs to the account (see the
-/// [module docs](self)). `nonce_validation` accepts a [`NonceValidation`] or a
-/// [`Duration`] max age (`Duration::MAX` disables expiration checking).
+/// Checks that `signed.signature` is `signed.public_key`'s signature over
+/// `params`. Build `params` from the message, recipient and nonce your app
+/// asked for, never from the request, so that a signature made for another
+/// app fails.
+///
+/// The nonce must also carry a timestamp, as [`generate_nonce()`] makes, no
+/// older than `max_age` and no more than 30 seconds in the future.
+/// `Duration::MAX` skips the nonce check (see [Nonces](self#nonces)), and a
+/// zero `max_age` (`Duration::default()`) rejects every signature. On
+/// `wasm32-unknown-unknown` without the `js` feature there is no clock, so
+/// any `max_age` but `Duration::MAX` rejects every signature too.
+///
+/// This doesn't check that the key belongs to `signed.account_id`.
 pub fn verify_signature(
     signed: &SignedMessage,
     params: &SignMessageParams,
-    nonce_validation: impl Into<NonceValidation>,
+    max_age: Duration,
 ) -> bool {
-    if let NonceValidation::Timestamp { max_age } = nonce_validation.into() {
-        let timestamp_ms = extract_timestamp_from_nonce(&params.nonce);
-        let now_ms = now_millis();
-
-        let age_ms = now_ms.saturating_sub(timestamp_ms);
-
-        // Check if expired or timestamp is in the future (clock skew/tampering).
-        // Compare in u128 so very large max_age values don't truncate.
-        if u128::from(age_ms) > max_age.as_millis() || timestamp_ms > now_ms {
-            return false;
-        }
+    if !nonce_passes(&params.nonce, max_age, now_millis()) {
+        return false;
     }
-
     let hash = hash_message(params);
     signed.signature.verify(hash.as_bytes(), &signed.public_key)
 }
@@ -404,154 +319,145 @@ mod tests {
         }
     }
 
+    fn params_with_nonce(nonce: [u8; 32]) -> SignMessageParams {
+        SignMessageParams {
+            message: "Log in to example.app".to_string(),
+            recipient: "example.app".to_string(),
+            nonce,
+            callback_url: None,
+            state: None,
+        }
+    }
+
+    /// A nonce in `generate_nonce`'s layout, timestamped `offset_ms` from now.
+    fn nonce_at(offset_ms: i64) -> [u8; 32] {
+        let mut nonce = generate_nonce();
+        let timestamp = clock_millis().saturating_add_signed(offset_ms);
+        nonce[..8].copy_from_slice(&timestamp.to_be_bytes());
+        nonce
+    }
+
+    /// Whether a signature over a nonce timestamped `offset_ms` from now
+    /// verifies with `max_age`.
+    fn verifies_at(offset_ms: i64, max_age: Duration) -> bool {
+        let secret = SecretKey::generate_ed25519();
+        let params = params_with_nonce(nonce_at(offset_ms));
+        verify_signature(&sign(&secret, &params), &params, max_age)
+    }
+
     #[test]
-    fn test_generate_nonce() {
+    fn generate_nonce_is_a_timestamp_then_random_bytes() {
+        let before = clock_millis();
         let nonce1 = generate_nonce();
         let nonce2 = generate_nonce();
+        let after = clock_millis();
 
-        // Nonces should be different (random part)
-        assert_ne!(nonce1, nonce2);
-
-        // Timestamps should be recent (within 1 second)
-        let ts1 = extract_timestamp_from_nonce(&nonce1);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
-        assert!(now - ts1 < 1000);
+        assert_ne!(nonce1[8..], nonce2[8..]);
+        for nonce in [nonce1, nonce2] {
+            let timestamp = nonce_timestamp(&nonce);
+            assert!((before..=after).contains(&timestamp));
+        }
     }
 
     #[test]
-    fn test_verify_signature_basic() {
-        let secret = SecretKey::generate_ed25519();
-        let params = SignMessageParams {
-            message: "Test message".to_string(),
-            recipient: "myapp.com".to_string(),
-            nonce: generate_nonce(),
-            callback_url: None,
-            state: None,
-        };
+    fn a_fresh_nonce_verifies() {
+        assert!(verifies_at(0, DEFAULT_MAX_AGE));
+    }
 
+    #[test]
+    fn a_nonce_older_than_max_age_fails() {
+        assert!(!verifies_at(-10 * 60 * 1000, DEFAULT_MAX_AGE));
+        assert!(verifies_at(-10 * 60 * 1000, Duration::from_secs(15 * 60)));
+    }
+
+    #[test]
+    fn a_nonce_up_to_30_seconds_ahead_verifies() {
+        assert!(verifies_at(10_000, DEFAULT_MAX_AGE));
+        assert!(!verifies_at(60_000, DEFAULT_MAX_AGE));
+    }
+
+    #[test]
+    fn clock_skew_bound_is_inclusive_and_does_not_overflow() {
+        let now = 1_000_000;
+        let at = |timestamp: u64| {
+            let mut nonce = [0; 32];
+            nonce[..8].copy_from_slice(&timestamp.to_be_bytes());
+            nonce
+        };
+        assert!(nonce_is_fresh(&at(now + 30_000), DEFAULT_MAX_AGE, now));
+        assert!(!nonce_is_fresh(&at(now + 30_001), DEFAULT_MAX_AGE, now));
+        assert!(nonce_is_fresh(&at(now - 300_000), DEFAULT_MAX_AGE, now));
+        assert!(!nonce_is_fresh(&at(now - 300_001), DEFAULT_MAX_AGE, now));
+        // Extreme values from a request neither overflow nor pass.
+        assert!(!nonce_is_fresh(&at(u64::MAX), Duration::MAX, now));
+        assert!(nonce_is_fresh(
+            &at(u64::MAX),
+            DEFAULT_MAX_AGE,
+            u64::MAX - 30_000
+        ));
+        assert!(nonce_is_fresh(&at(0), Duration::MAX, u64::MAX));
+        assert!(!nonce_is_fresh(&at(0), DEFAULT_MAX_AGE, u64::MAX));
+    }
+
+    #[test]
+    fn duration_max_skips_the_nonce() {
+        // Random bytes: as a timestamp, far from now.
+        let secret = SecretKey::generate_ed25519();
+        let mut nonce = [0; 32];
+        super::super::csprng::fill_random(&mut nonce);
+        nonce[0] |= 0x80;
+        let params = params_with_nonce(nonce);
+        let signed = sign(&secret, &params);
+        assert!(verify_signature(&signed, &params, Duration::MAX));
+        assert!(!verify_signature(&signed, &params, DEFAULT_MAX_AGE));
+    }
+
+    #[test]
+    fn without_a_clock_only_duration_max_passes() {
+        // `wasm32-unknown-unknown` without `js`: `now_millis()` is `None`.
+        let now: u64 = 1_000_000;
+        let mut nonce = [0; 32];
+        nonce[..8].copy_from_slice(&now.to_be_bytes());
+        assert!(nonce_passes(&nonce, DEFAULT_MAX_AGE, Some(now)));
+        assert!(!nonce_passes(&nonce, DEFAULT_MAX_AGE, None));
+        assert!(!nonce_passes(&nonce, Duration::from_secs(u64::MAX), None));
+        assert!(nonce_passes(&nonce, Duration::MAX, None));
+        assert!(!nonce_passes(&nonce, Duration::ZERO, None));
+    }
+
+    #[test]
+    fn a_zero_max_age_rejects_every_signature() {
+        // `Duration::default()`, which an old `Default::default()` argument
+        // now produces: fail closed rather than skip expiry.
+        assert!(!verifies_at(0, Duration::default()));
+        assert!(verifies_at(0, DEFAULT_MAX_AGE));
+    }
+
+    #[test]
+    fn a_signature_over_other_params_fails() {
+        let secret = SecretKey::generate_ed25519();
+        let params = params_with_nonce(generate_nonce());
         let signed = sign(&secret, &params);
 
-        // Should verify successfully
-        assert!(verify_signature(&signed, &params, DEFAULT_MAX_AGE));
-
-        // Should fail with wrong message
-        let wrong_params = SignMessageParams {
-            message: "Wrong message".to_string(),
+        let other_app = SignMessageParams {
+            recipient: "other.app".to_string(),
             ..params.clone()
         };
-        assert!(!verify_signature(&signed, &wrong_params, DEFAULT_MAX_AGE));
-
-        // Should fail with wrong public key
-        let other_secret = SecretKey::generate_ed25519();
-        let wrong_signed = SignedMessage {
-            public_key: other_secret.public_key(),
-            ..signed.clone()
+        let other_message = SignMessageParams {
+            message: "Something else".to_string(),
+            ..params.clone()
         };
-        assert!(!verify_signature(&wrong_signed, &params, DEFAULT_MAX_AGE));
-    }
+        for max_age in [DEFAULT_MAX_AGE, Duration::MAX] {
+            assert!(verify_signature(&signed, &params, max_age));
+            assert!(!verify_signature(&signed, &other_app, max_age));
+            assert!(!verify_signature(&signed, &other_message, max_age));
+        }
 
-    #[test]
-    fn test_verify_signature_expiration() {
-        let secret = SecretKey::generate_ed25519();
-
-        // Create a nonce with an old timestamp (10 minutes ago)
-        let mut old_nonce = [0u8; 32];
-        let old_timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64
-            - (10 * 60 * 1000); // 10 minutes ago
-        old_nonce[..8].copy_from_slice(&old_timestamp.to_be_bytes());
-
-        let params = SignMessageParams {
-            message: "Test".to_string(),
-            recipient: "app.com".to_string(),
-            nonce: old_nonce,
-            callback_url: None,
-            state: None,
+        let other_key = SignedMessage {
+            public_key: SecretKey::generate_ed25519().public_key(),
+            ..signed
         };
-
-        let signed = sign(&secret, &params);
-
-        // Should fail with default max age (5 minutes)
-        assert!(!verify_signature(&signed, &params, DEFAULT_MAX_AGE));
-
-        // Should pass with longer max age
-        assert!(verify_signature(
-            &signed,
-            &params,
-            Duration::from_secs(15 * 60)
-        ));
-
-        // Should pass with infinite max age
-        assert!(verify_signature(&signed, &params, Duration::MAX));
-    }
-
-    #[test]
-    fn test_verify_signature_custom_nonce_scheme() {
-        let secret = SecretKey::generate_ed25519();
-
-        // A custom nonce that does NOT follow the near-kit timestamp convention:
-        // the first 8 bytes are garbage as a timestamp (far-future value).
-        let mut custom_nonce = [7u8; 32];
-        custom_nonce[..8].copy_from_slice(&u64::MAX.to_be_bytes());
-
-        let params = SignMessageParams {
-            message: "Custom nonce scheme".to_string(),
-            recipient: "intents.near".to_string(),
-            nonce: custom_nonce,
-            callback_url: None,
-            state: None,
-        };
-
-        let signed = sign(&secret, &params);
-
-        // Fails with the default timestamp validation (first 8 bytes look like a
-        // far-future timestamp)
-        assert!(!verify_signature(
-            &signed,
-            &params,
-            NonceValidation::default()
-        ));
-
-        // Verifies successfully when the nonce is treated as opaque
-        assert!(verify_signature(&signed, &params, NonceValidation::None));
-
-        // Still fails cryptographic verification with a tampered message
-        let wrong_params = SignMessageParams {
-            message: "Tampered".to_string(),
-            ..params
-        };
-        assert!(!verify_signature(
-            &signed,
-            &wrong_params,
-            NonceValidation::None
-        ));
-    }
-
-    #[test]
-    fn test_nonce_validation_from_duration() {
-        // A finite duration maps to timestamp validation with that max age
-        assert_eq!(
-            NonceValidation::from(Duration::from_secs(60)),
-            NonceValidation::Timestamp {
-                max_age: Duration::from_secs(60)
-            }
-        );
-
-        // Duration::MAX preserves the documented "disable expiration" behavior
-        assert_eq!(NonceValidation::from(Duration::MAX), NonceValidation::None);
-
-        // Default matches the previous default behavior
-        assert_eq!(
-            NonceValidation::default(),
-            NonceValidation::Timestamp {
-                max_age: DEFAULT_MAX_AGE
-            }
-        );
+        assert!(!verify_signature(&other_key, &params, Duration::MAX));
     }
 
     /// Test interoperability with TypeScript near-kit implementation.
@@ -602,43 +508,6 @@ mod tests {
         }
     }
 
-    /// Test deserializing the full HTTP authentication payload from TypeScript.
-    #[test]
-    fn test_deserialize_http_auth_payload() {
-        // This is what a TypeScript frontend would send to the backend
-        // nonce is sent as hex (64 chars for 32 bytes)
-        let nonce_hex = "28d57470ea6f279d03e6f7c5f69a96a26f30a36b25890e16f966bbb99dd493a6";
-
-        // Build the JSON as the TS client would
-        let http_payload = serde_json::json!({
-            "signedMessage": {
-                "accountId": "alice.testnet",
-                "publicKey": "ed25519:2RM3EotCzEiVobm6aMjaup43k8cFffR4KHFtrqbZ79Qy",
-                "signature": "NnJgPU1Ql7ccRTITIoOVsIfElmvH1RV7QAT4a9Vh6ShCOnjIzRwxqX54JzoQ/nK02p7VBMI2vJn48rpImIJwAw=="
-            },
-            "nonce": nonce_hex,
-            "message": "Hello NEAR!",
-            "recipient": "example.near"
-        });
-
-        // Deserialize the HTTP payload
-        let payload: AuthPayload = serde_json::from_value(http_payload).unwrap();
-
-        // Verify we got the right data
-        assert_eq!(payload.signed_message.account_id.as_str(), "alice.testnet");
-        assert_eq!(payload.message, "Hello NEAR!");
-        assert_eq!(payload.recipient, "example.near");
-        assert_eq!(payload.nonce.len(), 32);
-
-        // Convert to params and verify the signature
-        let params = payload.to_params();
-        assert!(verify_signature(
-            &payload.signed_message,
-            &params,
-            Duration::MAX
-        ));
-    }
-
     /// One key of each type, with a signed message for fixed params.
     fn signed_by_every_key_type() -> Vec<(SignedMessage, SignMessageParams)> {
         let params = SignMessageParams {
@@ -666,44 +535,7 @@ mod tests {
             let back: SignedMessage = serde_json::from_str(&json)
                 .unwrap_or_else(|e| panic!("{key_type:?} SignedMessage round-trip: {e}"));
             assert_eq!(back, signed);
-            assert!(verify_signature(&back, &params, NonceValidation::None));
-        }
-    }
-
-    #[test]
-    fn auth_payload_json_shape() {
-        let (signed, params) = signed_by_every_key_type().remove(0);
-        let payload = AuthPayload::from_signed(signed.clone(), &params);
-        assert_eq!(
-            serde_json::to_value(&payload).unwrap(),
-            serde_json::json!({
-                "signedMessage": {
-                    "accountId": "alice.near",
-                    "publicKey": signed.public_key.to_string(),
-                    "signature": BASE64_STANDARD.encode(signed.signature.as_bytes()),
-                    "state": "csrf_token",
-                },
-                "nonce": "01".repeat(32),
-                "message": "Login",
-                "recipient": "myapp.com",
-            })
-        );
-    }
-
-    #[test]
-    fn auth_payload_json_roundtrips_for_every_key_type() {
-        for (signed, params) in signed_by_every_key_type() {
-            let key_type = signed.public_key.key_type();
-            let payload = AuthPayload::from_signed(signed.clone(), &params);
-            let json = serde_json::to_string(&payload).unwrap();
-            let back: AuthPayload = serde_json::from_str(&json)
-                .unwrap_or_else(|e| panic!("{key_type:?} AuthPayload round-trip: {e}"));
-            assert_eq!(back.signed_message, signed);
-            assert!(verify_signature(
-                &back.signed_message,
-                &back.to_params(),
-                NonceValidation::None
-            ));
+            assert!(verify_signature(&back, &params, Duration::MAX));
         }
     }
 
@@ -727,7 +559,7 @@ mod tests {
                     ..signed
                 }
             );
-            assert!(verify_signature(&back, &params, NonceValidation::None));
+            assert!(verify_signature(&back, &params, Duration::MAX));
         }
     }
 

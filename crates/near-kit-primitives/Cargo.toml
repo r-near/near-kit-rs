@@ -11,7 +11,8 @@ repository.workspace = true
 rust-version.workspace = true
 exclude = ["clippy.toml"]
 
-# `js` is left out: it only selects an entropy backend on wasm32-unknown-unknown.
+# `js` is left out: it only selects the JS host's entropy and clock on
+# wasm32-unknown-unknown.
 [package.metadata.docs.rs]
 features = ["contracts", "mnemonic", "tracing"]
 rustdoc-args = ["--cfg", "docsrs"]
@@ -31,7 +32,7 @@ near-sdk-core.workspace = true
 # Serialization
 serde.workspace = true
 serde_json.workspace = true
-serde_with = { version = "3.20", features = ["hex", "base64"] }
+serde_with = { version = "3.20", features = ["base64"] }
 borsh.workspace = true
 base64.workspace = true
 
@@ -60,11 +61,11 @@ tracing = { workspace = true, optional = true }
 near-kit-macros = { workspace = true, optional = true }
 
 # JS-host wasm only (`wasm32-unknown-unknown`, i.e. browsers/Node/Deno — NOT
-# WASI): the NEP-413 nonce timestamp reads the JS clock, since
-# `SystemTime::now()` panics there. `getrandom`'s JS entropy backend is opt-in
-# via the `js` feature below.
+# WASI), and only with `js`: NEP-413 nonce timestamps read the JS clock, since
+# `SystemTime::now()` panics there. Without `js` the crate imports nothing from
+# a JS host, so contracts and other non-JS embedders can load it.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-js-sys = "0.3"
+js-sys = { version = "0.3", optional = true }
 
 [features]
 default = []
@@ -73,10 +74,12 @@ default = []
 tracing = ["dep:tracing"]
 # BIP-39 seed phrases and SLIP-10 hierarchical key derivation.
 mnemonic = ["dep:bip39", "dep:hmac"]
-# JS-host entropy backend for `wasm32-unknown-unknown`. Enables `getrandom`'s
-# `wasm_js` feature. Leave this off on non-JS wasm embedders (register your own
-# `getrandom` backend) and on WASI targets (which `getrandom` supports natively).
-js = ["getrandom/wasm_js"]
+# JS-host entropy and clock for `wasm32-unknown-unknown`: enables `getrandom`'s
+# `wasm_js` feature, and `js-sys` for `Date.now()`. Leave this off on non-JS
+# wasm embedders such as contracts (register your own `getrandom` backend; there
+# is no clock, so NEP-413 `generate_nonce` is left out) and on WASI targets
+# (which have both natively). `dep:js-sys` is a no-op on other targets.
+js = ["getrandom/wasm_js", "dep:js-sys"]
 # The `#[contract]` proc macro, for crates that can't depend on the RPC
 # client (e.g. contracts built for wasm). It generates the offline
 # `FunctionCall` constructors and a client generic over any `Viewer` /

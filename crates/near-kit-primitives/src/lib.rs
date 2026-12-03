@@ -83,17 +83,22 @@
 //! | `contracts` | no | The `#[contract]` macro: offline `FunctionCall` constructors and a client generic over any [`Viewer`] / [`TxSender`] |
 //! | `mnemonic` | no | BIP-39 seed phrases and SLIP-10 key derivation |
 //! | `tracing` | no | [`tracing`](https://docs.rs/tracing) events (a WARN when an RPC error isn't recognized) |
-//! | `js` | no | Entropy from the JS host (browser, Node, Deno) on `wasm32-unknown-unknown` |
+//! | `js` | no | Entropy and the clock from the JS host (browser, Node, Deno) on `wasm32-unknown-unknown` |
 //!
 //! near-kit's `mnemonic`, `js` and `tracing` features turn on the ones here.
 //!
-//! ## Entropy on WebAssembly
+//! ## Entropy and the clock on WebAssembly
 //!
 //! Key generation, NEP-413 nonces and ML-DSA-65 signing use `getrandom`. On
 //! `wasm32-unknown-unknown`, enable `js` inside a JS host, or pick a backend
 //! with `--cfg getrandom_backend=".."` otherwise (`"custom"` for your own
 //! source, `"unsupported"` when nothing needs randomness). WASI targets need
-//! neither. near-kit's
+//! neither. NEP-413's [`generate_nonce`](standards::nep413::generate_nonce)
+//! and [`verify_signature`](standards::nep413::verify_signature) with
+//! a `max_age` other than `Duration::MAX` also read the clock, which on
+//! `wasm32-unknown-unknown` is the JS host's `Date.now()`, with `js`. Without
+//! `js` there, `generate_nonce` isn't compiled and `verify_signature` with
+//! any `max_age` but `Duration::MAX` returns `false`. near-kit's
 //! [platforms guide](https://docs.rs/near-kit/latest/near_kit/guide/platforms/index.html)
 //! has the details.
 
