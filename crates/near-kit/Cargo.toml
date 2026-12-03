@@ -33,7 +33,6 @@ tokio = { version = "1", features = ["sync"], optional = true }
 # Serialization
 serde.workspace = true
 serde_json.workspace = true
-borsh.workspace = true
 base64.workspace = true
 
 # System keyring (optional)
@@ -73,12 +72,13 @@ reqwest = { workspace = true, optional = true }
 wasi = { version = "0.14", optional = true }
 
 # JS-host wasm only (`wasm32-unknown-unknown`, i.e. browsers/Node/Deno — NOT
-# WASI): JS-backed timers for the RPC retry backoff. The entropy backend for key
-# generation and NEP-413 nonces lives in near-kit-primitives; its `wasm_js`
-# feature is opt-in via the crate's `js` feature (see below) so non-JS wasm
-# embedders can choose their own backend instead.
+# WASI): JS-backed timers for the RPC retry backoff. Optional; pulled in by the
+# `rpc` feature. The entropy backend for key generation and NEP-413 nonces
+# lives in near-kit-primitives; its `wasm_js` feature is opt-in via the crate's
+# `js` feature (see below) so non-JS wasm embedders can choose their own
+# backend instead.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-gloo-timers = { version = "0.4", features = ["futures"] }
+gloo-timers = { version = "0.4", features = ["futures"], optional = true }
 
 [features]
 default = ["rpc"]
@@ -89,7 +89,7 @@ default = ["rpc"]
 # `rpc` alone means bring-your-own via `NearBuilder::transport`. Disable (via
 # `default-features = false`) for offline use — types, signing, and transaction
 # building without a network stack.
-rpc = ["dep:reqwest", "dep:tokio", "dep:hyper"]
+rpc = ["dep:reqwest", "dep:tokio", "dep:hyper", "dep:gloo-timers"]
 # The `#[near_kit::contract]` proc macro. Works offline: it generates the
 # `FunctionCall` constructors and a `<Name>Client<C>` generic over any
 # `Viewer`/`TxSender` backend; with `rpc` too, `C` defaults to `Near` and
