@@ -64,7 +64,9 @@ async fn contract(sandbox: &Sandbox, root: &SigningNear) -> AccountId {
 }
 
 /// Send `call` once with the raw RPC method and wait for `status`; the
-/// response names the copy, by its id, once there is one.
+/// response names the copy, by its id, once there is one. It returns the
+/// `RpcError` as `RpcClient` does, to match on its variants.
+#[allow(clippy::result_large_err)]
 async fn send(
     near: &Near,
     call: &ExternalCall,
