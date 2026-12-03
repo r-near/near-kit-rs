@@ -29,6 +29,14 @@ async fn pre_signed_transactions_roundtrip_and_execute() {
         )
         .await
         .expect("signed transaction");
+    // The transaction serializes as its fields, the signed one as base64
+    // borsh, which reads back.
+    let json = serde_json::to_value(&signed.transaction).expect("transaction JSON");
+    assert_eq!(json["receiver_id"], receiver_id.as_str());
+    assert_eq!(json["nonce"], signed.transaction.nonce);
+    let signed: SignedTransaction =
+        serde_json::from_value(serde_json::to_value(&signed).expect("signed JSON"))
+            .expect("signed back");
     // Balance queries use final state, so wait for the transfer to become final.
     let outcome = sender
         .near()

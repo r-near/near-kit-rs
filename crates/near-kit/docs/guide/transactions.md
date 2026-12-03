@@ -486,6 +486,33 @@ before you fund the address, rather than decoding them into a
 `UniversalStateInit` and deriving from that: the typed decode accepts
 non-canonical bytes, whose re-encoding has a different id.
 
+## Transactions as JSON
+
+Actions and transactions serialize to the JSON nearcore uses.
+[`Action`](crate::protocol::Action) reads and writes its protocol JSON
+(`{"Transfer": {"deposit": "1000000000000000000000000"}}`, function call
+arguments in base64). [`Transaction`](crate::protocol::Transaction)
+writes its fields by name and, like nearcore's, doesn't read back. A
+[`SignedTransaction`](crate::protocol::SignedTransaction) is the base64
+string of its borsh bytes both ways, the form `send_tx` takes:
+
+```rust,no_run
+use near_kit::protocol::{Action, SignedTransaction};
+use near_kit::*;
+
+# async fn example(alice: &SigningNear, near: &Near) -> Result<(), Box<dyn std::error::Error>> {
+let signed = alice
+    .sign(account!("bob.testnet"), vec![Action::transfer(NearToken::from_near(1))])
+    .await?;
+println!("{}", serde_json::to_string_pretty(&signed.transaction)?);
+
+let wire = serde_json::to_string(&signed)?;
+let signed: SignedTransaction = serde_json::from_str(&wire)?;
+near.send_signed(&signed).await?.result()?;
+# Ok(())
+# }
+```
+
 ## Checks before signing
 
 Awaiting a `Tx`, `SigningNear::sign` and `sign_delegate` check the actions

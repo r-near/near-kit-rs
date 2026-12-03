@@ -1313,6 +1313,10 @@ pub fn near_kit_primitives::protocol::SignedTransactionV1::from(near_kit_primiti
 impl core::fmt::Debug for near_kit_primitives::protocol::SignedTransaction
 pub fn near_kit_primitives::protocol::SignedTransaction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::SignedTransaction
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::SignedTransaction
+pub fn near_kit_primitives::protocol::SignedTransaction::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::SignedTransaction
+pub fn near_kit_primitives::protocol::SignedTransaction::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct near_kit_primitives::protocol::SignedTransactionV1
 pub near_kit_primitives::protocol::SignedTransactionV1::signature: near_kit_primitives::signer::Signature
 pub near_kit_primitives::protocol::SignedTransactionV1::transaction: near_kit_primitives::protocol::VersionedTransaction
@@ -1336,6 +1340,10 @@ pub fn near_kit_primitives::protocol::SignedTransactionV1::from(near_kit_primiti
 impl core::fmt::Debug for near_kit_primitives::protocol::SignedTransactionV1
 pub fn near_kit_primitives::protocol::SignedTransactionV1::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::SignedTransactionV1
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::SignedTransactionV1
+pub fn near_kit_primitives::protocol::SignedTransactionV1::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::SignedTransactionV1
+pub fn near_kit_primitives::protocol::SignedTransactionV1::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct near_kit_primitives::protocol::StakeAction
 pub near_kit_primitives::protocol::StakeAction::public_key: near_kit_primitives::signer::PublicKey
 pub near_kit_primitives::protocol::StakeAction::stake: near_token::NearToken
@@ -1382,6 +1390,8 @@ pub fn near_kit_primitives::protocol::Transaction::eq(&self, &near_kit_primitive
 impl core::fmt::Debug for near_kit_primitives::protocol::Transaction
 pub fn near_kit_primitives::protocol::Transaction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::Transaction
+impl serde_core::ser::Serialize for near_kit_primitives::protocol::Transaction
+pub fn near_kit_primitives::protocol::Transaction::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 pub struct near_kit_primitives::protocol::TransactionV1
 pub near_kit_primitives::protocol::TransactionV1::actions: alloc::vec::Vec<near_kit_primitives::protocol::Action>
 pub near_kit_primitives::protocol::TransactionV1::block_hash: near_kit_primitives::CryptoHash
