@@ -4,6 +4,12 @@ All notable changes to `near-kit-sandbox` are documented in this file.
 
 ## [Unreleased]
 
+## [0.35.0-rc.3](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.2...near-kit-sandbox-v0.35.0-rc.3) - 2026-12-03
+
+### Other
+
+- integration tests for `receipt_failures` after a `DeleteAccount`, the serialized RPC views against a node's raw JSON, and a JSON round trip of a signed transaction
+
 ## [0.35.0-rc.2](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.1...near-kit-sandbox-v0.35.0-rc.2) - 2026-11-30
 
 ### Other
