@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [**breaking**] decode access-key permissions a newer node adds as Unknown ([#465](https://github.com/r-near/near-kit-rs/pull/465))
-- ML-DSA-65 on ml-dsa-lean, with hedged signing ([#461](https://github.com/r-near/near-kit-rs/pull/461))
+- ML-DSA-65 on ml-dsa-lean 0.2.2, with hedged signing ([#461](https://github.com/r-near/near-kit-rs/pull/461), [#471](https://github.com/r-near/near-kit-rs/pull/471))
 
 ### Fixed
 
