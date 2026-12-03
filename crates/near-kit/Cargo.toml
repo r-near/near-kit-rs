@@ -21,11 +21,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 # re-exports all of it at the original `near_kit::` paths.
 near-kit-primitives.workspace = true
 
-# Async runtime — only pull in `sync` here; `time` is added below for every
-# target except JS-host wasm. Used only by the RPC layer, so optional and
-# pulled in by `rpc`.
-tokio = { version = "1", features = ["sync"], optional = true }
-
 # HTTP client: target-specific — see the two feature-gated target tables below
 # (reqwest everywhere except WASI, via `rpc`; `wasi:http` bindings on
 # wasm32-wasip2, via `wasi-http`).
@@ -47,11 +42,13 @@ tracing = { workspace = true, optional = true }
 # Proc macros for typed contracts (opt-in via the `contracts` feature)
 near-kit-macros = { workspace = true, optional = true }
 
-# Native targets: tokio timer support for the RPC retry backoff. Wasm targets
-# sleep differently — the JS host's timers on `wasm32-unknown-unknown` (below),
-# `std::thread::sleep` on single-threaded WASI guests (see client/rpc.rs).
+# Native targets only: tokio's timer for the RPC retry backoff, its only use.
+# Optional, pulled in by `rpc`. Wasm targets sleep differently — the JS host's
+# timers on `wasm32-unknown-unknown` (below), `std::thread::sleep` on
+# single-threaded WASI guests (see client/rpc.rs) — so they don't depend on
+# tokio at all.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-tokio = { version = "1", features = ["sync", "time"], optional = true }
+tokio = { version = "1", features = ["time"], optional = true }
 # reqwest's own HTTP crate (already in the native graph), named only to
 # recognize `hyper::Error::is_incomplete_message()`: a pooled connection the
 # server closed mid-request. No features, no extra crates.
@@ -137,7 +134,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 # All targets except JS-host wasm: full tokio runtime for tests and doctests
-# (unified with the minimal `sync`/`time` features from the dependency above).
+# (unified with the `time` feature of the native dependency above).
 [target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 

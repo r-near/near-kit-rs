@@ -1,6 +1,7 @@
 //! Integration tests for token helpers (FT and NFT).
 
 use near_kit::protocol::Action;
+use near_kit::rpc::Finality;
 use near_kit::standards::{FungibleToken, NonFungibleToken};
 use near_kit::transaction::FunctionCall;
 use near_kit::*;
@@ -22,19 +23,19 @@ async fn test_ft_metadata_balance_and_supply() {
     assert_eq!(metadata.decimals, 18);
     assert_eq!(metadata.spec, "ft-1.0.0");
 
-    let cached = ft.metadata().await.unwrap();
-    assert!(
-        std::ptr::eq(metadata, cached),
-        "second metadata call should return the cached reference"
-    );
-
     // The owner holds the whole initial supply: 1M tokens with 18 decimals
     let balance = ft.balance_of(&owner_id).await.unwrap();
     assert_eq!(
         balance, 1_000_000_000_000_000_000_000_000_u128,
         "Owner should have 1M tokens"
     );
-    assert_eq!(ft.balance_of(&owner_id).await.unwrap(), balance);
+    assert_eq!(
+        ft.balance_of(&owner_id)
+            .at(Finality::Optimistic)
+            .await
+            .unwrap(),
+        balance
+    );
     assert_eq!(ft.total_supply().await.unwrap(), balance);
 }
 
@@ -67,7 +68,7 @@ async fn test_ft_transfer() {
     assert!(!ft.is_registered(&receiver_id).await.unwrap());
 
     let bounds = ft.storage_balance_bounds().await.unwrap();
-    ft.storage_deposit(&receiver_id, bounds.min)
+    ft.storage_deposit(&receiver_id, bounds.min, true)
         .await
         .unwrap()
         .result()
@@ -195,7 +196,7 @@ async fn test_nft_metadata_supply_and_token_query() {
         .unwrap()
         .expect("Token should exist");
     assert_eq!(token.token_id, "token-1");
-    assert_eq!(token.owner_id, owner_id.to_string());
+    assert_eq!(token.owner_id, owner_id);
     if let Some(meta) = &token.metadata {
         assert_eq!(meta.title, Some("Token #token-1".to_string()));
     }
@@ -241,7 +242,7 @@ async fn test_nft_tokens_for_owner() {
 
     assert_eq!(tokens.len(), 5, "Owner should have 5 tokens");
     for token in &tokens {
-        assert_eq!(token.owner_id, owner_id.to_string());
+        assert_eq!(token.owner_id, owner_id);
     }
 
     let first_two = nft
@@ -285,7 +286,7 @@ async fn test_nft_transfer() {
 
     let nft = root_near.contract::<NonFungibleToken>(&nft_id);
     let token = nft.token("transfer-test").await.unwrap().unwrap();
-    assert_eq!(token.owner_id, owner_id.to_string());
+    assert_eq!(token.owner_id, owner_id);
 
     let nft_with_signer = owner_near
         .wait_until::<Final>()
@@ -298,7 +299,7 @@ async fn test_nft_transfer() {
         .unwrap();
 
     let token = nft.token("transfer-test").await.unwrap().unwrap();
-    assert_eq!(token.owner_id, receiver_id.to_string());
+    assert_eq!(token.owner_id, receiver_id);
 }
 
 #[tokio::test]

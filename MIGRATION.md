@@ -29,6 +29,27 @@ finds a copy after a send that failed.
 | `token.transfer_call(to, amount, msg)` | `token.transfer_call(to, amount, None, msg)`, or `Some(memo)` |
 | `nft.transfer_call(to, token_id, msg)` | `nft.transfer_call(to, token_id, None, msg)`, or `Some(memo)` |
 
+**Token client views return a `View`, read the final block and cache
+nothing.** The FT and NFT clients' views read at `Finality::Optimistic`
+with no way to pick a block, unlike `near.view(..)` and generated clients.
+They now return the same `View`:
+`.await` reads the final block, and `.at(..)` reads another. `metadata()`
+and `storage_balance_bounds()` read the contract every time instead of
+caching, which also takes tokio out of near-kit's wasm graph. NEP-181
+supplies are `U128` strings, which the NFT client decoded as `u64`.
+
+| 0.34 | 0.35 |
+|---|---|
+| `token.balance_of(&id).await?` (and every other token view) reads at optimistic finality | The same code reads the final block; `token.balance_of(&id).at(Finality::Optimistic).await?` for the old read, for instance right after an `ExecutedOptimistic` send |
+| `let meta: &FtMetadata = token.metadata().await?;` (cached; also `storage_balance_bounds()` and `NftContractMetadata`) | `let meta: FtMetadata = token.metadata().await?;`, owned and read on every call: keep it if you need it again |
+| `let supply: u64 = nft.total_supply().await?;` (also `supply_for_owner`) | `let supply: u128 = nft.total_supply().await?;`, or `u64::try_from(nft.total_supply().await?)?` |
+| `token.storage_deposit(&id, deposit)` (always `registration_only: true`) | `token.storage_deposit(&id, deposit, true)`; `false` keeps the whole deposit, to top up |
+| `nft.transfer_with_approval(to, token_id, approval_id)` | `nft.transfer_with_approval(to, token_id, approval_id, None)`, or `Some(memo)` |
+| `token.owner_id: String`, `approved_account_ids: Option<HashMap<String, u64>>` on `NftToken` | `AccountId` and `Option<HashMap<AccountId, u64>>`; `token.owner_id.as_str()` for the text |
+| A helper generic over `C: Viewer` that calls token views | `C: Viewer + Clone`, as for a generated client's views (`&B` and `Arc<B>` are `Clone`) |
+| A token view passed where a `Future` is required, such as `futures::join!(token.balance_of(&a), token.balance_of(&b))` | `use std::future::IntoFuture;` then `token.balance_of(&a).into_future()` |
+| The `ft_balance_of`, `nft_token` and `nft_tokens_for_owner` tracing spans | Removed; the `view_function` span under them names the contract and the method |
+
 **One loader for credentials files, one for the keyring.** `from_credentials`
 takes the credentials directory instead of assuming `~/.near-credentials`,
 and `read_keyring` replaces `from_keyring`. The `file-signer` feature no

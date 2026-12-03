@@ -561,8 +561,8 @@ and `alice.contract::<FungibleToken>(id)` one that also transfers.
 
 Amounts are `u128` in the token's smallest unit, as the contract stores
 them. [`metadata`](crate::standards::FungibleTokenClient::metadata) has the
-`decimals` to scale by; it is fetched once per client and cached, and
-clones of the client share the cache.
+`decimals` to scale by. Each view reads the contract when awaited; nothing
+is cached, so keep the metadata if you need it again.
 
 ```rust,no_run
 use near_kit::standards::FungibleToken;
@@ -580,7 +580,7 @@ println!("{}.{:0width$} {}", raw / scale, raw % scale, meta.symbol, width = meta
 let bob = account!("bob.testnet");
 if !usdc.is_registered(&bob).await? {
     let bounds = usdc.storage_balance_bounds().await?;
-    usdc.storage_deposit(&bob, bounds.min).await?.result()?;
+    usdc.storage_deposit(&bob, bounds.min, true).await?.result()?;
 }
 
 // 2.5 tokens, with a memo.
@@ -593,7 +593,7 @@ usdc.transfer(&bob, 25 * scale / 10, Some("invoice 42".into())).await?.result()?
 |---|---|---|
 | [`transfer(to, amount, memo)`](crate::standards::FungibleTokenClient::transfer) | `ft_transfer` | 30 Tgas, 1 yoctoNEAR |
 | [`transfer_call(to, amount, memo, msg)`](crate::standards::FungibleTokenClient::transfer_call) | `ft_transfer_call`, which calls `ft_on_transfer` on the receiver | 100 Tgas, 1 yoctoNEAR |
-| [`storage_deposit(account, deposit)`](crate::standards::FungibleTokenClient::storage_deposit) | `storage_deposit` with `registration_only: true` | 30 Tgas, `deposit` |
+| [`storage_deposit(account, deposit, registration_only)`](crate::standards::FungibleTokenClient::storage_deposit) | `storage_deposit` (NEP-145): `true` registers and refunds the rest, `false` keeps the deposit, to top up | 30 Tgas, `deposit` |
 
 The 1 yoctoNEAR deposit is what NEP-141 requires, so that a function-call
 access key can't move tokens. Each method returns a `Call`, so `.gas(..)`
@@ -626,8 +626,10 @@ if used < 1_000_000 {
 # }
 ```
 
-Token views read at `Finality::Optimistic` and have no `.at(..)`; for a
-balance at a given block, call `ft_balance_of` with `Near::view` (see the
+Token views return a [`View`](crate::View), like `near.view(..)` and the
+views of a generated client: they read the final block, and `.at(..)` reads
+another, such as `usdc.balance_of(&bob).at(Finality::Optimistic)` right
+after an `ExecutedOptimistic` send (see the
 [finality chapter](crate::guide::finality#reading-at-a-block)). A
 contract that returns a non-numeric string for a `U128` field gives
 `ContractError::Codec`.
@@ -657,9 +659,11 @@ if let Some(token) = nft.token("token-1").await? {
 # }
 ```
 
-Views: `metadata` (cached), `token`, `tokens_for_owner(owner, from_index,
-limit)`, `total_supply`, `supply_for_owner`. Calls: `transfer`,
-`transfer_with_approval` (for an approved account sending someone else's
+Views: `metadata`, `token`, `tokens_for_owner(owner, from_index,
+limit)`, and NEP-181's `total_supply` and `supply_for_owner`, which return a
+`u128` (the standard's `U128` string). `owner_id` on a token is an
+`AccountId`. Calls: `transfer`, `transfer_with_approval(to, token_id,
+approval_id, memo)` (for an approved account sending someone else's
 token), and `transfer_call(to, token_id, memo, msg)`, with the same gas
 and 1 yoctoNEAR deposit as the FT equivalents. The same caveat applies to `transfer_call`: after a
 failed `nft_on_transfer` the contract tries to return the token and the
