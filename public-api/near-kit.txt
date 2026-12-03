@@ -647,13 +647,13 @@ impl<'a, W: near_kit_primitives::types::wait_level::WaitLevel<Response = near_ki
 pub type near_kit::transaction::ExternalCallSend<'a, W>::IntoFuture = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = <near_kit::transaction::ExternalCallSend<'a, W> as core::future::into_future::IntoFuture>::Output> + core::marker::Send + 'a)>>
 pub type near_kit::transaction::ExternalCallSend<'a, W>::Output = core::result::Result<near_kit_primitives::types::rpc::FinalExecutionOutcome, near_kit::Error>
 pub fn near_kit::transaction::ExternalCallSend<'a, W>::into_future(self) -> Self::IntoFuture
-pub struct near_kit::transaction::SignedTransactionSend<'tx, W: near_kit_primitives::types::wait_level::WaitLevel>
-impl<'tx, W: near_kit_primitives::types::wait_level::WaitLevel> near_kit::transaction::SignedTransactionSend<'tx, W>
-pub fn near_kit::transaction::SignedTransactionSend<'tx, W>::wait_until<W2: near_kit_primitives::types::wait_level::WaitLevel>(self) -> near_kit::transaction::SignedTransactionSend<'tx, W2>
-impl<'tx, W: near_kit_primitives::types::wait_level::WaitLevel> core::future::into_future::IntoFuture for near_kit::transaction::SignedTransactionSend<'tx, W>
-pub type near_kit::transaction::SignedTransactionSend<'tx, W>::IntoFuture = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = <near_kit::transaction::SignedTransactionSend<'tx, W> as core::future::into_future::IntoFuture>::Output> + core::marker::Send + 'tx)>>
-pub type near_kit::transaction::SignedTransactionSend<'tx, W>::Output = core::result::Result<<W as near_kit_primitives::types::wait_level::WaitLevel>::Response, near_kit::Error>
-pub fn near_kit::transaction::SignedTransactionSend<'tx, W>::into_future(self) -> Self::IntoFuture
+pub struct near_kit::transaction::SignedTransactionSend<W: near_kit_primitives::types::wait_level::WaitLevel>
+impl<W: near_kit_primitives::types::wait_level::WaitLevel> near_kit::transaction::SignedTransactionSend<W>
+pub fn near_kit::transaction::SignedTransactionSend<W>::wait_until<W2: near_kit_primitives::types::wait_level::WaitLevel>(self) -> near_kit::transaction::SignedTransactionSend<W2>
+impl<W: near_kit_primitives::types::wait_level::WaitLevel> core::future::into_future::IntoFuture for near_kit::transaction::SignedTransactionSend<W>
+pub type near_kit::transaction::SignedTransactionSend<W>::IntoFuture = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = <near_kit::transaction::SignedTransactionSend<W> as core::future::into_future::IntoFuture>::Output> + core::marker::Send)>>
+pub type near_kit::transaction::SignedTransactionSend<W>::Output = core::result::Result<<W as near_kit_primitives::types::wait_level::WaitLevel>::Response, near_kit::Error>
+pub fn near_kit::transaction::SignedTransactionSend<W>::into_future(self) -> Self::IntoFuture
 #[non_exhaustive] pub enum near_kit::Error
 pub near_kit::Error::Borsh(alloc::string::String)
 pub near_kit::Error::Config(alloc::string::String)
@@ -712,7 +712,7 @@ pub async fn near_kit::Near::find_external_call(&self, &near_kit_primitives::typ
 pub fn near_kit::Near::mainnet() -> near_kit::NearBuilder
 pub fn near_kit::Near::rpc(&self) -> &near_kit::rpc::RpcClient
 pub fn near_kit::Near::send_external_call<'a>(&self, &'a near_kit_primitives::types::external_call::ExternalCall) -> near_kit::transaction::ExternalCallSend<'a>
-pub fn near_kit::Near::send_signed<'tx, T>(&self, &'tx T) -> near_kit::transaction::SignedTransactionSend<'tx> where T: core::clone::Clone + core::convert::Into<near_kit_primitives::types::transaction::SignedTransactionV1>
+pub fn near_kit::Near::send_signed<T>(&self, &T) -> near_kit::transaction::SignedTransactionSend where T: core::clone::Clone + core::convert::Into<near_kit_primitives::types::transaction::SignedTransactionV1>
 pub fn near_kit::Near::testnet() -> near_kit::NearBuilder
 pub fn near_kit::Near::tx_status(&self, &near_kit_primitives::types::hash::CryptoHash, impl core::convert::Into<near_account_id::account_id::AccountId>) -> near_kit::rpc::TransactionStatusQuery
 pub fn near_kit::Near::view<T: serde_core::de::DeserializeOwned>(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::Into<alloc::string::String>) -> near_kit_primitives::backend::View<'static, near_kit::Near, T>
@@ -749,7 +749,6 @@ pub async fn near_kit::SigningNear<W>::sign_delegate(&self, impl core::convert::
 pub fn near_kit::SigningNear<W>::signer(&self) -> &alloc::sync::Arc<dyn near_kit_primitives::types::signer::Signer>
 pub fn near_kit::SigningNear<W>::transaction(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> near_kit_primitives::backend::Tx<'static, near_kit::SigningNear<W>>
 pub fn near_kit::SigningNear<W>::wait_until<W2: near_kit_primitives::types::wait_level::WaitLevel>(&self) -> near_kit::SigningNear<W2>
-pub fn near_kit::SigningNear<W>::with_signer(&self, impl near_kit_primitives::types::signer::Signer + 'static) -> near_kit::SigningNear<W>
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> core::clone::Clone for near_kit::SigningNear<W>
 pub fn near_kit::SigningNear<W>::clone(&self) -> Self
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> core::convert::AsRef<near_kit::Near> for near_kit::SigningNear<W>

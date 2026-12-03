@@ -60,7 +60,7 @@ async fn one_transaction_resolves_to_its_level(
 }
 
 #[test]
-fn with_signer_on_a_signing_client_keeps_its_wait_level() {
+fn signing_as_another_account_starts_from_the_read_only_client() {
     let relayer: SigningNear<Included> = alice().wait_until::<Included>();
     let bob = || {
         InMemorySigner::new(
@@ -69,12 +69,12 @@ fn with_signer_on_a_signing_client_keeps_its_wait_level() {
         )
     };
 
-    let swapped: SigningNear<Included> = relayer.with_signer(bob());
+    // The read-only client has no wait level, so the new one starts at the
+    // default; pick the level again to keep it.
+    let _reset: SigningNear<Final> = relayer.near().with_signer(bob());
+    let swapped: SigningNear<Included> = relayer.near().with_signer(bob()).wait_until::<Included>();
     assert_eq!(swapped.account_id().as_str(), "bob.testnet");
     assert!(format!("{swapped:?}").contains("Included"));
-
-    // Through the read-only client, the level goes back to the default.
-    let _reset: SigningNear<Final> = relayer.near().with_signer(bob());
 }
 
 #[test]

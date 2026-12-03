@@ -225,7 +225,7 @@ impl Near {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn send_signed<'tx, T>(&self, signed_tx: &'tx T) -> SignedTransactionSend<'tx>
+    pub fn send_signed<T>(&self, signed_tx: &T) -> SignedTransactionSend
     where
         T: Clone + Into<crate::types::SignedTransactionV1>,
     {

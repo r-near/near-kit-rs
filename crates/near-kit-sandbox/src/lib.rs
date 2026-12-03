@@ -30,9 +30,9 @@
 //! [`Sandbox::root_account`] is a `SigningNear` for the root account
 //! (`sandbox` unless [`root_account`](SandboxBuilder::root_account) sets
 //! another), funded at genesis. Sign as another account with
-//! `root.with_signer(signer)`, which reuses the connection. For code
-//! configured with an RPC URL and chain ID, the sandbox's are `root.near().rpc().endpoints()[0].url()` and
-//! `root.near().chain_id()`.
+//! `root.near().with_signer(signer)`, which reuses the connection. For code
+//! configured with an RPC URL and chain ID, the sandbox's are
+//! `root.near().rpc().endpoints()[0].url()` and `root.near().chain_id()`.
 //!
 //! ```rust,no_run
 //! use near_kit::protocol::Action;
@@ -54,7 +54,7 @@
 //!     .await?
 //!     .result()?;
 //!
-//! let alice = root.with_signer(InMemorySigner::new(account!("alice.sandbox"), alice_key));
+//! let alice = root.near().with_signer(InMemorySigner::new(account!("alice.sandbox"), alice_key));
 //! let account = alice.near().rpc().view_account(alice.account_id(), Finality::Final).await?;
 //! # Ok(())
 //! # }
@@ -313,7 +313,7 @@ impl Sandbox {
     ///
     /// The root account is funded at genesis, so it can create and fund
     /// test accounts. For reads use `root_account().near()`; for another account,
-    /// `root_account().with_signer(signer)`.
+    /// `root_account().near().with_signer(signer)`.
     pub fn root_account(&self) -> SigningNear {
         self.near.with_signer(self.root_signer.clone())
     }

@@ -113,6 +113,17 @@ your own error type (here `Box<dyn std::error::Error>`).
 | `NEAR_CHAIN_ID` with `mainnet` or `testnet` | `Near::custom("https://free.rpc.fastnear.com", id)` or `Near::custom("https://test.rpc.fastnear.com", id)`, the presets' endpoints |
 | `NEAR_MAX_NONCE_RETRIES=<n>` | `.max_nonce_retries(n)` on the builder, before `.build()` |
 
+**Another account through `near()`.** `SigningNear::with_signer` is gone;
+it was `alice.near().with_signer(signer)` at `alice`'s wait level.
+`SignedTransactionSend` loses its lifetime: it owns its copy of the
+transaction, so it and its future are `'static`.
+
+| 0.34 | 0.35 |
+|---|---|
+| `alice.with_signer(signer)` on a `SigningNear` (or `SigningNear<Final>`) | `alice.near().with_signer(signer)` |
+| `alice.with_signer(signer)` on a `SigningNear<W>` | `alice.near().with_signer(signer).wait_until::<W>()` |
+| `SignedTransactionSend<'tx>`, `SignedTransactionSend<'tx, W>` | `SignedTransactionSend`, `SignedTransactionSend<W>` |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**

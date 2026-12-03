@@ -253,10 +253,9 @@ returns one for the same account that waits for `W`, with `W`'s response
 type. The default is `Final`; see the
 [finality chapter](crate::guide::finality).
 
-[`with_signer(signer)`](crate::SigningNear::with_signer) on a `SigningNear`
-keeps it and changes only the account: a relayer set to `Included` signs
-as another account at `Included`. Through the read-only client,
-`alice.near().with_signer(signer)`, the wait level starts over at `Final`.
+To sign as another account over the same connection, go through the
+read-only client: `alice.near().with_signer(signer)` starts at `Final`,
+and `.wait_until::<W>()` on it picks the level again.
 
 ## Other RPC methods
 
