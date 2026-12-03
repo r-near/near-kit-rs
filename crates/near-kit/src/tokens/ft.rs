@@ -149,7 +149,8 @@ impl<C: Viewer> FungibleTokenClient<C> {
     /// Get token balance for an account (ft_balance_of).
     ///
     /// The balance is in the token's smallest unit. To display it, scale by
-    /// the `decimals` from [`metadata`](Self::metadata).
+    /// the `decimals` from [`metadata`](Self::metadata): with 6 decimals,
+    /// 1_500_000 is 1.5 tokens.
     ///
     /// # Example
     ///
@@ -161,8 +162,10 @@ impl<C: Viewer> FungibleTokenClient<C> {
     ///
     /// let balance: u128 = token.balance_of(account!("alice.near")).await?;
     /// let meta = token.metadata().await?;
-    /// let whole = balance / 10u128.pow(meta.decimals.into());
-    /// println!("{whole} {} (and {balance} raw)", meta.symbol);
+    /// let scale = 10u128.pow(meta.decimals.into());
+    /// let (whole, fraction) = (balance / scale, balance % scale);
+    /// let width = usize::from(meta.decimals);
+    /// println!("{whole}.{fraction:0width$} {} ({balance} raw)", meta.symbol);
     /// # Ok(())
     /// # }
     /// ```
