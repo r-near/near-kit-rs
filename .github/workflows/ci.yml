@@ -232,6 +232,26 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # The macro's compile-fail goldens match one rustc's wording, so they run on
+  # this pinned toolchain only (the test skips without NEAR_KIT_TRYBUILD=1).
+  # Bump the pin and regenerate with `TRYBUILD=overwrite` in one commit.
+  trybuild:
+    name: Macro diagnostics (rustc 1.100.0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: trybuild
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: "true"
+      - run: cargo +1.100.0 test -p near-kit-macros --test trybuild
+        env:
+          NEAR_KIT_TRYBUILD: "1"
+
   msrv:
     name: MSRV (1.95)
     runs-on: ubuntu-latest

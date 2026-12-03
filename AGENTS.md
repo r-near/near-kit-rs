@@ -11,6 +11,7 @@ cargo test -p near-kit                                    # add a test name to f
 cargo test -p near-kit-sandbox --features integration-tests --test integration   # needs Docker
 scripts/public-api.sh           # check public-api/*.txt is current (pinned nightly; CI runs this)
 scripts/public-api.sh --bless   # regenerate after an intended API change
+NEAR_KIT_TRYBUILD=1 cargo +1.100.0 test -p near-kit-macros --test trybuild   # macro .stderr goldens, on CI's pinned rustc only; add TRYBUILD=overwrite to regenerate
 ```
 
 CI (`.github/workflows/ci.yml`) also checks `--no-default-features` and the wasm targets.
