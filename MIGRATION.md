@@ -32,7 +32,7 @@ the copy itself. It is gone; callers on an RC write:
 | `near.send_external_call(&call).wait_until::<ExecutedOptimistic>()` | `near.rpc().send_external_call(&call, TxExecutionStatus::ExecutedOptimistic)` |
 | `.search_until(expiry)`, `near.find_external_call(&call, heights)` | For each `height` in `heights` once it is final (`near.rpc().block(Finality::Final).await?.header.height >= height`): `near.rpc().tx_status(&call.unique_id(height), call.contract_id(), TxExecutionStatus::Final).await`; `Err(RpcError::TransactionNotFound(_))` means no copy there |
 | `Err(Error::ExternalCallNotFound { .. })` | No copy at any probed height |
-| `ExternalCallSend` | Removed |
+| `ExternalCallSend` (stored or returned) | The future of `near.rpc().send_external_call(&call, status)`, which borrows the client and the call |
 | `ExternalCallResponse` (from `RpcClient::send_external_call`) | `RpcTransactionResponse`, with `transaction_hash` set to the copy's id once there is an outcome |
 | `response.transaction_id()` | `response.outcome.as_ref().map(\|o\| o.transaction_outcome.id)`, or `response.transaction_hash` (all zeros at `TxExecutionStatus::None`) |
 
