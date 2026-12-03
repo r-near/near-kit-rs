@@ -14,6 +14,7 @@ other:
 
 ```rust,no_run
 use near_kit::protocol::{Action, SignedTransaction};
+use near_kit::transaction::Final;
 use near_kit::*;
 
 # async fn example(alice: &SigningNear, near: &Near) -> Result<(), Error> {
@@ -27,14 +28,14 @@ let wire = signed.to_base64();
 
 // ...elsewhere...
 let signed = SignedTransaction::from_base64(&wire)?;
-near.send_signed(&signed).await?.result()?;
+near.send_signed::<Final>(&signed).await?.result()?;
 # Ok(())
 # }
 ```
 
-`send_signed` waits for `Final` unless you pick a level with
-`.wait_until::<W>()`. It borrows the transaction; to spawn the send, move
-the transaction into an `async move` block.
+`send_signed::<W>` names the wait level, as `wait_until::<W>()` does on a
+client: `Final` here, or `Included` to return once the transaction is in a
+block. It copies the transaction, so the future it returns can be spawned.
 
 Three things differ from sending a [`Tx`](crate::Tx):
 
@@ -93,7 +94,7 @@ let tx = Transaction::new(
 let wire = tx.sign(&secret_key).to_base64();
 
 // Back on the connected machine, `SignedTransaction::from_base64(&wire)?`
-// and `near.send_signed(&signed)`. Decoding checks nothing but the encoding:
+// and `near.send_signed::<Final>(&signed)`. Decoding checks nothing but the encoding:
 let signed = SignedTransaction::from_base64(&wire)?;
 assert_eq!(signed.transaction.receiver_id, "bob.testnet");
 # Ok(())

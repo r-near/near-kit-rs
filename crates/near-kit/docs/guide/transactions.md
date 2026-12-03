@@ -539,6 +539,7 @@ string of its borsh bytes both ways, the form `send_tx` takes:
 
 ```rust,no_run
 use near_kit::protocol::{Action, SignedTransaction};
+use near_kit::transaction::Final;
 use near_kit::*;
 
 # async fn example(alice: &SigningNear, near: &Near) -> Result<(), Box<dyn std::error::Error>> {
@@ -549,7 +550,7 @@ println!("{}", serde_json::to_string_pretty(&signed.transaction)?);
 
 let wire = serde_json::to_string(&signed)?;
 let signed: SignedTransaction = serde_json::from_str(&wire)?;
-near.send_signed(&signed).await?.result()?;
+near.send_signed::<Final>(&signed).await?.result()?;
 # Ok(())
 # }
 ```

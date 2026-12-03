@@ -352,7 +352,7 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
         for signed in [&held, &next] {
             short_account
                 .near()
-                .send_signed(signed)
+                .send_signed::<Final>(signed)
                 .await
                 .expect("held transaction lands")
                 .result()

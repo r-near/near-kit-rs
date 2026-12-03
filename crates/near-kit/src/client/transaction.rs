@@ -1,7 +1,5 @@
-//! The private send path and pre-signed submission.
+//! The private send path.
 
-use std::future::IntoFuture;
-use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
 
 use crate::trace::{self, Instrument};
@@ -9,8 +7,8 @@ use crate::trace::{self, Instrument};
 use crate::error::{Error, OutcomeError, RpcError};
 use crate::types::{
     AccessKeyPermissionView, AccountId, Action, BlockReference, CryptoHash, DelegateAction,
-    Finality, NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction,
-    SignedTransactionV1, Transaction, VersionedDelegateActionPayload, WaitLevel,
+    Finality, NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction, Transaction,
+    VersionedDelegateActionPayload, WaitLevel,
 };
 
 use super::near::Near;
@@ -609,80 +607,6 @@ impl PreparedTransaction {
             .await?;
 
         Ok(delegate_action.into_signed(signature))
-    }
-}
-
-/// Awaitable builder for sending a pre-signed transaction.
-///
-/// Created by [`Near::send_signed`]. The type parameter `W` determines the wait
-/// level and response type. Awaiting
-/// this builder directly uses [`Final`](crate::transaction::Final), like
-/// [`SigningNear`](crate::SigningNear),
-/// while [`wait_until`](Self::wait_until) selects a different wait level at compile time.
-///
-/// The builder holds a copy of the signed transaction, made by
-/// `send_signed`, so it and its future are `'static`.
-///
-/// # Example
-///
-/// ```rust,no_run
-/// # use near_kit::*;
-/// # use near_kit::protocol::SignedTransaction;
-/// # use near_kit::rpc::SendTxResponse;
-/// # use near_kit::transaction::Included;
-/// # async fn example(near: &Near, signed: &SignedTransaction) -> Result<(), Error> {
-/// // Early wait levels return SendTxResponse, useful for fire-and-track
-/// // workflows. Awaiting directly without `.wait_until` uses the
-/// // Final default and returns FinalExecutionOutcome instead.
-/// let submitted: SendTxResponse = near.send_signed(signed)
-///     .wait_until::<Included>()
-///     .await?;
-/// # Ok(())
-/// # }
-/// ```
-#[must_use = "signed transactions are not sent unless awaited"]
-pub struct SignedTransactionSend<W: WaitLevel = crate::types::Final> {
-    rpc: Arc<RpcClient>,
-    signed_tx: SignedTransactionV1,
-    _marker: PhantomData<W>,
-}
-
-impl SignedTransactionSend {
-    pub(crate) fn new(rpc: Arc<RpcClient>, signed_tx: SignedTransactionV1) -> Self {
-        Self {
-            rpc,
-            signed_tx,
-            _marker: PhantomData,
-        }
-    }
-}
-
-impl<W: WaitLevel> SignedTransactionSend<W> {
-    /// Select the execution wait level and corresponding response type.
-    pub fn wait_until<W2: WaitLevel>(self) -> SignedTransactionSend<W2> {
-        SignedTransactionSend {
-            rpc: self.rpc,
-            signed_tx: self.signed_tx,
-            _marker: PhantomData,
-        }
-    }
-}
-
-impl<W: WaitLevel> IntoFuture for SignedTransactionSend<W> {
-    type Output = Result<W::Response, Error>;
-    type IntoFuture = super::transport::BoxFuture<'static, Self::Output>;
-
-    fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move {
-            let response = self
-                .rpc
-                .send_versioned_tx(&self.signed_tx, W::STATUS)
-                .await?;
-            Ok(W::convert(
-                response,
-                self.signed_tx.transaction.signer_id(),
-            )?)
-        })
     }
 }
 
@@ -2228,11 +2152,7 @@ mod tests {
         .into_gas_key_v1(3, crate::types::NonceMode::Monotonic)
         .sign(&key);
 
-        let response = near
-            .send_signed(&signed)
-            .wait_until::<Submitted>()
-            .await
-            .unwrap();
+        let response = near.send_signed::<Submitted>(&signed).await.unwrap();
         assert_eq!(response.transaction_hash, signed.get_hash());
         assert_eq!(response.sender_id, account!("alice.testnet"));
         assert_eq!(transport.sent.lock().unwrap()[..], [signed.to_base64()]);

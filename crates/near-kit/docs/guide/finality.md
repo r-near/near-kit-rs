@@ -193,9 +193,9 @@ println!("{}", response.transaction_hash);
 # }
 ```
 
-A pre-signed transaction picks its level on the send:
-`near.send_signed(&signed).wait_until::<Included>()`. Without
-`wait_until` it also waits for `Final`.
+A pre-signed transaction names its level on the send:
+`near.send_signed::<Included>(&signed)`, or `::<Final>` to wait for
+finality.
 
 ## Reading your own writes
 

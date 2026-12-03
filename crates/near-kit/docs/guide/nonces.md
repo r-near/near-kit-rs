@@ -242,6 +242,7 @@ use near_kit::protocol::{Action, InvalidTxError, NonceIndex, NonceMode};
 use near_kit::protocol::{SignedTransactionV1, Transaction, TransactionV1};
 use near_kit::rpc::{FinalExecutionOutcome, Finality};
 use near_kit::signer::{SecretKey, SigningKey};
+use near_kit::transaction::Final;
 use near_kit::*;
 
 async fn send_with_gas_key(
@@ -269,7 +270,7 @@ async fn send_with_gas_key(
         )
         .into_gas_key_v1(index, NonceMode::Monotonic)
         .sign(gas_key);
-        let result = near.send_signed(&signed).await;
+        let result = near.send_signed::<Final>(&signed).await;
         if let Err(Error::InvalidTx(e)) = &result
             && let InvalidTxError::InvalidNonce { ak_nonce, .. } = **e
             && retries < 3

@@ -39,7 +39,7 @@ pub use signer::{from_credentials, from_credentials_file};
 #[cfg(feature = "rpc")]
 pub use signing::SigningNear;
 #[cfg(feature = "rpc")]
-pub use transaction::{DelegateOptions, SignedTransactionSend};
+pub use transaction::DelegateOptions;
 #[cfg(feature = "rpc")]
 pub use transport::{BoxFuture, RpcTransport, TransportResponse};
 // Only the operational built-in transport matching the build configuration is

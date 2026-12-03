@@ -130,14 +130,11 @@ your own error type (here `Box<dyn std::error::Error>`).
 
 **Another account through `near()`.** `SigningNear::with_signer` is gone;
 it was `alice.near().with_signer(signer)` at `alice`'s wait level.
-`SignedTransactionSend` loses its lifetime: it owns its copy of the
-transaction, so it and its future are `'static`.
 
 | 0.34 | 0.35 |
 |---|---|
 | `alice.with_signer(signer)` on a `SigningNear` (or `SigningNear<Final>`) | `alice.near().with_signer(signer)` |
 | `alice.with_signer(signer)` on a `SigningNear<W>` | `alice.near().with_signer(signer).wait_until::<W>()` |
-| `SignedTransactionSend<'tx>`, `SignedTransactionSend<'tx, W>` | `SignedTransactionSend`, `SignedTransactionSend<W>` |
 
 **NEP-413 verification in one call.** `nep413::verify` and
 `verify_signature` take the nonce's maximum age as a `Duration`, as
@@ -190,6 +187,9 @@ same thing, or no users, are gone.
 | `KeyStoreError`, `Error::KeyStore(_)` without the `keyring` feature | Only `read_keyring` returned them, so they exist with `keyring` only; drop the match arm, or enable `keyring` |
 | `near_kit_sandbox::patch_state(&rpc, records)` | `sandbox.patch_state(records)` on a `Sandbox`; for a node you started yourself, `rpc.request::<_, serde_json::Value>("sandbox_patch_state", serde_json::json!({ "records": records })).await?`, sent twice as near-kit-sandbox does. It fails with an `RpcError` |
 | `near_kit_sandbox::fast_forward(&rpc, n)` | `sandbox.fast_forward(n)` on a `Sandbox`; for a node you started yourself, `rpc.request::<_, serde_json::Value>("sandbox_fast_forward", serde_json::json!({ "delta_height": n })).await?`, which is never retried |
+| `near.send_signed(&signed).await` | `near.send_signed::<Final>(&signed).await`; the wait level has no default |
+| `near.send_signed(&signed).wait_until::<W>().await` | `near.send_signed::<W>(&signed).await` |
+| `SignedTransactionSend<'tx, W>` (a builder you stored or returned) | The future `send_signed::<W>` returns, `BoxFuture<'static, Result<W::Response, Error>>` (`near_kit::rpc::BoxFuture`). It copies the transaction, so it is `'static` and can be spawned |
 
 # Upgrading from near-kit 0.33 to 0.34
 

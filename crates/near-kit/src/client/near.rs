@@ -8,15 +8,14 @@ use crate::error::RpcError;
 use serde::de::DeserializeOwned;
 
 use crate::View;
-use crate::types::{AccountId, AccountIdRef, BlockReference, ViewFunctionResult};
+use crate::types::{AccountId, AccountIdRef, BlockReference, ViewFunctionResult, WaitLevel};
 
 use super::endpoint::RpcEndpoint;
 use super::nonce_manager::GenesisHash;
 use super::query::TransactionStatusQuery;
 use super::rpc::{RetryConfig, RpcClient};
 use super::signing::SigningNear;
-use super::transaction::SignedTransactionSend;
-use super::transport::{self, RpcTransport};
+use super::transport::{self, BoxFuture, RpcTransport};
 use crate::types::Signer;
 
 /// Nonce retries a new client allows unless configured otherwise.
@@ -199,7 +198,7 @@ impl Near {
         View::json(self.clone(), contract_id, method)
     }
 
-    /// Send a pre-signed transaction.
+    /// Send a pre-signed transaction and wait for `W`.
     ///
     /// Use this with transactions signed via
     /// [`SigningNear::sign`](SigningNear::sign) (or offline with
@@ -207,32 +206,50 @@ impl Near {
     /// them or send them later. There is no nonce retry here: the signature
     /// fixes the nonce.
     ///
+    /// `W` is the wait level, as in
+    /// [`wait_until::<W>()`](SigningNear::wait_until), and sets what the
+    /// future returns: a
+    /// [`FinalExecutionOutcome`](crate::rpc::FinalExecutionOutcome) at an
+    /// executed level such as [`Final`](crate::transaction::Final), a
+    /// [`SendTxResponse`](crate::rpc::SendTxResponse) at
+    /// [`Submitted`](crate::transaction::Submitted) or
+    /// [`Included`](crate::transaction::Included). It has no default, so
+    /// name it at each call.
+    ///
     /// It also takes a [`SignedTransactionV1`](crate::protocol::SignedTransactionV1),
-    /// the form a gas key signs. The builder keeps a copy of the transaction.
+    /// the form a gas key signs. The transaction is copied before the future
+    /// is built, so the future is `'static` and can be spawned.
     ///
     /// # Example
     ///
     /// ```rust,no_run
     /// # use near_kit::*;
     /// # use near_kit::protocol::Action;
-    /// # use near_kit::rpc::FinalExecutionOutcome;
+    /// # use near_kit::rpc::SendTxResponse;
+    /// # use near_kit::transaction::{Final, Included};
     /// # async fn example(alice: SigningNear) -> Result<(), near_kit::Error> {
     /// let signed = alice
     ///     .sign(account!("bob.testnet"), vec![Action::transfer(NearToken::from_near(1))])
     ///     .await?;
     ///
-    /// // Send later. Like a `Tx`, it waits for `Final` unless you pick
-    /// // another level with `.wait_until::<W>()`.
-    /// let outcome: FinalExecutionOutcome = alice.near().send_signed(&signed).await?;
-    /// outcome.result()?;
+    /// // Send later, and wait until it's final.
+    /// alice.near().send_signed::<Final>(&signed).await?.result()?;
+    ///
+    /// // Or return once it's in a block, to track it yourself.
+    /// let included: SendTxResponse = alice.near().send_signed::<Included>(&signed).await?;
     /// # Ok(())
     /// # }
     /// ```
-    pub fn send_signed<T>(&self, signed_tx: &T) -> SignedTransactionSend
-    where
-        T: Clone + Into<crate::types::SignedTransactionV1>,
-    {
-        SignedTransactionSend::new(self.rpc.clone(), signed_tx.clone().into())
+    pub fn send_signed<W: WaitLevel>(
+        &self,
+        signed_tx: &(impl Clone + Into<crate::types::SignedTransactionV1>),
+    ) -> BoxFuture<'static, Result<W::Response, crate::Error>> {
+        let rpc = self.rpc.clone();
+        let signed_tx: crate::types::SignedTransactionV1 = signed_tx.clone().into();
+        Box::pin(async move {
+            let response = rpc.send_versioned_tx(&signed_tx, W::STATUS).await?;
+            Ok(W::convert(response, signed_tx.transaction.signer_id())?)
+        })
     }
 
     /// Query transaction status and receipt progress.
