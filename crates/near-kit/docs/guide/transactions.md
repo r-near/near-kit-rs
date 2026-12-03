@@ -522,8 +522,9 @@ if let Some(outcome) = response.outcome {
 When a send fails without saying whether the node took the call, look for
 its copy before sending it again: at each final height above the final head
 before the send, up to the payload's expiry, ask
-`rpc.tx_status(&call.unique_id(height), call.contract_id(), status)`. A
-`TransactionNotFound` means no copy at that height. The
+`rpc.tx_status(&call.unique_id(height), call.contract_id(), TxExecutionStatus::None)`.
+A `TransactionNotFound` means no copy at that height; a wait level would
+time out on a miss instead. The
 [`send_external_call`](crate::rpc::RpcClient::send_external_call) docs have
 the loop.
 

@@ -79,7 +79,9 @@ async fn send(
 }
 
 /// The guide's recovery: probe `tx_status` for the call's unique id at each
-/// height once it is final, with the contract as the sender.
+/// height once it is final, with the contract as the sender, at
+/// `TxExecutionStatus::None` (a wait level would time out on a miss), then
+/// wait on the copy it finds.
 async fn find_copy(
     near: &Near,
     call: &ExternalCall,
@@ -102,11 +104,22 @@ async fn find_copy(
             .tx_status(
                 &call.unique_id(height),
                 call.contract_id(),
-                TxExecutionStatus::Final,
+                TxExecutionStatus::None,
             )
             .await
         {
-            Ok(response) => return response.outcome,
+            Ok(_) => {
+                let copy = near
+                    .rpc()
+                    .tx_status(
+                        &call.unique_id(height),
+                        call.contract_id(),
+                        TxExecutionStatus::Final,
+                    )
+                    .await
+                    .expect("wait on the copy");
+                return copy.outcome;
+            }
             Err(RpcError::TransactionNotFound(_)) => {}
             Err(other) => panic!("{other:?}"),
         }

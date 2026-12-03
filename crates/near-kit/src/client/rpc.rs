@@ -1588,9 +1588,11 @@ impl RpcClient {
     /// timeout, a dropped connection), don't send it again: look for its
     /// copy first. Read the final head before the send; a copy is included
     /// above it. Then, once each height is final, ask for the call's unique
-    /// id at that height, with the contract as the sender:
-    /// [`RpcError::TransactionNotFound`] means there is no copy there. Stop
-    /// at the payload's expiry. A contract that must run a payload at most
+    /// id at that height, with the contract as the sender, at
+    /// [`TxExecutionStatus::None`]: [`RpcError::TransactionNotFound`] means
+    /// there is no copy there. (At a wait level the node waits for an id it
+    /// hasn't seen and times out instead.) Wait on the copy you find with
+    /// another `tx_status`. Stop at the payload's expiry. A contract that must run a payload at most
     /// once should still record a nonce.
     ///
     /// ```rust,no_run
@@ -1610,8 +1612,11 @@ impl RpcClient {
     ///             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     ///         }
     ///         let id = call.unique_id(height);
-    ///         match rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::Final).await {
-    ///             Ok(response) => return Ok(response.outcome),
+    ///         match rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::None).await {
+    ///             Ok(_) => {
+    ///                 let copy = rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::Final);
+    ///                 return Ok(copy.await?.outcome);
+    ///             }
     ///             Err(RpcError::TransactionNotFound(_)) => {}
     ///             Err(error) => return Err(error),
     ///         }
