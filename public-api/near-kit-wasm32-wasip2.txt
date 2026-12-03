@@ -447,8 +447,6 @@ impl core::fmt::Debug for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub fn near_kit::signer::from_env() -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
-pub fn near_kit::signer::from_env_vars(&str, &str) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub mod near_kit::standards
 pub mod near_kit::standards::nep413
 pub use near_kit::standards::nep413::AuthPayload
@@ -726,8 +724,6 @@ pub fn near_kit::NearBuilder::max_nonce_retries(self, u32) -> Self
 pub fn near_kit::NearBuilder::retry_config(self, near_kit::rpc::RetryConfig) -> Self
 pub fn near_kit::NearBuilder::transport(self, impl near_kit::rpc::RpcTransport + 'static) -> Self
 pub struct near_kit::SigningNear<W: near_kit_primitives::types::wait_level::WaitLevel>
-impl near_kit::SigningNear
-pub fn near_kit::SigningNear::from_env() -> core::result::Result<near_kit::SigningNear, near_kit::Error>
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> near_kit::SigningNear<W>
 pub fn near_kit::SigningNear<W>::account_id(&self) -> &near_account_id::account_id::AccountId
 pub fn near_kit::SigningNear<W>::contract<T: near_kit_primitives::backend::Contract>(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> <T as near_kit_primitives::backend::Contract>::Client

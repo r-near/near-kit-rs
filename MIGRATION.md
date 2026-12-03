@@ -98,6 +98,21 @@ constructors and setters are gone, and so is `SigningNear::max_nonce_retries`;
 | `fn post_json_with_headers(&self, url, headers, body)` | Rename it `post_json` and delete the old `post_json` |
 | `transport.post_json(url, body)`, `transport.post_json_with_headers(url, headers, body)` | `transport.post_json(url, &[], body)`, `transport.post_json(url, headers, body)` |
 
+**No environment-variable loaders.** Which variables a program reads is
+its own configuration. `SigningNear::from_env`, `signer::from_env` and
+`signer::from_env_vars` are gone; read the variables and parse them, with
+your own error type (here `Box<dyn std::error::Error>`).
+
+| 0.34 | 0.35 |
+|---|---|
+| `signer::from_env()?` | `InMemorySigner::new(std::env::var("NEAR_ACCOUNT_ID")?.parse::<AccountId>()?, std::env::var("NEAR_PRIVATE_KEY")?.parse()?)` |
+| `signer::from_env_vars(account_var, key_var)?` | The same with `std::env::var(account_var)?` and `std::env::var(key_var)?` |
+| `SigningNear::from_env()?` with `NEAR_NETWORK` unset or `testnet` | `Near::testnet().build().with_signer(signer)`, with `signer` built as above |
+| `NEAR_NETWORK=mainnet` | `Near::mainnet()` |
+| `NEAR_NETWORK=<url>` with `NEAR_CHAIN_ID=<id>` | `Near::custom(url, id)` |
+| `NEAR_CHAIN_ID` with `mainnet` or `testnet` | `Near::custom("https://free.rpc.fastnear.com", id)` or `Near::custom("https://test.rpc.fastnear.com", id)`, the presets' endpoints |
+| `NEAR_MAX_NONCE_RETRIES=<n>` | `.max_nonce_retries(n)` on the builder, before `.build()` |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**

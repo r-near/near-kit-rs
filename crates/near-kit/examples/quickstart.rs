@@ -6,7 +6,7 @@
 //!   missing account as `RpcError::AccountNotFound`, and a contract
 //!   view with `view(..).args(..)`, read at `Final` (the default) and at
 //!   `Optimistic` with `.at(..)`.
-//! - A `SigningNear` from `SigningNear::from_env()`, and one transaction with
+//! - A `SigningNear` from `NEAR_ACCOUNT_ID` and `NEAR_PRIVATE_KEY`, and one transaction with
 //!   several actions: it creates a sub-account of your account, funds it and
 //!   gives it a key; a second transaction deletes it and returns what's left
 //!   to you. Nothing is sent to any other account.
@@ -33,9 +33,7 @@
 //! testnet create`), and print its private key (`near account export-account
 //! <you>.testnet using-private-key network-config testnet`).
 //!
-//! `Near::testnet()` uses FastNEAR's free, rate-limited RPC endpoint. Set
-//! `NEAR_NETWORK` to `mainnet`, or to an RPC URL together with `NEAR_CHAIN_ID`
-//! (required with a URL), to point the writes elsewhere.
+//! `Near::testnet()` uses FastNEAR's free, rate-limited RPC endpoint.
 
 use near_kit::protocol::Action;
 use near_kit::rpc::{Finality, RpcError};
@@ -143,11 +141,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let near = Near::testnet().build();
     reads(&near).await?;
 
-    // `from_env` reads NEAR_ACCOUNT_ID and NEAR_PRIVATE_KEY, and optionally
-    // NEAR_NETWORK and NEAR_CHAIN_ID (required when NEAR_NETWORK is a URL).
-    match SigningNear::from_env() {
-        Ok(alice) => writes(&alice).await?,
-        Err(error) => println!("\nskipping writes: {error}"),
-    }
-    Ok(())
+    // Writes need an account and its key.
+    let (Ok(account_id), Ok(key)) = (
+        std::env::var("NEAR_ACCOUNT_ID"),
+        std::env::var("NEAR_PRIVATE_KEY"),
+    ) else {
+        println!("\nskipping writes: set NEAR_ACCOUNT_ID and NEAR_PRIVATE_KEY");
+        return Ok(());
+    };
+    let alice = near.with_signer(InMemorySigner::new(
+        account_id.parse::<AccountId>()?,
+        key.parse()?,
+    ));
+    writes(&alice).await
 }

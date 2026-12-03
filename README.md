@@ -28,19 +28,23 @@ For typed contract clients (`#[near_kit::contract]`), add near-kit with the
 ```rust,no_run
 use near_kit::protocol::Action;
 use near_kit::rpc::Finality;
+use near_kit::signer::InMemorySigner;
 use near_kit::*;
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
-    // Reads need no signer and read the latest final block by default.
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Reads need no signer.
     let near = Near::testnet().build();
     let guestbook = account!("guestbook.near-examples.testnet");
     let account = near.rpc().view_account(&guestbook, Finality::Final).await?;
     let messages: u64 = near.view(&guestbook, "total_messages").await?;
     println!("{} available, {messages} messages", account.available());
 
-    // Sends need a signer. This one reads NEAR_ACCOUNT_ID and NEAR_PRIVATE_KEY.
-    let alice = SigningNear::from_env()?;
+    // Sends need a signer.
+    let alice = near.with_signer(InMemorySigner::new(
+        std::env::var("NEAR_ACCOUNT_ID")?.parse::<AccountId>()?,
+        std::env::var("NEAR_PRIVATE_KEY")?.parse()?,
+    ));
     let outcome = alice
         .transaction(account!("bob.testnet"))
         .add_action(Action::transfer(NearToken::from_millinear(100)))

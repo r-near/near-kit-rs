@@ -109,7 +109,7 @@ lists every failed receipt's action error, in RPC order.
 
 | You call | Error type |
 |---|---|
-| `Near::tx_status`, `send_signed`; awaiting a `Tx`, a `#[call]` method or a token call through a `SigningNear`; `SigningNear::sign`, `sign_delegate`, `from_env` | [`Error`](crate::Error) |
+| `Near::tx_status`, `send_signed`; awaiting a `Tx`, a `#[call]` method or a token call through a `SigningNear`; `SigningNear::sign`, `sign_delegate` | [`Error`](crate::Error) |
 | `near.rpc().view_account(..)` and every other [`RpcClient`](crate::rpc::RpcClient) method | [`RpcError`](crate::rpc::RpcError) |
 | `Near::view`, and the views of typed contract and token clients | [`ContractError<RpcError>`](crate::ContractError) |
 | `FinalExecutionOutcome::result` / `checked` / `json` | [`OutcomeError`](crate::rpc::OutcomeError) |

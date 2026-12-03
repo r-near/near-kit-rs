@@ -1,59 +1,11 @@
-//! Load an [`InMemorySigner`] from the environment or a near-cli credentials file.
+//! Load an [`InMemorySigner`] from a near-cli credentials file.
 
-#[cfg(feature = "file-signer")]
 use std::path::Path;
 
 use crate::error::Error;
 use crate::types::{AccountId, InMemorySigner};
 
-/// Load a signer from the `NEAR_ACCOUNT_ID` and `NEAR_PRIVATE_KEY`
-/// environment variables.
-///
-/// # Example
-///
-/// ```rust,no_run
-/// use near_kit::signer;
-///
-/// // With NEAR_ACCOUNT_ID and NEAR_PRIVATE_KEY set:
-/// let signer = signer::from_env()?;
-/// # Ok::<(), near_kit::Error>(())
-/// ```
-///
-/// # Errors
-///
-/// [`Error::Config`] if either variable is missing, and a parse error if
-/// either value is invalid.
-pub fn from_env() -> Result<InMemorySigner, Error> {
-    from_env_vars("NEAR_ACCOUNT_ID", "NEAR_PRIVATE_KEY")
-}
-
-/// Load a signer from the environment variables named `account_var` (the
-/// account ID) and `key_var` (its private key, e.g. `"ed25519:..."`).
-///
-/// # Errors
-///
-/// [`Error::Config`] if either variable is missing, and a parse error if
-/// either value is invalid.
-pub fn from_env_vars(account_var: &str, key_var: &str) -> Result<InMemorySigner, Error> {
-    match (std::env::var(account_var).ok(), std::env::var(key_var).ok()) {
-        (Some(account_id), Some(key)) => Ok(InMemorySigner::new(
-            account_id.parse::<AccountId>()?,
-            key.parse()?,
-        )),
-        (Some(_), None) => Err(Error::Config(format!(
-            "{account_var} is set but {key_var} is missing"
-        ))),
-        (None, Some(_)) => Err(Error::Config(format!(
-            "{key_var} is set but {account_var} is missing"
-        ))),
-        (None, None) => Err(Error::Config(format!(
-            "{account_var} and {key_var} must be set"
-        ))),
-    }
-}
-
 /// Credential file format compatible with near-cli.
-#[cfg(feature = "file-signer")]
 #[derive(serde::Deserialize)]
 struct CredentialFile {
     #[serde(alias = "secret_key")]
@@ -106,7 +58,6 @@ struct CredentialFile {
 /// [`Error::Config`] if no key file is found, `{account_id}.json` is missing
 /// and `{account_id}/` holds several keys, or the file can't be read or
 /// parsed; a parse error for an invalid key.
-#[cfg(feature = "file-signer")]
 pub fn from_credentials(
     credentials_dir: impl AsRef<Path>,
     network: &str,
@@ -179,7 +130,6 @@ pub fn from_credentials(
 /// [`Error::Config`] if the file can't be read or parsed, or its
 /// `public_key` names a different key than `private_key`, and a parse error
 /// for an invalid key.
-#[cfg(feature = "file-signer")]
 pub fn from_credentials_file(
     path: impl AsRef<Path>,
     account_id: impl Into<AccountId>,
@@ -224,16 +174,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn env_vars_must_both_be_set() {
-        let error = from_env_vars("NONEXISTENT_VAR_1", "NONEXISTENT_VAR_2").unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "Invalid configuration: NONEXISTENT_VAR_1 and NONEXISTENT_VAR_2 must be set"
-        );
-    }
-
-    #[cfg(feature = "file-signer")]
-    #[test]
     fn credentials_files_load_a_plain_in_memory_signer() {
         use crate::signer::{SecretKey, Signer};
 
@@ -249,7 +189,6 @@ mod tests {
 
     /// Write `contents` to a fresh temp file, load it for `alice.testnet`,
     /// and remove the file.
-    #[cfg(feature = "file-signer")]
     fn load_credentials(name: &str, contents: &str) -> Result<InMemorySigner, Error> {
         let path = std::env::temp_dir().join(format!(
             "near-kit-credentials-{name}-{}.json",
@@ -262,10 +201,8 @@ mod tests {
     }
 
     /// A fresh `<dir>/testnet/` for one test, removed by [`TempCredentials::drop`].
-    #[cfg(feature = "file-signer")]
     struct TempCredentials(std::path::PathBuf);
 
-    #[cfg(feature = "file-signer")]
     impl TempCredentials {
         fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!(
@@ -302,7 +239,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "file-signer")]
     impl Drop for TempCredentials {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
@@ -311,7 +247,6 @@ mod tests {
 
     /// near-cli-rs keeps the first key it saved in `<account>.json` and
     /// every key in `<account>/`; `from_credentials` takes `<account>.json`.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_dir_prefers_the_account_file() {
         use crate::signer::{SecretKey, Signer};
@@ -327,7 +262,6 @@ mod tests {
     }
 
     /// Without `<account>.json`, the one key in `<account>/` is used.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_dir_with_one_key_file_loads_it() {
         use crate::signer::{SecretKey, Signer};
@@ -343,7 +277,6 @@ mod tests {
 
     /// Without `<account>.json`, several keys in `<account>/` are an error
     /// that names each file.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_dir_with_several_key_files_is_an_error() {
         use crate::signer::SecretKey;
@@ -368,7 +301,6 @@ mod tests {
 
     /// An `<account>/` that can't be read is reported as such, not as a
     /// missing account file.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_dir_that_cant_be_read_is_reported() {
         let dir = TempCredentials::new("unreadable");
@@ -384,7 +316,6 @@ mod tests {
     }
 
     /// With neither, the error names the file it looked for.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_dir_without_keys_names_the_account_file() {
         let dir = TempCredentials::new("no-keys");
@@ -393,7 +324,6 @@ mod tests {
     }
 
     /// near-cli-rs writes ML-DSA-65 keys in nearcore's 4032-byte expanded form.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_file_with_expanded_ml_dsa65_key_loads() {
         use crate::signer::{SecretKey, Signer};
@@ -411,7 +341,6 @@ mod tests {
     }
 
     /// near-api-js writes secp256k1 keys as `secret (32) || public key (64)`.
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_file_with_near_api_js_secp256k1_key_loads() {
         use crate::signer::{SecretKey, Signer};
@@ -429,7 +358,6 @@ mod tests {
         assert_eq!(signer.public_key(), key.public_key());
     }
 
-    #[cfg(feature = "file-signer")]
     #[test]
     fn credentials_file_whose_public_key_does_not_match_is_rejected() {
         use crate::signer::SecretKey;

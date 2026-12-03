@@ -31,9 +31,7 @@
 //! (`sandbox` unless [`root_account`](SandboxBuilder::root_account) sets
 //! another), funded at genesis. Sign as another account with
 //! `root.with_signer(signer)`, which reuses the connection. For code
-//! configured with an RPC URL and chain ID (such as
-//! `SigningNear::from_env`, through `NEAR_NETWORK` and `NEAR_CHAIN_ID`), the
-//! sandbox's are `root.near().rpc().endpoints()[0].url()` and
+//! configured with an RPC URL and chain ID, the sandbox's are `root.near().rpc().endpoints()[0].url()` and
 //! `root.near().chain_id()`.
 //!
 //! ```rust,no_run

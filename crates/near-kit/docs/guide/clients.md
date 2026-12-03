@@ -138,12 +138,6 @@ tokio::spawn({
 # }
 ```
 
-For CI and scripts, [`SigningNear::from_env`](crate::SigningNear::from_env)
-builds the whole thing from environment variables: `NEAR_ACCOUNT_ID` and
-`NEAR_PRIVATE_KEY` (required), `NEAR_NETWORK` (`mainnet`, `testnet` or an
-RPC URL; `testnet` if unset), `NEAR_CHAIN_ID` (required with an RPC URL,
-an override for `mainnet` and `testnet`) and `NEAR_MAX_NONCE_RETRIES`.
-
 ## Endpoints
 
 `Near::mainnet()` and `Near::testnet()` point at FastNEAR's free public

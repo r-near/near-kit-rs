@@ -346,8 +346,6 @@ impl core::fmt::Debug for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub fn near_kit::signer::from_env() -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
-pub fn near_kit::signer::from_env_vars(&str, &str) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub mod near_kit::standards
 pub mod near_kit::standards::nep413
 pub use near_kit::standards::nep413::AuthPayload

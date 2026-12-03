@@ -471,15 +471,6 @@ impl NearBuilder {
         }
     }
 
-    /// Override the chain ID the builder was created with, such as a
-    /// `mainnet()` or `testnet()` preset's. Only `SigningNear::from_env` does
-    /// this, for `NEAR_CHAIN_ID`; everyone else passes the chain ID to
-    /// [`Near::custom`].
-    pub(crate) fn chain_id(mut self, chain_id: impl Into<ChainId>) -> Self {
-        self.chain_id = chain_id.into();
-        self
-    }
-
     /// Add `endpoint` as a fallback, tried after the endpoints before it when
     /// they fail with a retryable error.
     ///
