@@ -23,7 +23,7 @@ pub(crate) use near_kit_primitives::transaction::CodecError;
 /// Error loading a key from a key store.
 ///
 /// Carried by [`Error::KeyStore`]. The system keyring loader
-/// (`signer::from_keyring`, `keyring` feature) returns these; the
+/// (`signer::read_keyring`, `keyring` feature) returns these; the
 /// environment and credentials-file loaders report problems as
 /// [`Error::Config`] or a parse error instead.
 #[derive(Debug, Error)]

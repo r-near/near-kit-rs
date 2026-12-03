@@ -29,6 +29,16 @@ finds a copy after a send that failed.
 | `token.transfer_call(to, amount, msg)` | `token.transfer_call(to, amount, None, msg)`, or `Some(memo)` |
 | `nft.transfer_call(to, token_id, msg)` | `nft.transfer_call(to, token_id, None, msg)`, or `Some(memo)` |
 
+**One loader for credentials files, one for the keyring.** `from_credentials`
+takes the credentials directory instead of assuming `~/.near-credentials`,
+and `read_keyring` replaces `from_keyring`. The `file-signer` feature no
+longer pulls in `dirs`.
+
+| 0.34 | 0.35 |
+|---|---|
+| `signer::from_credentials(network, id)` | `signer::from_credentials(home.join(".near-credentials"), network, id)`, with `home` from `std::env::home_dir()` (an `Option`) |
+| `signer::from_keyring(network, id, &public_key)` | `let stored = signer::read_keyring(network, &id, &public_key)?;` then `InMemorySigner::new(id, stored.secret_key)` |
+
 **`UniversalStateInit` and `UniversalStateInitV1` are near-global-contracts' types.**
 near-kit re-exports them, as it already did `RawStateInit`, so a state init
 built with near-kit is the one near-sdk contracts take, and new builders

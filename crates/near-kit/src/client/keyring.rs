@@ -1,17 +1,15 @@
-//! Keys in the system keyring, where `near-cli-rs` stores them: load an
-//! [`InMemorySigner`], or read the whole stored credential.
+//! Keys in the system keyring, where `near-cli-rs` stores them.
 
 use std::fmt;
 
 use crate::error::{Error, KeyStoreError};
-use crate::types::{AccountId, InMemorySigner, PublicKey, SecretKey};
+use crate::types::{AccountId, PublicKey, SecretKey};
 
 /// A key as `near-cli-rs` stores it in the system keyring: the secret key,
 /// and the seed phrase and HD path it was derived from, when it was.
 ///
-/// [`read_keyring`] returns one, for exporting a key. `Debug` doesn't print
-/// the secret key or the seed phrase. Requires the opt-in `keyring`
-/// feature.
+/// [`read_keyring`] returns one. `Debug` doesn't print the secret key or
+/// the seed phrase. Requires the opt-in `keyring` feature.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct KeyringCredential {
@@ -38,17 +36,15 @@ impl fmt::Debug for KeyringCredential {
     }
 }
 
-/// Load the key `public_key` of `account_id` on `network` from the system
-/// keyring, where `near-cli-rs` stores it.
+/// Read the key `public_key` of `account_id` on `network` from the system
+/// keyring, where `near-cli-rs` stores it: the secret key, and the seed
+/// phrase and HD path when `near-cli-rs` stored them.
 ///
-/// The keyring is read once; the result is a plain [`InMemorySigner`].
-/// Keyring entries are keyed by `{account_id}:{public_key}` (for ML-DSA-65,
-/// near-cli-rs 0.31+ uses the key's `ml-dsa-65-hash:` handle instead; both
-/// are tried, the handle first), so unlike
-/// [`from_credentials`](crate::signer::from_credentials) this needs the
-/// public key. Requires the opt-in `keyring` feature. [`read_keyring`]
-/// reads the same entry and returns the whole credential instead, secret
-/// key and seed phrase included.
+/// The keyring is read once. Keyring entries are keyed by
+/// `{account_id}:{public_key}` (for ML-DSA-65, near-cli-rs 0.31+ uses the
+/// key's `ml-dsa-65-hash:` handle instead; both are tried, the handle
+/// first), so unlike [`from_credentials`](crate::signer::from_credentials)
+/// this needs the public key. Requires the opt-in `keyring` feature.
 ///
 /// To import a key into the keyring with `near-cli-rs`:
 ///
@@ -62,13 +58,17 @@ impl fmt::Debug for KeyringCredential {
 ///
 /// ```rust,no_run
 /// use near_kit::protocol::Action;
-/// use near_kit::signer::{self, PublicKey};
+/// use near_kit::signer::{self, InMemorySigner, PublicKey};
 /// use near_kit::{Near, NearToken, account};
 ///
 /// # async fn example() -> Result<(), near_kit::Error> {
 /// let public_key: PublicKey = "ed25519:6fWy...".parse()?;
-/// let signer = signer::from_keyring("testnet", account!("alice.testnet"), &public_key)?;
+/// let credential = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
+/// if let Some(phrase) = &credential.seed_phrase {
+///     println!("{phrase} at {}", credential.hd_path.as_deref().unwrap_or("?"));
+/// }
 ///
+/// let signer = InMemorySigner::new(account!("alice.testnet"), credential.secret_key);
 /// let alice = Near::testnet().build().with_signer(signer);
 /// alice
 ///     .transaction(account!("bob.testnet"))
@@ -83,41 +83,6 @@ impl fmt::Debug for KeyringCredential {
 /// [`Error::KeyStore`] if the keyring is not available (e.g. no Secret
 /// Service on Linux), the key is not found, the stored credential has an
 /// invalid format, or it holds a different key.
-pub fn from_keyring(
-    network: &str,
-    account_id: impl Into<AccountId>,
-    public_key: &PublicKey,
-) -> Result<InMemorySigner, Error> {
-    let account_id: AccountId = account_id.into();
-    let credential = read_keyring(network, &account_id, public_key)?;
-    Ok(InMemorySigner::new(account_id, credential.secret_key))
-}
-
-/// Read the credential of `account_id`'s key `public_key` on `network` from
-/// the system keyring: the secret key, and the seed phrase and HD path when
-/// `near-cli-rs` stored them. For exporting a key; to sign, use
-/// [`from_keyring`]. Requires the opt-in `keyring` feature.
-///
-/// # Example
-///
-/// ```rust,no_run
-/// use near_kit::account;
-/// use near_kit::signer::{self, PublicKey};
-///
-/// # fn example() -> Result<(), near_kit::Error> {
-/// let public_key: PublicKey = "ed25519:6fWy...".parse()?;
-/// let credential = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
-/// println!("{}", credential.secret_key);
-/// if let Some(phrase) = &credential.seed_phrase {
-///     println!("{phrase} at {}", credential.hd_path.as_deref().unwrap_or("?"));
-/// }
-/// # Ok(())
-/// # }
-/// ```
-///
-/// # Errors
-///
-/// As [`from_keyring`].
 pub fn read_keyring(
     network: &str,
     account_id: &AccountId,
@@ -200,7 +165,6 @@ fn parse_keyring_credential(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::signer::Signer as _;
 
     #[test]
     fn test_parse_full_and_simple_formats() {
@@ -407,8 +371,8 @@ mod tests {
             &credential_json(&expanded_ml_dsa65_string(&secret_key), &public_key),
         );
 
-        let signer = from_keyring("kitnet-handle", account_id, &public_key).unwrap();
-        assert_eq!(signer.public_key(), public_key);
+        let credential = read_keyring("kitnet-handle", &account_id, &public_key).unwrap();
+        assert_eq!(credential.secret_key.public_key(), public_key);
     }
 
     #[test]
@@ -427,8 +391,8 @@ mod tests {
         );
         memory_store::fail_reads(service, &format!("{account_id}:{public_key}"));
 
-        let signer = from_keyring("kitnet-order", account_id, &public_key).unwrap();
-        assert_eq!(signer.public_key(), public_key);
+        let credential = read_keyring("kitnet-order", &account_id, &public_key).unwrap();
+        assert_eq!(credential.secret_key.public_key(), public_key);
     }
 
     #[test]
@@ -443,8 +407,8 @@ mod tests {
             &credential_json(&expanded_ml_dsa65_string(&secret_key), &public_key),
         );
 
-        let signer = from_keyring("kitnet-full", account_id, &public_key).unwrap();
-        assert_eq!(signer.public_key(), public_key);
+        let credential = read_keyring("kitnet-full", &account_id, &public_key).unwrap();
+        assert_eq!(credential.secret_key.public_key(), public_key);
     }
 
     #[test]
@@ -457,12 +421,12 @@ mod tests {
             &format!("{account_id}:{public_key}"),
             &credential_json(&secret_key.to_string(), &public_key),
         );
-        let signer = from_keyring("kitnet-ed", account_id.clone(), &public_key).unwrap();
-        assert_eq!(signer.public_key(), public_key);
+        let credential = read_keyring("kitnet-ed", &account_id, &public_key).unwrap();
+        assert_eq!(credential.secret_key.public_key(), public_key);
 
         let other = SecretKey::ml_dsa65_from_seed([14; 32]).public_key();
         assert!(matches!(
-            from_keyring("kitnet-ed", account_id, &other),
+            read_keyring("kitnet-ed", &account_id, &other),
             Err(Error::KeyStore(KeyStoreError::KeyNotFound(_)))
         ));
     }
@@ -478,7 +442,7 @@ mod tests {
             &credential_json(&other.to_string(), &other.public_key()),
         );
 
-        let error = from_keyring("kitnet-mismatch", account_id, &public_key).unwrap_err();
+        let error = read_keyring("kitnet-mismatch", &account_id, &public_key).unwrap_err();
         assert!(error.to_string().contains("Public key mismatch"), "{error}");
     }
 

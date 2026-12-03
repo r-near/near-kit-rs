@@ -78,8 +78,8 @@
 //! |---------|---------|---------|
 //! | `rpc` | yes | `Near`, `SigningNear`, the token clients and the HTTP transport (reqwest, except on WASI). Without it near-kit is an offline toolkit: types, signers, transaction building, NEP-413 |
 //! | `contracts` | no | `#[near_kit::contract]`. Without `rpc` it still generates the offline constructors and a client over any `Viewer` / `TxSender` |
-//! | `file-signer` | no | `signer::from_credentials`: keys from `~/.near-credentials` |
-//! | `keyring` | no | `signer::from_keyring`: keys from the system keyring |
+//! | `file-signer` | no | `signer::from_credentials`: keys from a near-cli credentials directory |
+//! | `keyring` | no | `signer::read_keyring`: keys from the system keyring |
 //! | `mnemonic` | no | BIP-39 seed phrases and SLIP-10 key derivation |
 //! | `tracing` | no | [`tracing`](https://docs.rs/tracing) spans and events for RPC calls and transactions |
 //! | `wasi-http` | no | A built-in `wasi:http` transport for `wasm32-wasip2` (implies `rpc`) |
