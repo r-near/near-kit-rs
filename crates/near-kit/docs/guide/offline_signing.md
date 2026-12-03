@@ -119,6 +119,39 @@ let call = FunctionCall::new("add_message")
 # Ok::<(), near_kit::transaction::CodecError>(())
 ```
 
+To hand the unsigned transaction to another program or machine for
+signing, build it with the nonce (`nonce + 1` from
+[`view_access_key`](crate::rpc::RpcClient::view_access_key)) and block
+hash, as above, and send its borsh bytes, base64-encoded for text. It
+decodes with `borsh::from_slice` on the other side:
+
+```rust
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use near_kit::protocol::{Action, Transaction};
+use near_kit::signer::SecretKey;
+use near_kit::*;
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let public_key = SecretKey::generate_ed25519().public_key();
+# let (nonce, block_hash) = (42, CryptoHash::ZERO);
+let tx = Transaction::new(
+    account!("alice.testnet"),
+    public_key,
+    nonce,
+    account!("bob.testnet"),
+    block_hash,
+    vec![Action::transfer(NearToken::from_near(1))],
+);
+let exported = STANDARD.encode(borsh::to_vec(&tx)?);
+
+// Where it gets signed:
+let tx: Transaction = borsh::from_slice(&STANDARD.decode(&exported)?)?;
+assert_eq!(tx.nonce, 42);
+# Ok(())
+# }
+```
+
 ## Keys you can't export
 
 `Transaction::sign` needs a [`SecretKey`](crate::signer::SecretKey). For a
