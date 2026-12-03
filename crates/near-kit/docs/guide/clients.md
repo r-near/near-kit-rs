@@ -199,8 +199,8 @@ query string or credentials.
 
 A proxy or a request timeout is configured on the HTTP client. Build a
 `reqwest::Client` and wrap it with
-[`ReqwestTransport::with_client`](crate::rpc::ReqwestTransport::with_client).
-[`near_kit::reqwest`](crate::reqwest) is the reqwest near-kit is built
+[`ReqwestTransport::with_client`][with_client].
+[`near_kit::reqwest`][reqwest] is the reqwest near-kit is built
 with, so the client's version always matches:
 
 ```rust
