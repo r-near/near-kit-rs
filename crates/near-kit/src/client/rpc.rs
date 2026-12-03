@@ -1591,21 +1591,28 @@ impl RpcClient {
     /// id at that height, with the contract as the sender, at
     /// [`TxExecutionStatus::None`]: [`RpcError::TransactionNotFound`] means
     /// there is no copy there. (At a wait level the node waits for an id it
-    /// hasn't seen and times out instead.) Wait on the copy you find with
-    /// another `tx_status`. Stop at the payload's expiry. A contract that must run a payload at most
-    /// once should still record a nonce.
+    /// hasn't seen and times out instead.) Wait on a copy you find with
+    /// another `tx_status`. A copy the contract refused has a failed
+    /// transaction outcome, and doesn't rule out an accepted copy at a later
+    /// height, so keep probing past it. Stop at the payload's expiry. A
+    /// contract that must run a payload at most once should still record a
+    /// nonce.
     ///
     /// ```rust,no_run
     /// use near_kit::Near;
     /// use near_kit::protocol::ExternalCall;
-    /// use near_kit::rpc::{Finality, FinalExecutionOutcome, RpcError, TxExecutionStatus};
+    /// use near_kit::rpc::{
+    ///     ExecutionStatus, Finality, FinalExecutionOutcome, RpcError, TxExecutionStatus,
+    /// };
     ///
+    /// /// The first accepted copy at `heights`, else the earliest refused one.
     /// async fn find_copy(
     ///     near: &Near,
     ///     call: &ExternalCall,
     ///     heights: std::ops::RangeInclusive<u64>,
     /// ) -> Result<Option<FinalExecutionOutcome>, RpcError> {
     ///     let rpc = near.rpc();
+    ///     let mut refused = None;
     ///     for height in heights {
     ///         // Probe a height only once it is final, so a miss is certain.
     ///         while rpc.block(Finality::Final).await?.header.height < height {
@@ -1614,14 +1621,20 @@ impl RpcClient {
     ///         let id = call.unique_id(height);
     ///         match rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::None).await {
     ///             Ok(_) => {
-    ///                 let copy = rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::Final);
-    ///                 return Ok(copy.await?.outcome);
+    ///                 let wait = rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::Final);
+    ///                 let Some(copy) = wait.await?.outcome else { continue };
+    ///                 match copy.transaction_outcome.outcome.status {
+    ///                     ExecutionStatus::Failure(_) | ExecutionStatus::InvalidTx(_) => {
+    ///                         refused.get_or_insert(copy);
+    ///                     }
+    ///                     _ => return Ok(Some(copy)),
+    ///                 }
     ///             }
     ///             Err(RpcError::TransactionNotFound(_)) => {}
     ///             Err(error) => return Err(error),
     ///         }
     ///     }
-    ///     Ok(None)
+    ///     Ok(refused)
     /// }
     /// ```
     ///
