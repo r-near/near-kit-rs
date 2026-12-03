@@ -539,7 +539,7 @@ pub struct near_kit::standards::FungibleTokenClient<C>
 impl<C: near_kit_primitives::backend::TxSender + core::clone::Clone> near_kit::standards::FungibleTokenClient<C>
 pub fn near_kit::standards::FungibleTokenClient<C>::storage_deposit(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, near_token::NearToken) -> near_kit_primitives::backend::Call<'static, C>
 pub fn near_kit::standards::FungibleTokenClient<C>::transfer(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, u128, core::option::Option<alloc::string::String>) -> near_kit_primitives::backend::Call<'static, C>
-pub fn near_kit::standards::FungibleTokenClient<C>::transfer_call(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, u128, impl core::convert::Into<alloc::string::String>) -> near_kit_primitives::backend::Call<'static, C>
+pub fn near_kit::standards::FungibleTokenClient<C>::transfer_call(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, u128, core::option::Option<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> near_kit_primitives::backend::Call<'static, C>
 impl<C: near_kit_primitives::backend::Viewer> near_kit::standards::FungibleTokenClient<C>
 pub async fn near_kit::standards::FungibleTokenClient<C>::balance_of(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<u128, near_kit_primitives::backend::ContractError<<C as near_kit_primitives::backend::Viewer>::ViewError>>
 pub async fn near_kit::standards::FungibleTokenClient<C>::is_registered(&self, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<bool, near_kit_primitives::backend::ContractError<<C as near_kit_primitives::backend::Viewer>::ViewError>>
@@ -616,7 +616,7 @@ pub fn near_kit::standards::NonFungibleToken::client<C>(C, near_account_id::acco
 pub struct near_kit::standards::NonFungibleTokenClient<C>
 impl<C: near_kit_primitives::backend::TxSender + core::clone::Clone> near_kit::standards::NonFungibleTokenClient<C>
 pub fn near_kit::standards::NonFungibleTokenClient<C>::transfer(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::AsRef<str>, core::option::Option<alloc::string::String>) -> near_kit_primitives::backend::Call<'static, C>
-pub fn near_kit::standards::NonFungibleTokenClient<C>::transfer_call(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::AsRef<str>, impl core::convert::Into<alloc::string::String>) -> near_kit_primitives::backend::Call<'static, C>
+pub fn near_kit::standards::NonFungibleTokenClient<C>::transfer_call(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::AsRef<str>, core::option::Option<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> near_kit_primitives::backend::Call<'static, C>
 pub fn near_kit::standards::NonFungibleTokenClient<C>::transfer_with_approval(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::AsRef<str>, u64) -> near_kit_primitives::backend::Call<'static, C>
 impl<C: near_kit_primitives::backend::Viewer> near_kit::standards::NonFungibleTokenClient<C>
 pub async fn near_kit::standards::NonFungibleTokenClient<C>::metadata(&self) -> core::result::Result<&near_kit::standards::NftContractMetadata, near_kit_primitives::backend::ContractError<<C as near_kit_primitives::backend::Viewer>::ViewError>>

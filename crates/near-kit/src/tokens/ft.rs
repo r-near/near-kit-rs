@@ -336,7 +336,9 @@ impl<C: TxSender + Clone> FungibleTokenClient<C> {
         )
     }
 
-    /// Transfer tokens with a callback to the receiver (ft_transfer_call).
+    /// Transfer tokens with a callback to the receiver (ft_transfer_call),
+    /// with an optional memo. `msg` is passed to the receiver's
+    /// `ft_on_transfer`.
     ///
     /// This calls `ft_on_transfer` on the receiver contract, allowing it to
     /// handle the tokens (e.g., for swaps, deposits, etc.).
@@ -360,7 +362,7 @@ impl<C: TxSender + Clone> FungibleTokenClient<C> {
     /// let token = alice.contract::<FungibleToken>(account!("wrap.near"));
     ///
     /// let outcome = token
-    ///     .transfer_call(account!("defi.near"), 1_000_000, r#"{"action":"deposit"}"#)
+    ///     .transfer_call(account!("defi.near"), 1_000_000, None, r#"{"action":"deposit"}"#)
     ///     .await?;
     /// // The amount the receiver kept, as a JSON string.
     /// let used: u128 = outcome.json::<String>()?.parse()?;
@@ -375,18 +377,23 @@ impl<C: TxSender + Clone> FungibleTokenClient<C> {
         &self,
         receiver_id: impl Into<AccountId>,
         amount: u128,
+        memo: Option<String>,
         msg: impl Into<String>,
     ) -> Call<'static, C> {
         let receiver_id = receiver_id.into();
         trace::debug!(contract = %self.contract_id, receiver = %receiver_id, "ft_transfer_call");
 
+        let mut args = json!({
+            "receiver_id": receiver_id,
+            "amount": amount.to_string(),
+            "msg": msg.into(),
+        });
+        if let Some(memo) = memo {
+            args["memo"] = memo.into();
+        }
         self.call(
             FunctionCall::new("ft_transfer_call")
-                .args(json!({
-                    "receiver_id": receiver_id,
-                    "amount": amount.to_string(),
-                    "msg": msg.into(),
-                }))
+                .args(args)
                 .deposit(NearToken::from_yoctonear(1))
                 .gas(Gas::from_tgas(100)),
         )
@@ -578,7 +585,7 @@ mod tests {
         assert_eq!(
             sent_call(
                 token
-                    .transfer_call(account!("defi.near"), 3, "msg")
+                    .transfer_call(account!("defi.near"), 3, None, "msg")
                     .await
                     .unwrap()
             ),
@@ -588,6 +595,16 @@ mod tests {
                 one_yocto,
                 100 * tgas
             )
+        );
+        assert_eq!(
+            sent_call(
+                token
+                    .transfer_call(account!("defi.near"), 3, Some("order 7".into()), "msg")
+                    .await
+                    .unwrap()
+            )
+            .1,
+            json!({"receiver_id": "defi.near", "amount": "3", "msg": "msg", "memo": "order 7"})
         );
         assert_eq!(
             sent_call(
