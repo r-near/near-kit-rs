@@ -76,8 +76,9 @@ pub fn near_kit_primitives::protocol::AccessKeyPermission::clone(&self) -> near_
 impl core::cmp::Eq for near_kit_primitives::protocol::AccessKeyPermission
 impl core::cmp::PartialEq for near_kit_primitives::protocol::AccessKeyPermission
 pub fn near_kit_primitives::protocol::AccessKeyPermission::eq(&self, &near_kit_primitives::protocol::AccessKeyPermission) -> bool
-impl core::convert::From<near_kit_primitives::rpc::AccessKeyPermissionView> for near_kit_primitives::protocol::AccessKeyPermission
-pub fn near_kit_primitives::protocol::AccessKeyPermission::from(near_kit_primitives::rpc::AccessKeyPermissionView) -> Self
+impl core::convert::TryFrom<near_kit_primitives::rpc::AccessKeyPermissionView> for near_kit_primitives::protocol::AccessKeyPermission
+pub type near_kit_primitives::protocol::AccessKeyPermission::Error = near_kit_primitives::protocol::ActionViewConversionError
+pub fn near_kit_primitives::protocol::AccessKeyPermission::try_from(near_kit_primitives::rpc::AccessKeyPermissionView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::protocol::AccessKeyPermission
 pub fn near_kit_primitives::protocol::AccessKeyPermission::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::AccessKeyPermission
@@ -251,6 +252,8 @@ pub fn near_kit_primitives::protocol::ActionErrorKind::deserialize<__D>(__D) -> 
 pub near_kit_primitives::protocol::ActionViewConversionError::DeployCodeUnavailable
 pub near_kit_primitives::protocol::ActionViewConversionError::DeployCodeUnavailable::code_hash: near_kit_primitives::CryptoHash
 pub near_kit_primitives::protocol::ActionViewConversionError::NestedDelegate
+pub near_kit_primitives::protocol::ActionViewConversionError::UnknownPermission
+pub near_kit_primitives::protocol::ActionViewConversionError::UnknownPermission::name: alloc::string::String
 impl core::clone::Clone for near_kit_primitives::protocol::ActionViewConversionError
 pub fn near_kit_primitives::protocol::ActionViewConversionError::clone(&self) -> near_kit_primitives::protocol::ActionViewConversionError
 impl core::cmp::Eq for near_kit_primitives::protocol::ActionViewConversionError
@@ -937,10 +940,12 @@ pub fn near_kit_primitives::protocol::AccessKey::clone(&self) -> near_kit_primit
 impl core::cmp::Eq for near_kit_primitives::protocol::AccessKey
 impl core::cmp::PartialEq for near_kit_primitives::protocol::AccessKey
 pub fn near_kit_primitives::protocol::AccessKey::eq(&self, &near_kit_primitives::protocol::AccessKey) -> bool
-impl core::convert::From<near_kit_primitives::rpc::AccessKeyDetails> for near_kit_primitives::protocol::AccessKey
-pub fn near_kit_primitives::protocol::AccessKey::from(near_kit_primitives::rpc::AccessKeyDetails) -> Self
-impl core::convert::From<near_kit_primitives::rpc::AccessKeyView> for near_kit_primitives::protocol::AccessKey
-pub fn near_kit_primitives::protocol::AccessKey::from(near_kit_primitives::rpc::AccessKeyView) -> Self
+impl core::convert::TryFrom<near_kit_primitives::rpc::AccessKeyDetails> for near_kit_primitives::protocol::AccessKey
+pub type near_kit_primitives::protocol::AccessKey::Error = near_kit_primitives::protocol::ActionViewConversionError
+pub fn near_kit_primitives::protocol::AccessKey::try_from(near_kit_primitives::rpc::AccessKeyDetails) -> core::result::Result<Self, Self::Error>
+impl core::convert::TryFrom<near_kit_primitives::rpc::AccessKeyView> for near_kit_primitives::protocol::AccessKey
+pub type near_kit_primitives::protocol::AccessKey::Error = near_kit_primitives::protocol::ActionViewConversionError
+pub fn near_kit_primitives::protocol::AccessKey::try_from(near_kit_primitives::rpc::AccessKeyView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::protocol::AccessKey
 pub fn near_kit_primitives::protocol::AccessKey::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::AccessKey
@@ -1607,16 +1612,20 @@ pub near_kit_primitives::rpc::AccessKeyPermissionView::GasKeyFunctionCall::balan
 pub near_kit_primitives::rpc::AccessKeyPermissionView::GasKeyFunctionCall::method_names: alloc::vec::Vec<alloc::string::String>
 pub near_kit_primitives::rpc::AccessKeyPermissionView::GasKeyFunctionCall::num_nonces: u16
 pub near_kit_primitives::rpc::AccessKeyPermissionView::GasKeyFunctionCall::receiver_id: near_account_id::account_id::AccountId
+#[non_exhaustive] pub near_kit_primitives::rpc::AccessKeyPermissionView::Unknown
+pub near_kit_primitives::rpc::AccessKeyPermissionView::Unknown::name: alloc::string::String
+pub near_kit_primitives::rpc::AccessKeyPermissionView::Unknown::raw: serde_json::value::Value
 impl core::clone::Clone for near_kit_primitives::rpc::AccessKeyPermissionView
 pub fn near_kit_primitives::rpc::AccessKeyPermissionView::clone(&self) -> near_kit_primitives::rpc::AccessKeyPermissionView
-impl core::convert::From<near_kit_primitives::rpc::AccessKeyPermissionView> for near_kit_primitives::protocol::AccessKeyPermission
-pub fn near_kit_primitives::protocol::AccessKeyPermission::from(near_kit_primitives::rpc::AccessKeyPermissionView) -> Self
+impl core::convert::TryFrom<near_kit_primitives::rpc::AccessKeyPermissionView> for near_kit_primitives::protocol::AccessKeyPermission
+pub type near_kit_primitives::protocol::AccessKeyPermission::Error = near_kit_primitives::protocol::ActionViewConversionError
+pub fn near_kit_primitives::protocol::AccessKeyPermission::try_from(near_kit_primitives::rpc::AccessKeyPermissionView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyPermissionView
 pub fn near_kit_primitives::rpc::AccessKeyPermissionView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyPermissionView
 pub fn near_kit_primitives::rpc::AccessKeyPermissionView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::AccessKeyPermissionView
-pub fn near_kit_primitives::rpc::AccessKeyPermissionView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn near_kit_primitives::rpc::AccessKeyPermissionView::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub enum near_kit_primitives::rpc::AccountContractView
 pub near_kit_primitives::rpc::AccountContractView::GlobalAccountId(near_account_id::account_id::AccountId)
 pub near_kit_primitives::rpc::AccountContractView::GlobalHash(near_kit_primitives::CryptoHash)
@@ -2006,8 +2015,9 @@ pub near_kit_primitives::rpc::AccessKeyDetails::nonce: u64
 pub near_kit_primitives::rpc::AccessKeyDetails::permission: near_kit_primitives::rpc::AccessKeyPermissionView
 impl core::clone::Clone for near_kit_primitives::rpc::AccessKeyDetails
 pub fn near_kit_primitives::rpc::AccessKeyDetails::clone(&self) -> near_kit_primitives::rpc::AccessKeyDetails
-impl core::convert::From<near_kit_primitives::rpc::AccessKeyDetails> for near_kit_primitives::protocol::AccessKey
-pub fn near_kit_primitives::protocol::AccessKey::from(near_kit_primitives::rpc::AccessKeyDetails) -> Self
+impl core::convert::TryFrom<near_kit_primitives::rpc::AccessKeyDetails> for near_kit_primitives::protocol::AccessKey
+pub type near_kit_primitives::protocol::AccessKey::Error = near_kit_primitives::protocol::ActionViewConversionError
+pub fn near_kit_primitives::protocol::AccessKey::try_from(near_kit_primitives::rpc::AccessKeyDetails) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyDetails
 pub fn near_kit_primitives::rpc::AccessKeyDetails::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyDetails
@@ -2045,8 +2055,9 @@ pub near_kit_primitives::rpc::AccessKeyView::nonce: u64
 pub near_kit_primitives::rpc::AccessKeyView::permission: near_kit_primitives::rpc::AccessKeyPermissionView
 impl core::clone::Clone for near_kit_primitives::rpc::AccessKeyView
 pub fn near_kit_primitives::rpc::AccessKeyView::clone(&self) -> near_kit_primitives::rpc::AccessKeyView
-impl core::convert::From<near_kit_primitives::rpc::AccessKeyView> for near_kit_primitives::protocol::AccessKey
-pub fn near_kit_primitives::protocol::AccessKey::from(near_kit_primitives::rpc::AccessKeyView) -> Self
+impl core::convert::TryFrom<near_kit_primitives::rpc::AccessKeyView> for near_kit_primitives::protocol::AccessKey
+pub type near_kit_primitives::protocol::AccessKey::Error = near_kit_primitives::protocol::ActionViewConversionError
+pub fn near_kit_primitives::protocol::AccessKey::try_from(near_kit_primitives::rpc::AccessKeyView) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for near_kit_primitives::rpc::AccessKeyView
 pub fn near_kit_primitives::rpc::AccessKeyView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl serde_core::ser::Serialize for near_kit_primitives::rpc::AccessKeyView

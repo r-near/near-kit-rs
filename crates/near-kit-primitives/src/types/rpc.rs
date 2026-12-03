@@ -189,7 +189,13 @@ pub struct AccessKeyDetails {
 }
 
 /// Access key permission from RPC.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+///
+/// nearcore writes a kind without fields as a bare string (`"FullAccess"`)
+/// and the others as an object with one key (`{"FunctionCall": {...}}`). A
+/// kind this version of near-kit doesn't know decodes as
+/// [`Unknown`](Self::Unknown), so one such key doesn't fail a whole key
+/// list; a known kind with a malformed body is still a decode error.
+#[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub enum AccessKeyPermissionView {
     /// Full access.
@@ -226,6 +232,114 @@ pub enum AccessKeyPermissionView {
         /// Number of nonces.
         num_nonces: u16,
     },
+    /// A permission kind this version of near-kit doesn't know, from a node
+    /// newer than it. Upgrading near-kit decodes it as its typed variant.
+    ///
+    /// near-kit treats such a key as unusable: it isn't full access, it
+    /// doesn't convert to an [`AccessKeyPermission`] (the conversion fails
+    /// with [`ActionViewConversionError::UnknownPermission`]), and near-kit's
+    /// client won't sign a transaction or delegate action with it.
+    #[non_exhaustive]
+    #[serde(untagged, serialize_with = "serialize_raw_permission")]
+    Unknown {
+        /// The kind's name: the bare string, or the object's one key.
+        name: String,
+        /// The permission's JSON as the node sent it, which is also what it
+        /// serializes to.
+        raw: serde_json::Value,
+    },
+}
+
+/// Writes an [`AccessKeyPermissionView::Unknown`] as the node sent it.
+fn serialize_raw_permission<S: serde::Serializer>(
+    _name: &String,
+    raw: &serde_json::Value,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    raw.serialize(serializer)
+}
+
+impl<'de> Deserialize<'de> for AccessKeyPermissionView {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+
+        /// The kinds this version knows, in the shape serde can derive.
+        #[derive(Deserialize)]
+        enum Known {
+            FullAccess,
+            FunctionCall {
+                allowance: Option<NearToken>,
+                receiver_id: AccountId,
+                method_names: Vec<String>,
+            },
+            GasKeyFunctionCall {
+                balance: NearToken,
+                num_nonces: u16,
+                allowance: Option<NearToken>,
+                receiver_id: AccountId,
+                method_names: Vec<String>,
+            },
+            GasKeyFullAccess {
+                balance: NearToken,
+                num_nonces: u16,
+            },
+        }
+        const KNOWN: [&str; 4] = [
+            "FullAccess",
+            "FunctionCall",
+            "GasKeyFunctionCall",
+            "GasKeyFullAccess",
+        ];
+
+        let raw = serde_json::Value::deserialize(deserializer)?;
+        let name = match &raw {
+            serde_json::Value::String(name) => name.clone(),
+            serde_json::Value::Object(map) if map.len() == 1 => {
+                map.keys().next().cloned().unwrap_or_default()
+            }
+            _ => {
+                return Err(D::Error::custom(format!(
+                    "expected an access key permission name or a one-key object, got {raw}"
+                )));
+            }
+        };
+        if !KNOWN.contains(&name.as_str()) {
+            crate::trace::warn!(%raw, "unrecognized access key permission from RPC, falling back to Unknown");
+            return Ok(Self::Unknown { name, raw });
+        }
+        Ok(match Known::deserialize(raw).map_err(D::Error::custom)? {
+            Known::FullAccess => Self::FullAccess,
+            Known::FunctionCall {
+                allowance,
+                receiver_id,
+                method_names,
+            } => Self::FunctionCall {
+                allowance,
+                receiver_id,
+                method_names,
+            },
+            Known::GasKeyFunctionCall {
+                balance,
+                num_nonces,
+                allowance,
+                receiver_id,
+                method_names,
+            } => Self::GasKeyFunctionCall {
+                balance,
+                num_nonces,
+                allowance,
+                receiver_id,
+                method_names,
+            },
+            Known::GasKeyFullAccess {
+                balance,
+                num_nonces,
+            } => Self::GasKeyFullAccess {
+                balance,
+                num_nonces,
+            },
+        })
+    }
 }
 
 /// Access key list from view_access_key_list RPC.
@@ -2196,9 +2310,13 @@ pub enum ActionView {
     },
 }
 
-impl From<AccessKeyPermissionView> for AccessKeyPermission {
-    fn from(view: AccessKeyPermissionView) -> Self {
-        match view {
+/// Fails with [`ActionViewConversionError::UnknownPermission`] for an
+/// [`Unknown`](AccessKeyPermissionView::Unknown) permission.
+impl TryFrom<AccessKeyPermissionView> for AccessKeyPermission {
+    type Error = ActionViewConversionError;
+
+    fn try_from(view: AccessKeyPermissionView) -> Result<Self, Self::Error> {
+        Ok(match view {
             AccessKeyPermissionView::FullAccess => Self::FullAccess,
             AccessKeyPermissionView::FunctionCall {
                 allowance,
@@ -2233,27 +2351,38 @@ impl From<AccessKeyPermissionView> for AccessKeyPermission {
                 balance,
                 num_nonces,
             }),
-        }
+            AccessKeyPermissionView::Unknown { name, .. } => {
+                return Err(ActionViewConversionError::UnknownPermission { name });
+            }
+        })
     }
 }
 
-impl From<AccessKeyDetails> for AccessKey {
-    fn from(view: AccessKeyDetails) -> Self {
-        Self {
+/// Fails with [`ActionViewConversionError::UnknownPermission`] for an
+/// [`Unknown`](AccessKeyPermissionView::Unknown) permission.
+impl TryFrom<AccessKeyDetails> for AccessKey {
+    type Error = ActionViewConversionError;
+
+    fn try_from(view: AccessKeyDetails) -> Result<Self, Self::Error> {
+        Ok(Self {
             nonce: view.nonce,
-            permission: view.permission.into(),
-        }
+            permission: view.permission.try_into()?,
+        })
     }
 }
 
 /// Drops the block metadata (`block_height` / `block_hash`) and keeps the
-/// nonce and permission.
-impl From<AccessKeyView> for AccessKey {
-    fn from(view: AccessKeyView) -> Self {
-        Self {
+/// nonce and permission. Fails with
+/// [`ActionViewConversionError::UnknownPermission`] for an
+/// [`Unknown`](AccessKeyPermissionView::Unknown) permission.
+impl TryFrom<AccessKeyView> for AccessKey {
+    type Error = ActionViewConversionError;
+
+    fn try_from(view: AccessKeyView) -> Result<Self, Self::Error> {
+        Ok(Self {
             nonce: view.nonce,
-            permission: view.permission.into(),
-        }
+            permission: view.permission.try_into()?,
+        })
     }
 }
 
@@ -2485,7 +2614,7 @@ impl TryFrom<ActionView> for Action {
                 access_key,
             } => Self::AddKey(AddKeyAction {
                 public_key,
-                access_key: access_key.into(),
+                access_key: access_key.try_into()?,
             }),
             ActionView::DeleteKey { public_key } => Self::DeleteKey(DeleteKeyAction { public_key }),
             ActionView::DeleteAccount { beneficiary_id } => {
@@ -4510,11 +4639,13 @@ mod tests {
         });
         assert_eq!(convert(json).unwrap(), expected);
 
-        let full: AccessKeyPermission = serde_json::from_value::<AccessKeyPermissionView>(
-            serde_json::json!({ "GasKeyFullAccess": { "balance": "1", "num_nonces": 2 } }),
+        let full = AccessKeyPermission::try_from(
+            serde_json::from_value::<AccessKeyPermissionView>(
+                serde_json::json!({ "GasKeyFullAccess": { "balance": "1", "num_nonces": 2 } }),
+            )
+            .unwrap(),
         )
-        .unwrap()
-        .into();
+        .unwrap();
         assert_eq!(
             full,
             AccessKeyPermission::GasKeyFullAccess(GasKeyInfo {
@@ -4522,10 +4653,11 @@ mod tests {
                 num_nonces: 2,
             })
         );
-        let full_access: AccessKeyPermission =
+        let full_access = AccessKeyPermission::try_from(
             serde_json::from_value::<AccessKeyPermissionView>(serde_json::json!("FullAccess"))
-                .unwrap()
-                .into();
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(full_access, AccessKeyPermission::FullAccess);
     }
 
@@ -4539,11 +4671,147 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            AccessKey::from(view),
+            AccessKey::try_from(view).unwrap(),
             AccessKey {
                 nonce: 5,
                 permission: AccessKeyPermission::FullAccess
             }
+        );
+    }
+
+    #[test]
+    fn key_list_decodes_a_permission_kind_from_a_newer_node_as_unknown() {
+        let new_kind = serde_json::json!({ "SomeNewKind": { "x": 1 } });
+        let json = serde_json::json!({
+            "keys": [
+                {
+                    "public_key": PK,
+                    "access_key": { "nonce": 1u64, "permission": "FullAccess" }
+                },
+                {
+                    "public_key": PK,
+                    "access_key": { "nonce": 2u64, "permission": { "FunctionCall": {
+                        "allowance": null, "receiver_id": "app.near", "method_names": []
+                    } } }
+                },
+                {
+                    "public_key": PK,
+                    "access_key": { "nonce": 3u64, "permission": new_kind }
+                }
+            ],
+            "block_height": 42u64,
+            "block_hash": "11111111111111111111111111111111"
+        });
+
+        let list: AccessKeyListView = serde_json::from_value(json.clone()).unwrap();
+        assert!(matches!(
+            list.keys[0].access_key.permission,
+            AccessKeyPermissionView::FullAccess
+        ));
+        assert!(matches!(
+            &list.keys[1].access_key.permission,
+            AccessKeyPermissionView::FunctionCall { receiver_id, .. } if receiver_id == "app.near"
+        ));
+        match &list.keys[2].access_key.permission {
+            AccessKeyPermissionView::Unknown { name, raw } => {
+                assert_eq!(name, "SomeNewKind");
+                assert_eq!(raw, &new_kind);
+            }
+            other => panic!("expected Unknown, got {other:?}"),
+        }
+
+        // The unknown key writes back as the node sent it.
+        assert_eq!(serde_json::to_value(&list).unwrap(), json);
+        // It never converts to a wire permission.
+        assert_eq!(
+            AccessKey::try_from(list.keys[2].access_key.clone()),
+            Err(ActionViewConversionError::UnknownPermission {
+                name: "SomeNewKind".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn unknown_permission_as_a_bare_string() {
+        let json = serde_json::json!("SomeNewFlag");
+        let permission: AccessKeyPermissionView = serde_json::from_value(json.clone()).unwrap();
+        match &permission {
+            AccessKeyPermissionView::Unknown { name, raw } => {
+                assert_eq!(name, "SomeNewFlag");
+                assert_eq!(raw, &json);
+            }
+            other => panic!("expected Unknown, got {other:?}"),
+        }
+        assert_eq!(serde_json::to_value(&permission).unwrap(), json);
+
+        let view: AccessKeyView = serde_json::from_value(serde_json::json!({
+            "nonce": 5_u64,
+            "permission": json,
+            "block_height": 1_u64,
+            "block_hash": "11111111111111111111111111111111"
+        }))
+        .unwrap();
+        assert!(matches!(
+            AccessKey::try_from(view),
+            Err(ActionViewConversionError::UnknownPermission { .. })
+        ));
+    }
+
+    #[test]
+    fn known_permission_with_a_bad_body_is_an_error_not_unknown() {
+        for json in [
+            serde_json::json!({ "FullAccess": { "x": 1 } }),
+            serde_json::json!({ "FunctionCall": { "receiver_id": 7 } }),
+            serde_json::json!("FunctionCall"),
+            serde_json::json!({ "GasKeyFunctionCall": { "balance": "1" } }),
+            serde_json::json!({ "GasKeyFullAccess": { "balance": "1", "num_nonces": "two" } }),
+            // Not a permission at all.
+            serde_json::json!(7),
+            serde_json::json!({}),
+            serde_json::json!({ "FullAccess": null, "SomeNewKind": null }),
+        ] {
+            assert!(
+                serde_json::from_value::<AccessKeyPermissionView>(json.clone()).is_err(),
+                "{json} decoded"
+            );
+        }
+    }
+
+    #[test]
+    fn known_permissions_round_trip() {
+        for json in [
+            serde_json::json!("FullAccess"),
+            serde_json::json!({ "FunctionCall": {
+                "allowance": "5", "receiver_id": "app.near", "method_names": ["a", "b"]
+            } }),
+            serde_json::json!({ "GasKeyFunctionCall": {
+                "balance": "1", "num_nonces": 2, "allowance": null,
+                "receiver_id": "app.near", "method_names": []
+            } }),
+            serde_json::json!({ "GasKeyFullAccess": { "balance": "1", "num_nonces": 2 } }),
+        ] {
+            let permission: AccessKeyPermissionView = serde_json::from_value(json.clone()).unwrap();
+            assert!(!matches!(
+                permission,
+                AccessKeyPermissionView::Unknown { .. }
+            ));
+            assert_eq!(serde_json::to_value(&permission).unwrap(), json);
+        }
+    }
+
+    #[test]
+    fn add_key_view_with_an_unknown_permission_decodes_but_does_not_convert() {
+        let json = serde_json::json!({ "AddKey": {
+            "public_key": PK,
+            "access_key": { "nonce": 0u64, "permission": { "SomeNewKind": { "x": 1 } } }
+        } });
+        let view: ActionView = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&view).unwrap(), json);
+        assert_eq!(
+            Action::try_from(view),
+            Err(ActionViewConversionError::UnknownPermission {
+                name: "SomeNewKind".to_string()
+            })
         );
     }
 

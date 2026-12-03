@@ -54,6 +54,16 @@ and `Hash`, and loses `#[non_exhaustive]`.
 | `access_keys: BTreeSet<near_kit::signer::PublicKeyHandle>` (field, `access_keys()`) | near-sdk's handle type. `with_access_key` still takes a near-kit `PublicKey` or `PublicKeyHandle` and stores an ML-DSA-65 key as its hash; `PublicKeyHandle::from(handle)` converts a stored one back to near-kit's |
 | A `UniversalStateInit` built through near-global-contracts or near-sdk passed to `Action::universal_state_init` | Unchanged; there is now one type |
 
+**An access key permission from a newer node decodes as `Unknown`.** A key
+list with one permission kind near-kit doesn't know no longer fails to
+decode: that key's permission is `AccessKeyPermissionView::Unknown { name,
+raw }`, which writes back as the node sent it. Such a key has no wire
+permission, so the conversions from the views can fail.
+
+| 0.34 | 0.35 |
+|---|---|
+| `AccessKey::from(view)`, `AccessKeyPermission::from(view)`, `view.into()` on an `AccessKeyView`, `AccessKeyDetails` or `AccessKeyPermissionView` | `AccessKey::try_from(view)?` (or `.try_into()?`), failing with `ActionViewConversionError::UnknownPermission { name }` for an `Unknown` permission |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**

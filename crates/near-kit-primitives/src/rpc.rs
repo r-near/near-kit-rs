@@ -45,6 +45,9 @@
 //!   the current one.
 //! - A [`ViewFunctionResult`] with raw bytes writes the node's byte array;
 //!   a decoded `ViewFunctionResult<T>` writes `T` as its `result`.
+//! - An access key permission of a kind near-kit doesn't know
+//!   ([`AccessKeyPermissionView::Unknown`], from a newer node) writes the
+//!   JSON the node sent.
 //! - The validators view doesn't serialize.
 //!
 //! The views are `#[non_exhaustive]`, and a field a new nearcore adds can
