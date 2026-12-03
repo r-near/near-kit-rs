@@ -179,6 +179,11 @@ same thing, or no users, are gone.
 | `Action::delegate_v2(signed)` | `Action::from(signed)` or `signed.into()`. Nodes reject `DelegateV2` from protocol 87 (nearcore 2.14); the type still decodes |
 | `TransactionNonceView` (`DelegateActionV2View::nonce`) | `TransactionNonce`, the same JSON; match `TransactionNonce::Nonce { nonce }` and `TransactionNonce::GasKeyNonce { nonce, nonce_index }` |
 | `TransactionNonce::from(view.nonce)` | `view.nonce` |
+| `ChainId` | `String` (or `&str`); it was any string. `ChainId::mainnet()` is `"mainnet"`, `ChainId::new(id)` is `id` |
+| `near.chain_id()` returning `&ChainId` | Returns `&str`; `near.chain_id().as_str()` is `near.chain_id()`, `.clone()` is `.to_owned()` |
+| `near.chain_id().is_mainnet()`, `.is_testnet()` | `near.chain_id() == "mainnet"`, `near.chain_id() == "testnet"` |
+| `Near::custom(url, ChainId::new(id))` | `Near::custom(url, id)`; it takes `impl Into<String>` |
+| `ChainId::from(sender.chain_id()).is_mainnet()` | `sender.chain_id() == "mainnet"` |
 
 # Upgrading from near-kit 0.33 to 0.34
 

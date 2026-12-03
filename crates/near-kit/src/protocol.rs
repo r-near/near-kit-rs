@@ -28,9 +28,6 @@ pub use near_kit_primitives::protocol::{
     StateInitError,
 };
 
-#[doc(inline)]
-pub use near_kit_primitives::protocol::ChainId;
-
 /// near-kit re-exports this from
 /// [`near-global-contracts`](https://crates.io/crates/near-global-contracts),
 /// as near-sdk does, so a state init passes between near-kit and contract code

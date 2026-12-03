@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::error::{Error, RpcError};
 use crate::trace;
-use crate::types::{AccountId, ChainId, CryptoHash, PublicKey};
+use crate::types::{AccountId, CryptoHash, PublicKey};
 
 use super::rpc::{METHOD_NOT_FOUND, RpcClient};
 
@@ -16,7 +16,7 @@ use super::rpc::{METHOD_NOT_FOUND, RpcClient};
 /// genesis hash its node reported, if it can report one.
 #[derive(Clone, Debug)]
 pub(super) struct Chain {
-    id: ChainId,
+    id: String,
     genesis: Option<CryptoHash>,
 }
 
@@ -56,7 +56,7 @@ impl GenesisHash {
     /// other failure is returned, and nothing is cached: a draw by chain id
     /// next to another client's draw by genesis hash, for one chain, could
     /// hand out a nonce twice.
-    pub(super) async fn chain(&self, rpc: &RpcClient, chain_id: &ChainId) -> Result<Chain, Error> {
+    pub(super) async fn chain(&self, rpc: &RpcClient, chain_id: &str) -> Result<Chain, Error> {
         let known = *self.lock();
         let genesis = match known {
             Some(genesis) => genesis,
@@ -77,7 +77,7 @@ impl GenesisHash {
             }
         };
         Ok(Chain {
-            id: chain_id.clone(),
+            id: chain_id.to_owned(),
             genesis: match genesis {
                 Genesis::Hash(hash) => Some(hash),
                 Genesis::Unsupported => None,
@@ -94,7 +94,7 @@ enum ChainKey {
     /// local sandboxes, say).
     Genesis(CryptoHash),
     /// The configured chain id, for a backend that can't report its genesis.
-    Id(ChainId),
+    Id(String),
 }
 
 /// One access key on one chain.
@@ -203,7 +203,7 @@ mod tests {
     /// A chain whose node reported genesis hash `[byte; 32]`.
     fn genesis(id: &str, byte: u8) -> Chain {
         Chain {
-            id: ChainId::new(id),
+            id: id.to_owned(),
             genesis: Some(CryptoHash::from_bytes([byte; 32])),
         }
     }
@@ -211,7 +211,7 @@ mod tests {
     /// A chain known only by its id: its backend has no `status`.
     fn by_id(id: &str) -> Chain {
         Chain {
-            id: ChainId::new(id),
+            id: id.to_owned(),
             genesis: None,
         }
     }

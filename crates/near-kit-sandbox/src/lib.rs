@@ -102,7 +102,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use near_kit::AccountIdRef;
-use near_kit::protocol::ChainId;
 use near_kit::rpc::{ReqwestTransport, RpcClient, RpcError};
 use near_kit::signer::{InMemorySigner, SecretKey, Signer};
 use near_kit::{AccountId, Error, Near, NearToken, SigningNear};
@@ -207,7 +206,7 @@ struct NearSandbox {
 
 impl NearSandbox {
     /// The image for `version`, unless `NEAR_SANDBOX_IMAGE` names another.
-    fn new(version: &str, root_account: &AccountId, chain_id: Option<&ChainId>) -> Self {
+    fn new(version: &str, root_account: &AccountId, chain_id: Option<&str>) -> Self {
         let image = std::env::var("NEAR_SANDBOX_IMAGE").ok();
         let (image_name, tag) = match image.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
             None => (DEFAULT_IMAGE, version),
@@ -541,7 +540,7 @@ fn with_amount(mut account: serde_json::Value, balance: NearToken) -> serde_json
 pub struct SandboxBuilder {
     version: Option<String>,
     root_account: Option<AccountId>,
-    chain_id: Option<ChainId>,
+    chain_id: Option<String>,
     construction_error: Option<SandboxError>,
 }
 
@@ -558,7 +557,7 @@ impl SandboxBuilder {
         info!(
             version = %version,
             root_account = %root_account,
-            chain_id = chain_id.as_ref().map(ChainId::as_str).unwrap_or("(default)"),
+            chain_id = chain_id.as_deref().unwrap_or("(default)"),
             "Starting sandbox container"
         );
 
@@ -566,7 +565,7 @@ impl SandboxBuilder {
             .parse()
             .expect("SANDBOX_ROOT_SECRET_KEY is a valid ed25519 key");
         let root_signer = Arc::new(InMemorySigner::new(&root_account, root_key));
-        let image = NearSandbox::new(&version, &root_account, chain_id.as_ref());
+        let image = NearSandbox::new(&version, &root_account, chain_id.as_deref());
         // No idle connections are kept, so each request opens its connection
         // on the calling tokio runtime. A pooled connection is driven by a task
         // on the runtime that opened it, and the shared sandbox serves tests
@@ -606,7 +605,7 @@ impl SandboxBuilder {
 
         info!(rpc_url = %rpc_url, "Sandbox container ready");
 
-        let near = Near::custom(rpc_url, chain_id.unwrap_or_else(|| ChainId::new("sandbox")))
+        let near = Near::custom(rpc_url, chain_id.unwrap_or_else(|| "sandbox".to_owned()))
             .transport(ReqwestTransport::with_client(client))
             .build();
 
@@ -659,7 +658,7 @@ impl SandboxBuilder {
             self.construction_error
                 .get_or_insert(SandboxError::UnsupportedChainId(chain_id));
         } else {
-            self.chain_id = Some(ChainId::new(chain_id));
+            self.chain_id = Some(chain_id);
         }
         self
     }
@@ -773,10 +772,7 @@ mod tests {
     fn chain_id_custom_is_accepted() {
         let builder = Sandbox::builder().chain_id("localnet");
         assert!(builder.construction_error.is_none());
-        assert_eq!(
-            builder.chain_id.as_ref().map(ChainId::as_str),
-            Some("localnet")
-        );
+        assert_eq!(builder.chain_id.as_deref(), Some("localnet"));
     }
 
     /// Records every JSON-RPC request and answers each with `{}`, as the

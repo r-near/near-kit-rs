@@ -11,7 +11,6 @@ mod hash;
 mod hd;
 mod key;
 pub mod nep413;
-mod network;
 mod rpc;
 mod rpc_extra;
 mod signer;
@@ -42,7 +41,6 @@ pub use error::{
 pub use external_call::{EXTERNAL_CALL_METHOD, ExternalCall};
 pub use hash::CryptoHash;
 pub use key::{KeyType, PublicKey, PublicKeyHandle, SecretKey, Signature};
-pub use network::ChainId;
 pub use rpc::CheckedOutcome;
 pub use rpc::{
     AccessKeyDetails, AccessKeyInfoView, AccessKeyListView, AccessKeyPermissionView, AccessKeyView,

@@ -8,7 +8,7 @@ use crate::error::RpcError;
 use serde::de::DeserializeOwned;
 
 use crate::View;
-use crate::types::{AccountId, AccountIdRef, BlockReference, ChainId, ViewFunctionResult};
+use crate::types::{AccountId, AccountIdRef, BlockReference, ViewFunctionResult};
 
 use super::endpoint::RpcEndpoint;
 use super::nonce_manager::GenesisHash;
@@ -56,7 +56,7 @@ const DEFAULT_MAX_NONCE_RETRIES: u32 = 3;
 #[derive(Clone)]
 pub struct Near {
     pub(super) rpc: Arc<RpcClient>,
-    chain_id: ChainId,
+    chain_id: String,
     pub(super) max_nonce_retries: u32,
     /// The node's genesis hash, which keys cached nonces; fetched on the first
     /// nonce draw and shared by clones.
@@ -66,12 +66,12 @@ pub struct Near {
 impl Near {
     /// Create a builder for mainnet.
     pub fn mainnet() -> NearBuilder {
-        NearBuilder::new("https://free.rpc.fastnear.com", ChainId::mainnet())
+        NearBuilder::new("https://free.rpc.fastnear.com", "mainnet".to_owned())
     }
 
     /// Create a builder for testnet.
     pub fn testnet() -> NearBuilder {
-        NearBuilder::new("https://test.rpc.fastnear.com", ChainId::testnet())
+        NearBuilder::new("https://test.rpc.fastnear.com", "testnet".to_owned())
     }
 
     /// Create a builder with a custom RPC endpoint and chain ID.
@@ -111,7 +111,7 @@ impl Near {
     /// )
     /// .build();
     /// ```
-    pub fn custom(rpc: impl Into<RpcEndpoint>, chain_id: impl Into<ChainId>) -> NearBuilder {
+    pub fn custom(rpc: impl Into<RpcEndpoint>, chain_id: impl Into<String>) -> NearBuilder {
         NearBuilder::new(rpc, chain_id.into())
     }
 
@@ -120,8 +120,11 @@ impl Near {
         &self.rpc
     }
 
-    /// Get the chain ID this client is connected to.
-    pub fn chain_id(&self) -> &ChainId {
+    /// The chain ID this client was built with, such as `"mainnet"`.
+    ///
+    /// Compare it as a string: `near.chain_id() == "mainnet"`. Nothing
+    /// checks it against the RPC node.
+    pub fn chain_id(&self) -> &str {
         &self.chain_id
     }
 
@@ -383,13 +386,13 @@ pub struct NearBuilder {
     /// `wasi-http`, that default reports a non-retryable transport error.
     transport: Option<Arc<dyn RpcTransport>>,
     retry_config: RetryConfig,
-    chain_id: ChainId,
+    chain_id: String,
     max_nonce_retries: u32,
 }
 
 impl NearBuilder {
     /// Create a new builder for the given primary endpoint.
-    fn new(rpc: impl Into<RpcEndpoint>, chain_id: ChainId) -> Self {
+    fn new(rpc: impl Into<RpcEndpoint>, chain_id: String) -> Self {
         Self {
             endpoint: rpc.into(),
             fallbacks: Vec::new(),
@@ -517,21 +520,21 @@ mod tests {
 
     #[test]
     fn test_near_mainnet_and_testnet_builders() {
-        assert!(Near::mainnet().build().chain_id().is_mainnet());
-        assert!(Near::testnet().build().chain_id().is_testnet());
+        assert_eq!(Near::mainnet().build().chain_id(), "mainnet");
+        assert_eq!(Near::testnet().build().chain_id(), "testnet");
     }
 
     #[test]
     fn test_near_custom_builder() {
         let near = Near::custom("https://custom-rpc.example.com", "mainnet").build();
         assert_eq!(near.rpc().url(), "https://custom-rpc.example.com");
-        assert!(near.chain_id().is_mainnet());
+        assert_eq!(near.chain_id(), "mainnet");
     }
 
     #[test]
-    fn test_near_custom_builder_with_chain_id_type() {
-        let near = Near::custom("https://rpc.example.com", ChainId::testnet()).build();
-        assert!(near.chain_id().is_testnet());
+    fn test_near_custom_builder_with_an_owned_chain_id() {
+        let near = Near::custom("https://rpc.example.com", String::from("testnet")).build();
+        assert_eq!(near.chain_id(), "testnet");
     }
 
     #[test]

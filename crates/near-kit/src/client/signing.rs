@@ -435,7 +435,7 @@ impl<W: WaitLevel> crate::TxSender for SigningNear<W> {
     }
 
     fn chain_id(&self) -> &str {
-        self.near.chain_id().as_str()
+        self.near.chain_id()
     }
 
     fn send(
@@ -498,7 +498,7 @@ mod tests {
                 .public_key()
                 .clone()
         );
-        assert!(alice.near().chain_id().is_testnet());
+        assert_eq!(alice.near().chain_id(), "testnet");
     }
 
     #[test]

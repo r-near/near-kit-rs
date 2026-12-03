@@ -8,9 +8,9 @@ use crate::trace::{self, Instrument};
 
 use crate::error::{Error, OutcomeError, RpcError};
 use crate::types::{
-    AccessKeyPermissionView, AccountId, Action, BlockReference, ChainId, CryptoHash,
-    DelegateAction, Finality, NonDelegateAction, PublicKey, SignedDelegateAction,
-    SignedTransaction, SignedTransactionV1, Transaction, VersionedDelegateActionPayload, WaitLevel,
+    AccessKeyPermissionView, AccountId, Action, BlockReference, CryptoHash, DelegateAction,
+    Finality, NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction,
+    SignedTransactionV1, Transaction, VersionedDelegateActionPayload, WaitLevel,
 };
 
 use super::near::Near;
@@ -145,7 +145,7 @@ pub struct DelegateOptions {
 /// state in the public API.
 pub(crate) struct PreparedTransaction {
     rpc: Arc<RpcClient>,
-    chain_id: ChainId,
+    chain_id: String,
     genesis: Arc<GenesisHash>,
     signer: Arc<dyn Signer>,
     receiver_id: AccountId,
@@ -202,7 +202,7 @@ impl PreparedTransaction {
         }
         Ok(Self {
             rpc: near.rpc.clone(),
-            chain_id: near.chain_id().clone(),
+            chain_id: near.chain_id().to_owned(),
             genesis: near.genesis.clone(),
             signer,
             receiver_id,
