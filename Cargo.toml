@@ -48,7 +48,7 @@ sha2 = "0.11"
 sha3 = "0.12"
 # ML-DSA-65 (FIPS 204), proved in Lean to never panic and to match the standard;
 # no_std, no alloc, no unsafe.
-ml-dsa-lean = "0.2.1"
+ml-dsa-lean = "0.2.2"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 bip39 = "3"
 hmac = "0.13"
