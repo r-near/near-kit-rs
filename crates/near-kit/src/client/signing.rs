@@ -430,13 +430,13 @@ impl<W: WaitLevel> SigningNear<W> {
     ///
     /// To sign with a nonce and block hash you already have, without the
     /// network, build the [`Transaction`](crate::protocol::Transaction)
-    /// yourself and sign its hash with the signer's key. This works for any
+    /// yourself and sign it with the signer's key. This works for any
     /// [`Signer`](crate::signer::Signer), including keys you can't export:
     ///
     /// ```rust,no_run
     /// # use near_kit::*;
     /// # use near_kit::protocol::{Action, Transaction};
-    /// # use near_kit::signer::Signer;
+    /// # use near_kit::signer::{SignRequest, Signer};
     /// # async fn example(alice: SigningNear, nonce: u64, block_hash: CryptoHash) -> Result<(), Error> {
     /// let signer = alice.signer();
     /// // Claim the key once: a rotating signer hands out a different key per call.
@@ -449,7 +449,8 @@ impl<W: WaitLevel> SigningNear<W> {
     ///     block_hash,
     ///     vec![Action::transfer(NearToken::from_near(1))],
     /// );
-    /// let signature = key.sign(tx.get_hash().as_bytes()).await?;
+    /// // Signs `tx.get_hash()`; a backend that overrides `sign_request` also sees the transaction.
+    /// let signature = key.sign_request(SignRequest::Transaction(&tx)).await?;
     /// let signed = tx.into_signed(signature);
     /// # Ok(())
     /// # }

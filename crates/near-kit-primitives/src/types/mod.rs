@@ -63,7 +63,7 @@ pub use rpc_extra::{
     CurrentEpochValidatorInfo, EpochValidatorInfo, NextEpochValidatorInfo, ValidatorKickoutReason,
     ValidatorKickoutView,
 };
-pub use signer::{InMemorySigner, RotatingSigner, Signer, SigningBackend, SigningKey};
+pub use signer::{InMemorySigner, RotatingSigner, SignRequest, Signer, SigningBackend, SigningKey};
 pub use transaction::{
     Nonce, NonceIndex, NonceMode, SignedTransaction, SignedTransactionV1, Transaction,
     TransactionNonce, TransactionV1, VersionedTransaction,

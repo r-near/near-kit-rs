@@ -34,7 +34,8 @@ pub use crate::client::{from_env, from_env_vars};
 pub use crate::error::KeyStoreError;
 #[doc(inline)]
 pub use near_kit_primitives::signer::{
-    InMemorySigner, ParseKeyError, RotatingSigner, Signer, SignerError, SigningBackend, SigningKey,
+    InMemorySigner, ParseKeyError, RotatingSigner, SignRequest, Signer, SignerError,
+    SigningBackend, SigningKey,
 };
 #[doc(inline)]
 pub use near_kit_primitives::signer::{KeyType, PublicKey, PublicKeyHandle, SecretKey, Signature};

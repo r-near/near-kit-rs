@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::error::SignerError;
 use crate::types::nep413::{self, SignMessageParams, SignedMessage};
-use crate::types::{AccountId, KeyType, PublicKey, SecretKey, Signature};
+use crate::types::{
+    AccountId, CryptoHash, DelegateAction, KeyType, PublicKey, SecretKey, Signature, Transaction,
+};
 
 /// Trait for signing transactions: an account and the keys it signs with.
 ///
@@ -161,6 +163,40 @@ impl SigningKey {
         self.backend.sign(message).await
     }
 
+    /// Sign a transaction, a delegate action or a NEP-413 message, handing
+    /// the backend the whole payload rather than its hash.
+    ///
+    /// This is how near-kit signs everything it sends. An in-memory key,
+    /// and any backend that doesn't override
+    /// [`SigningBackend::sign_request`], signs [`SignRequest::hash`]; a
+    /// hardware wallet gets the payload so it can show it before signing.
+    ///
+    /// ```rust
+    /// use near_kit_primitives::protocol::{Action, Transaction};
+    /// use near_kit_primitives::signer::{SecretKey, SignRequest, SigningKey};
+    /// use near_kit_primitives::{CryptoHash, NearToken, account};
+    ///
+    /// # async fn example() -> Result<(), near_kit_primitives::signer::SignerError> {
+    /// let secret = SecretKey::generate_ed25519();
+    /// let key = SigningKey::new(secret.clone());
+    /// let tx = Transaction::new(
+    ///     account!("alice.near"),
+    ///     secret.public_key(),
+    ///     1,
+    ///     account!("bob.near"),
+    ///     CryptoHash::ZERO,
+    ///     vec![Action::transfer(NearToken::from_near(1))],
+    /// );
+    /// let signature = key.sign_request(SignRequest::Transaction(&tx)).await?;
+    /// let signed = tx.into_signed(signature);
+    /// # let _ = signed;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn sign_request(&self, request: SignRequest<'_>) -> Result<Signature, SignerError> {
+        self.backend.sign_request(request).await
+    }
+
     /// Sign a NEP-413 message for off-chain authentication (see
     /// [`nep413`](crate::standards::nep413) for an example).
     ///
@@ -173,8 +209,7 @@ impl SigningKey {
         account_id: &AccountId,
         params: &SignMessageParams,
     ) -> Result<SignedMessage, SignerError> {
-        let hash = nep413::hash_message(params);
-        let signature = self.sign(hash.as_bytes()).await?;
+        let signature = self.sign_request(SignRequest::Nep413(params)).await?;
 
         Ok(SignedMessage {
             account_id: account_id.clone(),
@@ -193,11 +228,49 @@ impl std::fmt::Debug for SigningKey {
     }
 }
 
+/// What a [`SigningKey`] is asked to sign, passed whole to
+/// [`SigningBackend::sign_request`].
+///
+/// Each payload has the hash an ordinary key signs ([`hash`](Self::hash)).
+/// A backend that must see what it signs, such as a hardware wallet that
+/// shows the transaction on its screen, reads the payload instead. New
+/// kinds of payload may be added, so a backend that matches on it signs the
+/// [`hash`](Self::hash) of any kind it doesn't handle.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum SignRequest<'a> {
+    /// An unsigned (V0) transaction. Signed over
+    /// [`Transaction::get_hash`], the SHA-256 of its borsh bytes.
+    Transaction(&'a Transaction),
+    /// A NEP-366 delegate action for a meta-transaction. Signed over
+    /// [`DelegateAction::get_hash`], under the NEP-461 prefix.
+    DelegateAction(&'a DelegateAction),
+    /// A NEP-413 message. Signed over [`nep413::hash_message`].
+    Nep413(&'a SignMessageParams),
+}
+
+impl SignRequest<'_> {
+    /// The 32-byte hash an ordinary key signs for this payload.
+    pub fn hash(&self) -> CryptoHash {
+        match self {
+            Self::Transaction(tx) => tx.get_hash(),
+            Self::DelegateAction(action) => action.get_hash(),
+            Self::Nep413(params) => nep413::hash_message(params),
+        }
+    }
+}
+
 /// Asynchronous backend for a [`SigningKey`].
 ///
 /// Implement this trait to integrate a hardware wallet, HSM, cloud KMS, or
 /// another service that signs asynchronously. Pass the implementation and its
 /// corresponding public key to [`SigningKey::from_backend`].
+///
+/// near-kit signs transactions, delegate actions and NEP-413 messages
+/// through [`sign_request`](Self::sign_request), which by default signs the
+/// payload's [hash](SignRequest::hash) with [`sign`](Self::sign). Override
+/// it when the signer needs the payload itself, as a hardware wallet that
+/// shows it to the user does.
 pub trait SigningBackend: crate::platform::MaybeSend + crate::platform::MaybeSync {
     /// Sign `message` with the private key corresponding to the public key
     /// supplied to [`SigningKey::from_backend`].
@@ -214,6 +287,38 @@ pub trait SigningBackend: crate::platform::MaybeSend + crate::platform::MaybeSyn
         &'a self,
         message: &'a [u8],
     ) -> impl Future<Output = Result<Signature, SignerError>> + 'a;
+
+    /// Sign a transaction, delegate action or NEP-413 message. The default
+    /// signs [`request.hash()`](SignRequest::hash) with
+    /// [`sign`](Self::sign).
+    ///
+    /// [`SignRequest`] is `#[non_exhaustive]`: an override must handle
+    /// kinds it doesn't know by falling back to
+    /// `self.sign(request.hash().as_bytes())`, as the default does, so that
+    /// a new kind of payload keeps signing.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    fn sign_request<'a>(
+        &'a self,
+        request: SignRequest<'a>,
+    ) -> impl Future<Output = Result<Signature, SignerError>> + Send + 'a {
+        async move { self.sign(request.hash().as_bytes()).await }
+    }
+
+    /// Sign a transaction, delegate action or NEP-413 message. The default
+    /// signs [`request.hash()`](SignRequest::hash) with
+    /// [`sign`](Self::sign).
+    ///
+    /// [`SignRequest`] is `#[non_exhaustive]`: an override must handle
+    /// kinds it doesn't know by falling back to
+    /// `self.sign(request.hash().as_bytes())`, as the default does, so that
+    /// a new kind of payload keeps signing.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn sign_request<'a>(
+        &'a self,
+        request: SignRequest<'a>,
+    ) -> impl Future<Output = Result<Signature, SignerError>> + 'a {
+        async move { self.sign(request.hash().as_bytes()).await }
+    }
 }
 
 /// Object-safe adapter kept private so public backends can use `async fn`
@@ -222,6 +327,11 @@ trait ErasedSigningBackend: crate::platform::MaybeSend + crate::platform::MaybeS
     fn sign<'a>(
         &'a self,
         message: &'a [u8],
+    ) -> crate::platform::BoxFuture<'a, Result<Signature, SignerError>>;
+
+    fn sign_request<'a>(
+        &'a self,
+        request: SignRequest<'a>,
     ) -> crate::platform::BoxFuture<'a, Result<Signature, SignerError>>;
 }
 
@@ -233,6 +343,13 @@ impl<B: SigningBackend> ErasedSigningBackend for BackendAdapter<B> {
         message: &'a [u8],
     ) -> crate::platform::BoxFuture<'a, Result<Signature, SignerError>> {
         Box::pin(self.0.sign(message))
+    }
+
+    fn sign_request<'a>(
+        &'a self,
+        request: SignRequest<'a>,
+    ) -> crate::platform::BoxFuture<'a, Result<Signature, SignerError>> {
+        Box::pin(self.0.sign_request(request))
     }
 }
 

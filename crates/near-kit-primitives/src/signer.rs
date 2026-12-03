@@ -5,5 +5,7 @@
 //! `near-kit`; everything here does local cryptography only.
 
 pub use crate::error::{ParseKeyError, SignerError};
-pub use crate::types::{InMemorySigner, RotatingSigner, Signer, SigningBackend, SigningKey};
+pub use crate::types::{
+    InMemorySigner, RotatingSigner, SignRequest, Signer, SigningBackend, SigningKey,
+};
 pub use crate::types::{KeyType, PublicKey, PublicKeyHandle, SecretKey, Signature};

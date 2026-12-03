@@ -367,10 +367,17 @@ let treasury = Near::mainnet().build().with_signer(signer);
 # }
 ```
 
-The messages near-kit passes to a backend are 32-byte hashes: of a
+The messages near-kit passes to `sign` are 32-byte hashes: of a
 transaction, a delegate action or a NEP-413 payload. Sign them as they
 are; a backend that hashes them again produces signatures the chain
-rejects. near-kit calls `key` once per transaction and uses the returned
+rejects. A backend that must see what it signs, as a hardware wallet
+that shows it to the user does, also implements
+[`sign_request`](crate::signer::SigningBackend::sign_request): near-kit
+calls it with the whole [`SignRequest`](crate::signer::SignRequest) (the
+transaction, delegate action or NEP-413 parameters), and its default
+signs `request.hash()` with `sign`. `SignRequest` is non-exhaustive, so
+an override signs `request.hash()` with `sign` for kinds it doesn't
+handle. near-kit calls `key` once per transaction and uses the returned
 key's public key for the nonce, the transaction and the signature, so a
 signer that rotates keys can return a different `SigningKey` from each
 call. `public_key` reports the key the next `key` call would return, and

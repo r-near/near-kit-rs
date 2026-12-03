@@ -123,14 +123,15 @@ let call = FunctionCall::new("add_message")
 
 `Transaction::sign` needs a [`SecretKey`](crate::signer::SecretKey). For a
 hardware wallet, an HSM or a remote signing service, sign the transaction
-hash and attach the signature with
+through the key's [`sign_request`](crate::signer::SigningKey::sign_request)
+and attach the signature with
 [`into_signed`](crate::protocol::Transaction::into_signed). Through a
 [`Signer`](crate::signer::Signer), claim the key once, since a rotating
 signer hands out a different key on each call:
 
 ```rust,no_run
 use near_kit::protocol::{Action, SignedTransaction, Transaction};
-use near_kit::signer::Signer;
+use near_kit::signer::{SignRequest, Signer};
 use near_kit::*;
 
 async fn sign_with(
@@ -147,7 +148,8 @@ async fn sign_with(
         block_hash,
         vec![Action::transfer(NearToken::from_near(1))],
     );
-    let signature = key.sign(tx.get_hash().as_bytes()).await?;
+    // Signs `tx.get_hash()`; a backend that overrides `sign_request` also sees the transaction.
+    let signature = key.sign_request(SignRequest::Transaction(&tx)).await?;
     Ok(tx.into_signed(signature))
 }
 ```
@@ -157,8 +159,9 @@ a `Signer` with [`SigningKey::from_backend`](crate::signer::SigningKey::from_bac
 so that `SigningNear` uses it for ordinary sends too.
 
 Delegate actions work the same way: build a
-[`DelegateAction`](crate::protocol::DelegateAction), sign
-[`get_hash`](crate::protocol::DelegateAction::get_hash), and call
+[`DelegateAction`](crate::protocol::DelegateAction), sign it with
+`SignRequest::DelegateAction` (its
+[`get_hash`](crate::protocol::DelegateAction::get_hash)), and call
 [`into_signed`](crate::protocol::DelegateAction::into_signed).
 [`SigningNear::sign_delegate`](crate::SigningNear::sign_delegate) also
 makes no RPC calls when its `DelegateOptions` set both `nonce` and

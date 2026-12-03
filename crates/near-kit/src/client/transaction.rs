@@ -16,7 +16,7 @@ use crate::types::{
 use super::near::Near;
 use super::nonce_manager::{Chain, GenesisHash, NonceManager, no_next_nonce};
 use super::rpc::RpcClient;
-use crate::types::{Signer, SigningKey};
+use crate::types::{SignRequest, Signer, SigningKey};
 
 /// Global nonce manager shared across all signing clients, keyed by the
 /// chain's genesis hash, account and public key, so clients for one chain
@@ -322,7 +322,9 @@ impl PreparedTransaction {
         key: &SigningKey,
     ) -> Result<(SignedTransaction, CryptoHash), Error> {
         let tx_hash = transaction.get_hash();
-        let signature = key.sign(tx_hash.as_bytes()).await?;
+        let signature = key
+            .sign_request(SignRequest::Transaction(&transaction))
+            .await?;
         Ok((transaction.into_signed(signature), tx_hash))
     }
 
@@ -557,8 +559,9 @@ impl PreparedTransaction {
             public_key: public_key.clone(),
         };
 
-        let hash = delegate_action.get_hash();
-        let signature = key.sign(hash.as_bytes()).await?;
+        let signature = key
+            .sign_request(SignRequest::DelegateAction(&delegate_action))
+            .await?;
 
         Ok(delegate_action.into_signed(signature))
     }
@@ -1377,6 +1380,146 @@ mod tests {
         }
     }
 
+    /// What a [`PayloadRecorder`] was asked to sign.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Recorded {
+        Transaction(crate::protocol::Transaction),
+        Delegate(DelegateAction),
+        Nep413(crate::standards::nep413::SignMessageParams),
+    }
+
+    /// A backend that refuses raw hashes, as a hardware wallet may, and records the
+    /// payloads `sign_request` gets.
+    struct PayloadRecorder {
+        secret: SecretKey,
+        seen: Arc<Mutex<Vec<Recorded>>>,
+    }
+
+    impl crate::signer::SigningBackend for PayloadRecorder {
+        async fn sign(
+            &self,
+            _message: &[u8],
+        ) -> Result<crate::signer::Signature, crate::signer::SignerError> {
+            Err(crate::signer::SignerError::SigningFailed(
+                "asked for a raw hash".into(),
+            ))
+        }
+
+        async fn sign_request(
+            &self,
+            request: SignRequest<'_>,
+        ) -> Result<crate::signer::Signature, crate::signer::SignerError> {
+            let recorded = match request {
+                SignRequest::Transaction(tx) => Recorded::Transaction(tx.clone()),
+                SignRequest::DelegateAction(d) => Recorded::Delegate(d.clone()),
+                SignRequest::Nep413(p) => Recorded::Nep413(p.clone()),
+                other => panic!("unexpected request {other:?}"),
+            };
+            self.seen.lock().unwrap().push(recorded);
+            Ok(self.secret.sign(request.hash().as_bytes()))
+        }
+    }
+
+    struct BackendSigner {
+        account_id: AccountId,
+        key: SigningKey,
+    }
+
+    impl Signer for BackendSigner {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn key(&self) -> SigningKey {
+            self.key.clone()
+        }
+        fn public_key(&self) -> crate::signer::PublicKey {
+            self.key.public_key().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn signing_near_hands_backends_whole_payloads() {
+        let secret = SecretKey::generate_ed25519();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let signer = BackendSigner {
+            account_id: account!("alice.testnet"),
+            key: SigningKey::from_backend(
+                secret.public_key(),
+                PayloadRecorder {
+                    secret: secret.clone(),
+                    seen: seen.clone(),
+                },
+            ),
+        };
+        let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
+        let alice = signing_via(
+            "http://127.0.0.1:3030",
+            "payloads",
+            transport.clone(),
+            signer,
+        );
+
+        // Sent transaction.
+        alice
+            .wait_until::<Submitted>()
+            .transaction(account!("bob.testnet"))
+            .add_action(Action::transfer(NearToken::from_yoctonear(1)))
+            .await
+            .unwrap();
+        let sent = SignedTransaction::from_base64(&transport.sent.lock().unwrap()[0]).unwrap();
+        assert_eq!(
+            seen.lock().unwrap()[0],
+            Recorded::Transaction(sent.transaction.clone())
+        );
+        assert!(
+            sent.signature
+                .verify(sent.get_hash().as_bytes(), &secret.public_key())
+        );
+
+        // Signed, not sent.
+        let signed = alice
+            .sign(account!("bob.testnet"), transfer())
+            .await
+            .unwrap();
+        assert_eq!(
+            seen.lock().unwrap()[1],
+            Recorded::Transaction(signed.transaction.clone())
+        );
+
+        // Delegate action.
+        let delegate = alice
+            .sign_delegate(account!("bob.testnet"), transfer(), Default::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            seen.lock().unwrap()[2],
+            Recorded::Delegate(delegate.delegate_action.clone())
+        );
+        assert!(delegate.verify());
+
+        // NEP-413, through the signer's key.
+        let params = crate::standards::nep413::SignMessageParams {
+            message: "hi".into(),
+            recipient: "app.near".into(),
+            nonce: [7; 32],
+            callback_url: None,
+            state: None,
+        };
+        let message = alice
+            .signer()
+            .key()
+            .sign_nep413(alice.account_id(), &params)
+            .await
+            .unwrap();
+        assert_eq!(seen.lock().unwrap()[3], Recorded::Nep413(params.clone()));
+        assert!(crate::standards::nep413::verify_signature(
+            &message,
+            &params,
+            std::time::Duration::MAX
+        ));
+        assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
     /// How the primary in [`FailoverSendTransport`] fails a `send_tx`.
     #[derive(Clone, Copy, Debug)]
     enum PrimarySend {
@@ -1533,7 +1676,7 @@ mod tests {
         url: &str,
         chain_id: &str,
         transport: Arc<ScriptedNonceTransport>,
-        signer: InMemorySigner,
+        signer: impl Signer + 'static,
     ) -> SigningNear {
         crate::Near::custom(url, chain_id)
             .transport(transport)
