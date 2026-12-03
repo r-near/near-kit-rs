@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0-rc.3](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.35.0-rc.2...near-kit-primitives-v0.35.0-rc.3) - 2026-12-03
+
+### Added
+
+- [**breaking**] open signing, sending and serialization pieces ([#459](https://github.com/r-near/near-kit-rs/pull/459))
+
 ## [0.35.0-rc.2](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.35.0-rc.1...near-kit-primitives-v0.35.0-rc.2) - 2026-11-30
 
 ### Other
