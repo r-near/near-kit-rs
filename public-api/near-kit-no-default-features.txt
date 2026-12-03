@@ -348,13 +348,9 @@ impl core::fmt::Display for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod near_kit::standards
 pub mod near_kit::standards::nep413
-pub use near_kit::standards::nep413::AuthPayload
 pub use near_kit::standards::nep413::DEFAULT_MAX_AGE
-pub use near_kit::standards::nep413::NonceValidation
 pub use near_kit::standards::nep413::SignMessageParams
 pub use near_kit::standards::nep413::SignedMessage
-pub use near_kit::standards::nep413::VerifyOptions
-pub use near_kit::standards::nep413::extract_timestamp_from_nonce
 pub use near_kit::standards::nep413::generate_nonce
 pub use near_kit::standards::nep413::hash_message
 pub use near_kit::standards::nep413::verify_signature

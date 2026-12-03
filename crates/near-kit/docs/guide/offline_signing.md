@@ -210,13 +210,12 @@ signer signs [`SignMessageParams`](crate::standards::nep413::SignMessageParams)
 
 ```rust
 use near_kit::signer::{InMemorySigner, SecretKey, Signer};
-use near_kit::standards::nep413::{self, AuthPayload, NonceValidation};
+use near_kit::standards::nep413;
 
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 let alice = InMemorySigner::implicit(SecretKey::generate_ed25519())?;
 
-// The app asks the user to sign.
 let params = nep413::SignMessageParams {
     message: "Log in to example.app".to_string(),
     recipient: "example.app".to_string(),
@@ -226,19 +225,8 @@ let params = nep413::SignMessageParams {
 };
 let signed = alice.key().sign_nep413(alice.account_id(), &params).await?;
 
-// The JSON a frontend posts to its backend, with camelCase field names.
-let body = serde_json::to_string(&AuthPayload::from_signed(signed, &params))?;
-
-// The backend checks that the payload was signed for this app, then the
-// signature and that the nonce is under 5 minutes old.
-let payload: AuthPayload = serde_json::from_str(&body)?;
-assert_eq!(payload.recipient, "example.app");
-assert_eq!(payload.message, "Log in to example.app");
-assert!(nep413::verify_signature(
-    &payload.signed_message,
-    &payload.to_params(),
-    NonceValidation::default(),
-));
+// Offline: the signature, and that the nonce is under 5 minutes old.
+assert!(nep413::verify_signature(&signed, &params, Some(nep413::DEFAULT_MAX_AGE)));
 # Ok(())
 # }
 ```
@@ -246,53 +234,57 @@ assert!(nep413::verify_signature(
 From a `SigningNear`, sign with `alice.signer().key()` and
 `alice.account_id()`; there is no separate method.
 
-[`verify_signature`](crate::standards::nep413::verify_signature) checks
-the signature and the nonce's age only. It doesn't check that the public
-key belongs to the account the message names: anyone can sign a message
-claiming to be `alice.near` with a key of their own. To prove the account,
-use [`nep413::verify`](crate::standards::nep413::verify). With the default
-[`VerifyOptions`](crate::standards::nep413::VerifyOptions) it also looks the
-key up on chain and requires it to be a full-access key of that account.
+### Logging in on a backend
 
-Neither function checks what the message was signed for. The payload's
-recipient, message and nonce come from the request, so a login handler has
-to compare them with what the app asked for: otherwise a signature the user
-made for another app, or a replay of an earlier login, gets in. Here the
-server generated each nonce with
-[`generate_nonce`](crate::standards::nep413::generate_nonce), kept it in
-`issued` and handed it to the frontend; each is accepted once:
+The backend issues a nonce with
+[`generate_nonce`](crate::standards::nep413::generate_nonce) and hands it to
+the frontend. The frontend has the user's wallet sign the backend's message
+and recipient with that nonce, and posts back what the wallet returns, a
+[`SignedMessage`](crate::standards::nep413::SignedMessage), with the nonce,
+for example
+`{"signedMessage": {"accountId": "alice.near", "publicKey": "ed25519:…", "signature": "…"}, "nonce": "…"}`.
+`SignedMessage` deserializes the wallet's part; how the nonce travels is up
+to the app.
+
+The backend builds `SignMessageParams` from its own message and recipient,
+never from the request, so a signature the user made for another app fails,
+and makes one call:
 
 ```rust,no_run
-use std::collections::HashSet;
-
-use near_kit::standards::nep413::{self, AuthPayload};
+use near_kit::standards::nep413::{self, SignMessageParams, SignedMessage};
 use near_kit::*;
 
-# async fn example(
-#     near: &Near,
-#     payload: AuthPayload,
-#     issued: &mut HashSet<[u8; 32]>,
-# ) -> Result<AccountId, Error> {
-let rejected = || Error::Config("login rejected".into());
-if payload.recipient != "example.app"
-    || payload.message != "Log in to example.app"
-    || !issued.contains(&payload.nonce)
-{
-    return Err(rejected());
+# async fn example(signed: SignedMessage, nonce: [u8; 32]) -> Result<(), Error> {
+let near = Near::mainnet().build();
+
+let params = SignMessageParams {
+    message: "Log in to example.app".to_string(),
+    recipient: "example.app".to_string(),
+    nonce,
+    callback_url: None,
+    state: None,
+};
+if nep413::verify(&signed, &params, &near, Some(nep413::DEFAULT_MAX_AGE)).await? {
+    // Logged in as `signed.account_id`.
 }
-let params = payload.to_params();
-if !nep413::verify(&payload.signed_message, &params, near, Default::default()).await? {
-    return Err(rejected());
-}
-issued.remove(&payload.nonce);
-Ok(payload.signed_message.account_id.clone())
+# Ok(())
 # }
 ```
 
-[`generate_nonce`](crate::standards::nep413::generate_nonce) puts a
-millisecond timestamp in the first 8 bytes of the nonce, and the default
-[`NonceValidation`](crate::standards::nep413::NonceValidation) rejects
-signatures older than five minutes or from the future. That layout is a
-near-kit convention; NEP-413 itself treats the nonce as opaque. For apps
-with their own nonce scheme, pass `NonceValidation::None` and handle replay
-protection yourself, for example by remembering nonces you have accepted.
+[`verify`](crate::standards::nep413::verify) checks the signature, that
+the nonce's timestamp is under five minutes old (and at most 30 seconds
+ahead, for a client clock running fast), and that the key is a full-access
+key of `signed.account_id`: without that lookup, anyone could sign as
+`alice.near` with a key of their own. A missing account or key, or a
+function-call key, gives `Ok(false)`. Any other RPC failure is an `Err`, so
+an unreachable node doesn't read as a failed login.
+
+Within five minutes the same signature verifies again. To make a login
+one-time, remember the nonces you have accepted until they are older than
+`max_age` (after that `verify` rejects them anyway) and turn away a repeat.
+
+The timestamp in the nonce is an ecosystem convention; NEP-413 itself
+treats the nonce as opaque. An app that issues opaque nonces of its own
+passes `None` as `max_age` and tracks them itself.
+[`verify_signature`](crate::standards::nep413::verify_signature) is the
+offline check, without the key lookup, for builds without `rpc`.

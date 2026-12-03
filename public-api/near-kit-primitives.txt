@@ -3085,40 +3085,6 @@ pub fn near_kit_primitives::signer::SigningBackend::sign<'a>(&'a self, &'a [u8])
 pub fn near_kit_primitives::signer::SigningBackend::sign_request<'a>(&'a self, near_kit_primitives::signer::SignRequest<'a>) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::signer::Signature, near_kit_primitives::signer::SignerError>> + core::marker::Send + 'a
 pub mod near_kit_primitives::standards
 pub mod near_kit_primitives::standards::nep413
-pub enum near_kit_primitives::standards::nep413::NonceValidation
-pub near_kit_primitives::standards::nep413::NonceValidation::None
-pub near_kit_primitives::standards::nep413::NonceValidation::Timestamp
-pub near_kit_primitives::standards::nep413::NonceValidation::Timestamp::max_age: core::time::Duration
-impl core::clone::Clone for near_kit_primitives::standards::nep413::NonceValidation
-pub fn near_kit_primitives::standards::nep413::NonceValidation::clone(&self) -> near_kit_primitives::standards::nep413::NonceValidation
-impl core::cmp::Eq for near_kit_primitives::standards::nep413::NonceValidation
-impl core::cmp::PartialEq for near_kit_primitives::standards::nep413::NonceValidation
-pub fn near_kit_primitives::standards::nep413::NonceValidation::eq(&self, &near_kit_primitives::standards::nep413::NonceValidation) -> bool
-impl core::convert::From<core::time::Duration> for near_kit_primitives::standards::nep413::NonceValidation
-pub fn near_kit_primitives::standards::nep413::NonceValidation::from(core::time::Duration) -> Self
-impl core::default::Default for near_kit_primitives::standards::nep413::NonceValidation
-pub fn near_kit_primitives::standards::nep413::NonceValidation::default() -> Self
-impl core::fmt::Debug for near_kit_primitives::standards::nep413::NonceValidation
-pub fn near_kit_primitives::standards::nep413::NonceValidation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for near_kit_primitives::standards::nep413::NonceValidation
-impl core::marker::StructuralPartialEq for near_kit_primitives::standards::nep413::NonceValidation
-pub struct near_kit_primitives::standards::nep413::AuthPayload
-pub near_kit_primitives::standards::nep413::AuthPayload::callback_url: core::option::Option<alloc::string::String>
-pub near_kit_primitives::standards::nep413::AuthPayload::message: alloc::string::String
-pub near_kit_primitives::standards::nep413::AuthPayload::nonce: [u8; 32]
-pub near_kit_primitives::standards::nep413::AuthPayload::recipient: alloc::string::String
-pub near_kit_primitives::standards::nep413::AuthPayload::signed_message: near_kit_primitives::standards::nep413::SignedMessage
-impl near_kit_primitives::standards::nep413::AuthPayload
-pub fn near_kit_primitives::standards::nep413::AuthPayload::from_signed(near_kit_primitives::standards::nep413::SignedMessage, &near_kit_primitives::standards::nep413::SignMessageParams) -> Self
-pub fn near_kit_primitives::standards::nep413::AuthPayload::to_params(&self) -> near_kit_primitives::standards::nep413::SignMessageParams
-impl core::clone::Clone for near_kit_primitives::standards::nep413::AuthPayload
-pub fn near_kit_primitives::standards::nep413::AuthPayload::clone(&self) -> near_kit_primitives::standards::nep413::AuthPayload
-impl core::fmt::Debug for near_kit_primitives::standards::nep413::AuthPayload
-pub fn near_kit_primitives::standards::nep413::AuthPayload::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for near_kit_primitives::standards::nep413::AuthPayload
-pub fn near_kit_primitives::standards::nep413::AuthPayload::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::standards::nep413::AuthPayload
-pub fn near_kit_primitives::standards::nep413::AuthPayload::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct near_kit_primitives::standards::nep413::SignMessageParams
 pub near_kit_primitives::standards::nep413::SignMessageParams::callback_url: core::option::Option<alloc::string::String>
 pub near_kit_primitives::standards::nep413::SignMessageParams::message: alloc::string::String
@@ -3150,20 +3116,10 @@ impl serde_core::ser::Serialize for near_kit_primitives::standards::nep413::Sign
 pub fn near_kit_primitives::standards::nep413::SignedMessage::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::standards::nep413::SignedMessage
 pub fn near_kit_primitives::standards::nep413::SignedMessage::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct near_kit_primitives::standards::nep413::VerifyOptions
-pub near_kit_primitives::standards::nep413::VerifyOptions::nonce_validation: near_kit_primitives::standards::nep413::NonceValidation
-pub near_kit_primitives::standards::nep413::VerifyOptions::require_full_access: bool
-impl core::clone::Clone for near_kit_primitives::standards::nep413::VerifyOptions
-pub fn near_kit_primitives::standards::nep413::VerifyOptions::clone(&self) -> near_kit_primitives::standards::nep413::VerifyOptions
-impl core::default::Default for near_kit_primitives::standards::nep413::VerifyOptions
-pub fn near_kit_primitives::standards::nep413::VerifyOptions::default() -> Self
-impl core::fmt::Debug for near_kit_primitives::standards::nep413::VerifyOptions
-pub fn near_kit_primitives::standards::nep413::VerifyOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub const near_kit_primitives::standards::nep413::DEFAULT_MAX_AGE: core::time::Duration
-pub fn near_kit_primitives::standards::nep413::extract_timestamp_from_nonce(&[u8; 32]) -> u64
 pub fn near_kit_primitives::standards::nep413::generate_nonce() -> [u8; 32]
 pub fn near_kit_primitives::standards::nep413::hash_message(&near_kit_primitives::standards::nep413::SignMessageParams) -> near_kit_primitives::CryptoHash
-pub fn near_kit_primitives::standards::nep413::verify_signature(&near_kit_primitives::standards::nep413::SignedMessage, &near_kit_primitives::standards::nep413::SignMessageParams, impl core::convert::Into<near_kit_primitives::standards::nep413::NonceValidation>) -> bool
+pub fn near_kit_primitives::standards::nep413::verify_signature(&near_kit_primitives::standards::nep413::SignedMessage, &near_kit_primitives::standards::nep413::SignMessageParams, core::option::Option<core::time::Duration>) -> bool
 pub mod near_kit_primitives::transaction
 #[non_exhaustive] pub enum near_kit_primitives::transaction::CodecError
 pub near_kit_primitives::transaction::CodecError::Borsh(core::io::error::Error)

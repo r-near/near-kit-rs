@@ -1555,9 +1555,7 @@ mod tests {
             .unwrap();
         assert_eq!(seen.lock().unwrap()[3], Recorded::Nep413(params.clone()));
         assert!(crate::standards::nep413::verify_signature(
-            &message,
-            &params,
-            std::time::Duration::MAX
+            &message, &params, None
         ));
         assert_eq!(seen.lock().unwrap().len(), 4);
     }

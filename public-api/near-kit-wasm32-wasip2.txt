@@ -449,17 +449,13 @@ impl core::fmt::Display for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod near_kit::standards
 pub mod near_kit::standards::nep413
-pub use near_kit::standards::nep413::AuthPayload
 pub use near_kit::standards::nep413::DEFAULT_MAX_AGE
-pub use near_kit::standards::nep413::NonceValidation
 pub use near_kit::standards::nep413::SignMessageParams
 pub use near_kit::standards::nep413::SignedMessage
-pub use near_kit::standards::nep413::VerifyOptions
-pub use near_kit::standards::nep413::extract_timestamp_from_nonce
 pub use near_kit::standards::nep413::generate_nonce
 pub use near_kit::standards::nep413::hash_message
 pub use near_kit::standards::nep413::verify_signature
-pub async fn near_kit::standards::nep413::verify(&near_kit_primitives::types::nep413::SignedMessage, &near_kit_primitives::types::nep413::SignMessageParams, &near_kit::Near, near_kit_primitives::types::nep413::VerifyOptions) -> core::result::Result<bool, near_kit::Error>
+pub async fn near_kit::standards::nep413::verify(&near_kit_primitives::types::nep413::SignedMessage, &near_kit_primitives::types::nep413::SignMessageParams, &near_kit::Near, core::option::Option<core::time::Duration>) -> core::result::Result<bool, near_kit::Error>
 pub struct near_kit::standards::FtMetadata
 pub near_kit::standards::FtMetadata::decimals: u8
 pub near_kit::standards::FtMetadata::icon: core::option::Option<alloc::string::String>

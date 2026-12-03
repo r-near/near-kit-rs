@@ -303,8 +303,10 @@ let signed = alice.signer().key().sign_nep413(alice.account_id(), &params).await
 ```
 
 On a [`RotatingSigner`](crate::signer::RotatingSigner), `key()` claims the
-next key, as a send does. [`nep413`](crate::standards::nep413) verifies the
-result.
+next key, as a send does. On a backend,
+[`nep413::verify`](crate::standards::nep413::verify) checks the result; the
+[offline signing chapter](crate::guide::offline_signing#logging-in-on-a-backend)
+has the login.
 
 ## Several keys for one account
 

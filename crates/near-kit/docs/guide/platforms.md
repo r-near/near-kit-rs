@@ -24,8 +24,9 @@ cargo add near-kit --no-default-features --features js,rpc
 On `wasm32-unknown-unknown`, `rpc` sends requests with the host's `fetch`
 (reqwest's wasm backend) and waits between retries with the host's timers.
 `js` gives key generation and NEP-413 nonces the host's
-`crypto.getRandomValues`. Everything in the other chapters works the same,
-with three differences:
+`crypto.getRandomValues`, and NEP-413 reads the time from the host's
+`Date.now()`. Everything in the other chapters works the same, with three
+differences:
 
 - **Futures aren't `Send`.** Browser APIs are single-threaded, so the
   `Send` bounds disappear on this target. Spawn with
@@ -65,6 +66,12 @@ fails in `getrandom` until you choose a backend with a `--cfg` flag:
   NEP-413 nonces or ML-DSA-65 signatures. Everything compiles, and a call
   that needs randomness panics at run time. Ed25519 and secp256k1 signing
   need none.
+
+There is no clock either. On `wasm32-unknown-unknown`, NEP-413
+[`generate_nonce`](crate::standards::nep413::generate_nonce) and
+[`verify_signature`](crate::standards::nep413::verify_signature) with
+`Some(max_age)` read the time from the JS host's `Date.now()`, which isn't
+there; verify with `None` instead. WASI targets read the system clock.
 
 Set the flag for that target only, for example in `.cargo/config.toml`:
 

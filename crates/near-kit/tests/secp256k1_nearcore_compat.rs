@@ -180,11 +180,7 @@ async fn signing_key_paths_verify_like_nearcore() {
         hash.as_bytes(),
         &key.public_key()
     ));
-    assert!(nep413::verify_signature(
-        &signed,
-        &params,
-        nep413::NonceValidation::None
-    ));
+    assert!(nep413::verify_signature(&signed, &params, None));
 
     // Signing arbitrary-length bytes is an error, not a silently different hash.
     assert!(signing_key.sign(b"not a digest").await.is_err());

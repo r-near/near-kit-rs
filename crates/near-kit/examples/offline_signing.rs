@@ -13,8 +13,9 @@
 //!   signed transaction between machines, and how the receiving side checks
 //!   it before submitting.
 //! - NEP-413: signing an off-chain message (a login challenge) and verifying
-//!   it with `nep413::verify_signature`, including the JSON a frontend sends
-//!   and the server's check that it answers its own, unused challenge.
+//!   it with `nep413::verify_signature`, including the `SignedMessage` JSON a
+//!   wallet returns and the server's check that the nonce is fresh and
+//!   unused.
 //!
 //! To submit the transaction from an online machine, decode it there and use
 //! `Near::send_signed(&signed)`. To sign with a nonce and block hash fetched
@@ -102,69 +103,60 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // --- NEP-413: sign a message, not a transaction ---
 
-    // The server issues a challenge and remembers its nonce; the user's
-    // wallet signs it. A NEP-413 signature can't be replayed as a transaction.
-    const APP: &str = "example.com";
-    const LOGIN_MESSAGE: &str = "Sign in to example.com";
-    // 32 bytes; near-kit's nonces start with a timestamp so verification can
-    // reject old signatures.
-    let challenge = nep413::generate_nonce();
-    let mut issued = HashSet::from([challenge]);
-
-    let alice = InMemorySigner::new(account!("alice.testnet"), secret_key);
-    let params = nep413::SignMessageParams {
-        message: LOGIN_MESSAGE.into(),
-        recipient: APP.into(),
-        nonce: challenge,
+    // The server issues a nonce: a millisecond timestamp, then random bytes,
+    // so verification can reject old signatures. The message and recipient
+    // are the server's own; it never takes them from the request. A NEP-413
+    // signature can't be replayed as a transaction.
+    let challenge = |nonce| nep413::SignMessageParams {
+        message: "Sign in to example.com".into(),
+        recipient: "example.com".into(),
+        nonce,
         callback_url: None,
         state: None,
     };
-    let signed_message = alice.key().sign_nep413(alice.account_id(), &params).await?;
+    let nonce = nep413::generate_nonce();
 
-    // What a frontend POSTs to the server.
-    let body = serde_json::to_string(&nep413::AuthPayload::from_signed(signed_message, &params))?;
-    println!("auth payload: {body}");
+    // The user's wallet signs it.
+    let alice = InMemorySigner::new(account!("alice.testnet"), secret_key);
+    let signed_message = alice
+        .key()
+        .sign_nep413(alice.account_id(), &challenge(nonce))
+        .await?;
 
-    // The server parses it. The recipient, message and nonce come from the
-    // request, so it first checks they are its own challenge: otherwise a
-    // signature the user made for another app, or a replayed login, passes.
-    // Then it verifies offline: the signature, and that the nonce is under 5
-    // minutes old (`NonceValidation::default()`).
-    let payload: nep413::AuthPayload = serde_json::from_str(&body)?;
-    let is_our_challenge = |payload: &nep413::AuthPayload, issued: &HashSet<[u8; 32]>| {
-        payload.recipient == APP
-            && payload.message == LOGIN_MESSAGE
-            && issued.contains(&payload.nonce)
-    };
-    assert!(is_our_challenge(&payload, &issued));
-    let params = payload.to_params();
+    // What the wallet returns; the frontend posts it with the nonce.
+    let body = serde_json::to_string(&signed_message)?;
+    println!("signed message: {body}");
+
+    // The server checks the signature over its own challenge and that the
+    // nonce is under 5 minutes old. Within that time the same signature
+    // verifies again, so it also remembers the nonces it has accepted.
+    let mut accepted = HashSet::new();
+    let signed_message: nep413::SignedMessage = serde_json::from_str(&body)?;
     let valid = nep413::verify_signature(
-        &payload.signed_message,
-        &params,
-        nep413::NonceValidation::default(),
+        &signed_message,
+        &challenge(nonce),
+        Some(nep413::DEFAULT_MAX_AGE),
     );
     println!("NEP-413 signature valid: {valid}");
-    assert!(valid);
-    // Accepted: the nonce is used up, so the same payload can't log in again.
-    issued.remove(&payload.nonce);
-    assert!(!is_our_challenge(&payload, &issued));
-    println!("same payload again: rejected (nonce already used)");
+    assert!(valid && accepted.insert(nonce));
+    assert!(!accepted.insert(nonce));
+    println!("same signature again: rejected (nonce already used)");
 
     // A signature for one recipient doesn't verify for another.
     let other_site = nep413::SignMessageParams {
         recipient: "other.example".into(),
-        ..params
+        ..challenge(nonce)
     };
     assert!(!nep413::verify_signature(
-        &payload.signed_message,
+        &signed_message,
         &other_site,
-        nep413::NonceValidation::default()
+        Some(nep413::DEFAULT_MAX_AGE)
     ));
     println!("same signature, other recipient: rejected");
 
     // `verify_signature` doesn't check that the key belongs to the account.
-    // With the `rpc` feature, `nep413::verify(.., &near, ..)` also checks the
-    // account has this key as a full-access key.
+    // With the `rpc` feature, `nep413::verify(.., &near, ..)` does both in
+    // one call: it also requires a full-access key of the account.
 
     println!("done");
     Ok(())

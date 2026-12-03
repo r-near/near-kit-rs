@@ -87,13 +87,16 @@
 //!
 //! near-kit's `mnemonic`, `js` and `tracing` features turn on the ones here.
 //!
-//! ## Entropy on WebAssembly
+//! ## Entropy and the clock on WebAssembly
 //!
 //! Key generation, NEP-413 nonces and ML-DSA-65 signing use `getrandom`. On
 //! `wasm32-unknown-unknown`, enable `js` inside a JS host, or pick a backend
 //! with `--cfg getrandom_backend=".."` otherwise (`"custom"` for your own
 //! source, `"unsupported"` when nothing needs randomness). WASI targets need
-//! neither. near-kit's
+//! neither. NEP-413's [`generate_nonce`](standards::nep413::generate_nonce)
+//! and [`verify_signature`](standards::nep413::verify_signature) with
+//! `Some(max_age)` also read the clock, which on `wasm32-unknown-unknown` is
+//! the JS host's `Date.now()`; without a JS host, verify with `None`. near-kit's
 //! [platforms guide](https://docs.rs/near-kit/latest/near_kit/guide/platforms/index.html)
 //! has the details.
 

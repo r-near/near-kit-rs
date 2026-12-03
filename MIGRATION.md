@@ -124,6 +124,33 @@ transaction, so it and its future are `'static`.
 | `alice.with_signer(signer)` on a `SigningNear<W>` | `alice.near().with_signer(signer).wait_until::<W>()` |
 | `SignedTransactionSend<'tx>`, `SignedTransactionSend<'tx, W>` | `SignedTransactionSend`, `SignedTransactionSend<W>` |
 
+**NEP-413 verification in one call.** `nep413::verify` and
+`verify_signature` take the nonce's maximum age as an `Option<Duration>`:
+`Some(max_age)` checks the timestamp `generate_nonce()` puts in the nonce,
+`None` skips it. `verify` now returns an `Err` when the key lookup fails
+for any reason but a missing account or key; it used to return
+`Ok(false)`, so an outage read as a rejected login. A timestamp up to 30
+seconds ahead of the server's clock now passes; any future timestamp used
+to fail. `AuthPayload` is gone: the frontend posts the wallet's
+`SignedMessage` and the nonce, and the backend builds `SignMessageParams`
+from its own message and recipient. The
+[offline signing guide](https://docs.rs/near-kit/latest/near_kit/guide/offline_signing/index.html#logging-in-on-a-backend)
+has the login.
+
+| 0.34 | 0.35 |
+|---|---|
+| `nep413::verify(&signed, &params, &near, Default::default()).await?` | `nep413::verify(&signed, &params, &near, Some(nep413::DEFAULT_MAX_AGE)).await?` |
+| `nep413::verify` with `VerifyOptions { nonce_validation: NonceValidation::None, .. }` | `nep413::verify(&signed, &params, &near, None).await?` |
+| `nep413::verify` with `require_full_access: false` | `nep413::verify_signature(&signed, &params, max_age)`, with `max_age` as below |
+| `nep413::verify_signature(&signed, &params, NonceValidation::default())`, or `DEFAULT_MAX_AGE` | `nep413::verify_signature(&signed, &params, Some(nep413::DEFAULT_MAX_AGE))` |
+| `verify_signature(.., max_age)` (a `Duration`) or `NonceValidation::Timestamp { max_age }` | `verify_signature(.., Some(max_age))` |
+| `verify_signature(.., NonceValidation::None)` or `Duration::MAX` | `verify_signature(.., None)`. `Some(Duration::MAX)` still rejects a timestamp more than 30 seconds ahead |
+| `NonceValidation`, `VerifyOptions` | Removed; pass the `Option<Duration>` |
+| `nep413::extract_timestamp_from_nonce(&nonce)` | `u64::from_be_bytes(nonce[..8].try_into().unwrap())` |
+| `let payload: AuthPayload = serde_json::from_str(body)?;` then `payload.to_params()` | Your own request type with a `signed_message: SignedMessage` field and the nonce, under `#[serde(rename_all = "camelCase")]`; `#[serde_as(as = "serde_with::hex::Hex")]` on a `nonce: [u8; 32]` field reads the hex `AuthPayload` sent. Then `SignMessageParams { message, recipient, nonce: login.nonce, callback_url: None, state: None }` with your app's message and recipient |
+| Checking `payload.recipient` and `payload.message` against your app's | Not needed: they come from your app, not the request |
+| `AuthPayload::from_signed(signed, &params)` | Post `signed` (`serde_json::to_string(&signed)?` is the wallet's JSON) with `params.nonce` |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**
