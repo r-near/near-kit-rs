@@ -35,5 +35,3 @@ pub async fn near_kit_sandbox::SandboxBuilder::shared(self) -> core::result::Res
 pub fn near_kit_sandbox::SandboxBuilder::version(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub const near_kit_sandbox::SANDBOX_ROOT_ACCOUNT: &near_account_id::account_id_ref::AccountIdRef
 pub const near_kit_sandbox::SANDBOX_ROOT_SECRET_KEY: &str
-pub async fn near_kit_sandbox::fast_forward(&near_kit::client::rpc::RpcClient, u64) -> core::result::Result<(), near_kit_sandbox::SandboxError>
-pub async fn near_kit_sandbox::patch_state(&near_kit::client::rpc::RpcClient, serde_json::value::Value) -> core::result::Result<(), near_kit_sandbox::SandboxError>
