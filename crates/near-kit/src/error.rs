@@ -993,28 +993,6 @@ pub enum Error {
     /// failed. Holds the error message.
     #[error("Borsh error: {0}")]
     Borsh(String),
-
-    /// No copy of an external call was included at any of `heights`, all of
-    /// them final. An `ExternalCallSend` with `search_until` returns it
-    /// when its send failed and its search found nothing. A contract
-    /// that refuses a call usually leaves no copy at all: chunk producers
-    /// run the call first and skip it. Dry-run it with
-    /// `RpcClient::view_external_call` to see why.
-    #[error(
-        "no copy of the external call {call_hash} to {contract_id} was included at heights {}..={}",
-        heights.start(),
-        heights.end()
-    )]
-    #[non_exhaustive]
-    ExternalCallNotFound {
-        /// The contract the call is for.
-        contract_id: AccountId,
-        /// The call's [`call_hash`](crate::protocol::ExternalCall::call_hash).
-        call_hash: CryptoHash,
-        /// The heights searched: from just above the final head before the
-        /// first send to the end the caller gave.
-        heights: std::ops::RangeInclusive<u64>,
-    },
 }
 
 impl From<RpcError> for Error {

@@ -18,8 +18,23 @@ calls that pass a `TransactionView` or a `PublicKey` compile unchanged.
 
 To send an external call, build an `ExternalCall`, dry-run it with
 `near.rpc().view_external_call(&call, Finality::Final)` and send it with
-`near.send_external_call(&call)`; `near.find_external_call(&call, heights)`
-finds a copy after a send that failed.
+`near.rpc().send_external_call(&call, TxExecutionStatus::Final)`. After a
+send that failed, look for its copy before sending it again; the
+[transactions guide](https://docs.rs/near-kit/latest/near_kit/guide/transactions/index.html#external-calls-nep-667)
+has the recipe.
+
+The 0.35 release candidates also had a client-side send that searched for
+the copy itself. It is gone; callers on an RC write:
+
+| 0.35.0-rc | 0.35 |
+|---|---|
+| `near.send_external_call(&call).await?` | `near.rpc().send_external_call(&call, TxExecutionStatus::Final).await?`, an `RpcTransactionResponse`: `response.outcome` is the copy's `FinalExecutionOutcome` and `response.transaction_hash` its id. It fails with an `RpcError` (`?` converts it) |
+| `near.send_external_call(&call).wait_until::<ExecutedOptimistic>()` | `near.rpc().send_external_call(&call, TxExecutionStatus::ExecutedOptimistic)` |
+| `.search_until(expiry)`, `near.find_external_call(&call, heights)` | For each `height` in `heights` once it is final (`near.rpc().block(Finality::Final).await?.header.height >= height`): `near.rpc().tx_status(&call.unique_id(height), call.contract_id(), TxExecutionStatus::Final).await`; `Err(RpcError::TransactionNotFound(_))` means no copy there |
+| `Err(Error::ExternalCallNotFound { .. })` | No copy at any probed height |
+| `ExternalCallSend` | Removed |
+| `ExternalCallResponse` (from `RpcClient::send_external_call`) | `RpcTransactionResponse`, with `transaction_hash` set to the copy's id once there is an outcome |
+| `response.transaction_id()` | `response.outcome.as_ref().map(\|o\| o.transaction_outcome.id)`, or `response.transaction_hash` (all zeros at `TxExecutionStatus::None`) |
 
 **`transfer_call` takes a memo on the FT and NFT clients.** Like
 `transfer`, and in NEP-141's and NEP-171's argument order.

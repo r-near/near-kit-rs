@@ -488,6 +488,45 @@ before you fund the address, rather than decoding them into a
 `UniversalStateInit` and deriving from that: the typed decode accepts
 non-canonical bytes, whose re-encoding has a different id.
 
+## External calls (NEP-667)
+
+An [`ExternalCall`](crate::protocol::ExternalCall) (nearcore 2.15+) has no
+signer: the contract authorizes it in its `__external_call` method and pays
+for it. Dry-run it with
+[`view_external_call`](crate::rpc::RpcClient::view_external_call), then send
+it with [`send_external_call`](crate::rpc::RpcClient::send_external_call).
+The send goes out once and is never retried, since a node may include a
+repeat as a second copy:
+
+```rust,no_run
+use near_kit::protocol::ExternalCall;
+use near_kit::rpc::{Finality, TxExecutionStatus};
+use near_kit::*;
+
+# async fn example(near: &Near, payload: Vec<u8>) -> Result<(), Box<dyn std::error::Error>> {
+let call = ExternalCall::new(account!("wallet.near"), payload);
+near.rpc().view_external_call(&call, Finality::Optimistic).await?;
+let response = near
+    .rpc()
+    .send_external_call(&call, TxExecutionStatus::Final)
+    .await?;
+// The copy's id is the call's unique id at the height that included it.
+println!("copy {}", response.transaction_hash);
+if let Some(outcome) = response.outcome {
+    outcome.result()?;
+}
+# Ok(())
+# }
+```
+
+When a send fails without saying whether the node took the call, look for
+its copy before sending it again: at each final height above the final head
+before the send, up to the payload's expiry, ask
+`rpc.tx_status(&call.unique_id(height), call.contract_id(), status)`. A
+`TransactionNotFound` means no copy at that height. The
+[`send_external_call`](crate::rpc::RpcClient::send_external_call) docs have
+the loop.
+
 ## Transactions as JSON
 
 Actions and transactions serialize to the JSON nearcore uses.

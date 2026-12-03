@@ -6,7 +6,7 @@ use near_kit_primitives::protocol::{
     ActionErrorKind, ExternalCall, HostError, InvalidTxError, RawStateInit, TxExecutionError,
 };
 use near_kit_primitives::rpc::{
-    AuthorizationContext, ExternalCallResponse, FinalExecutionOutcome, Receipt, ReceiptContent,
+    AuthorizationContext, FinalExecutionOutcome, Receipt, ReceiptContent, RpcTransactionResponse,
     TransactionEnvelopeView, TxExecutionStatus,
 };
 use serde_json::Value;
@@ -129,16 +129,19 @@ fn external_call_outcomes() {
         serde_json::from_value(views["outcome external call accepted"].clone()).unwrap();
     assert_eq!(accepted.transaction_hash(), &call.unique_id(1));
 
-    // A send's answer names the copy once there is one.
+    // A send's answer is a transaction response; its outcome names the copy
+    // once there is one.
     let mut answer = views["outcome external call accepted"].clone();
     answer["final_execution_status"] = "FINAL".into();
-    let answer: ExternalCallResponse = serde_json::from_value(answer).unwrap();
+    let answer: RpcTransactionResponse = serde_json::from_value(answer).unwrap();
     assert_eq!(answer.final_execution_status, TxExecutionStatus::Final);
-    assert_eq!(answer.transaction_id(), Some(call.unique_id(1)));
-    let before: ExternalCallResponse =
+    assert_eq!(
+        answer.outcome.map(|o| o.transaction_outcome.id),
+        Some(call.unique_id(1))
+    );
+    let before: RpcTransactionResponse =
         serde_json::from_value(serde_json::json!({ "final_execution_status": "NONE" })).unwrap();
     assert_eq!(before.final_execution_status, TxExecutionStatus::None);
-    assert_eq!(before.transaction_id(), None);
     assert!(before.outcome.is_none());
     assert_eq!(accepted.json::<String>().unwrap(), "ok");
     assert_eq!(accepted.logs().collect::<Vec<_>>(), ["accepted"]);

@@ -838,7 +838,9 @@ pub struct RpcTransactionResponse {
     /// Hash of the transaction. Not part of the JSON: `send_tx` fills it in
     /// from the signed transaction and `tx_status` from the outcome or the
     /// requested hash, so it is all zeros when you deserialize the JSON
-    /// yourself.
+    /// yourself. For an external call it is the copy's id, taken from the
+    /// outcome, so it is all zeros until there is one (a send at
+    /// `TxExecutionStatus::None`).
     pub transaction_hash: CryptoHash,
     /// The wait level that was reached.
     pub final_execution_status: TxExecutionStatus,
@@ -962,55 +964,6 @@ fn serialize_tx_response<S: serde::Serializer>(
         final_execution_status,
     }
     .serialize(serializer)
-}
-
-/// What `send_tx` answers for an external call (nearcore 2.15+): the wait
-/// level reached and, once the node has one, the outcome of the copy that
-/// answers the send.
-///
-/// near-kit's low-level `RpcClient::send_external_call` returns it. There
-/// is no transaction hash: a copy's id is its unique id at the height of the
-/// block that includes it, so it is known only from the outcome
-/// ([`transaction_id`](Self::transaction_id)). At `TxExecutionStatus::None`
-/// the node answers before the call is included, with no outcome.
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct ExternalCallResponse {
-    /// The wait level that was reached.
-    pub final_execution_status: TxExecutionStatus,
-    /// The outcome of the copy, present from `Included` on. Its transaction
-    /// outcome carries the call's own result and logs; a refused copy has
-    /// a failure there.
-    pub outcome: Option<FinalExecutionOutcome>,
-}
-
-impl ExternalCallResponse {
-    /// The unique id of the copy that answers the send, once the node has
-    /// its outcome.
-    pub fn transaction_id(&self) -> Option<CryptoHash> {
-        self.outcome.as_ref().map(|o| o.transaction_outcome.id)
-    }
-}
-
-impl<'de> Deserialize<'de> for ExternalCallResponse {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let response = RpcTransactionResponse::deserialize(deserializer)?;
-        Ok(Self {
-            final_execution_status: response.final_execution_status,
-            outcome: response.outcome,
-        })
-    }
-}
-
-/// The node's JSON, like [`RpcTransactionResponse`]'s.
-impl Serialize for ExternalCallResponse {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serialize_tx_response(
-            self.final_execution_status,
-            self.outcome.as_ref(),
-            serializer,
-        )
-    }
 }
 
 /// Final execution outcome from a NEAR transaction.
@@ -5178,8 +5131,7 @@ mod tests {
     #[test]
     fn tx_response_without_an_outcome_serializes_the_status_alone() {
         let json = serde_json::json!({ "final_execution_status": "INCLUDED" });
-        assert_round_trips::<RpcTransactionResponse>(json.clone());
-        assert_round_trips::<ExternalCallResponse>(json);
+        assert_round_trips::<RpcTransactionResponse>(json);
         let response =
             RpcTransactionResponse::new(CryptoHash::hash(b"tx"), TxExecutionStatus::None);
         assert_eq!(
