@@ -89,7 +89,7 @@
 //!
 //! ## Entropy on WebAssembly
 //!
-//! Key generation and NEP-413 nonces use `getrandom`. On
+//! Key generation, NEP-413 nonces and ML-DSA-65 signing use `getrandom`. On
 //! `wasm32-unknown-unknown`, enable `js` inside a JS host, or pick a backend
 //! with `--cfg getrandom_backend=".."` otherwise (`"custom"` for your own
 //! source, `"unsupported"` when nothing needs randomness). WASI targets need

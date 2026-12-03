@@ -52,7 +52,8 @@ the same reason.
 `wasm32-unknown-unknown` outside a JS host (a smart contract, a plugin
 runtime, an embedded engine) has no source of randomness that
 [`getrandom`](https://docs.rs/getrandom) can find on its own, and near-kit
-depends on `getrandom` for key generation and NEP-413 nonces. The build
+depends on `getrandom` for key generation, NEP-413 nonces and ML-DSA-65
+signing (which is hedged: fresh randomness per signature). The build
 fails in `getrandom` until you choose a backend with a `--cfg` flag:
 
 - `getrandom_backend="custom"`, and export an `extern "Rust"` function named
@@ -60,9 +61,10 @@ fails in `getrandom` until you choose a backend with a `--cfg` flag:
   name says `v03` though the crate is 0.4; that is the symbol it links
   against. The [`getrandom` docs](https://docs.rs/getrandom) give the
   signature.
-- `getrandom_backend="unsupported"`, if the code never generates keys or
-  NEP-413 nonces. Everything compiles, and asking for randomness returns an
-  error at run time.
+- `getrandom_backend="unsupported"`, if the code never generates keys,
+  NEP-413 nonces or ML-DSA-65 signatures. Everything compiles, and a call
+  that needs randomness panics at run time. Ed25519 and secp256k1 signing
+  need none.
 
 Set the flag for that target only, for example in `.cargo/config.toml`:
 
@@ -237,7 +239,7 @@ let promise = Promise::new("usdc.near".parse().unwrap()).function_call(
 Contracts build for `wasm32-unknown-unknown` with no JS host, so they need
 a `getrandom` backend as described [above](#wasm-without-a-js-host);
 `getrandom_backend="unsupported"` is the usual choice, because a contract
-doesn't generate keys.
+doesn't generate keys or sign.
 
 ## Tracing
 
