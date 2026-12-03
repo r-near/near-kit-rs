@@ -333,7 +333,9 @@ For keys with other permissions, such as gas keys, build the
 [`AddKeyAction`](crate::protocol::AddKeyAction) with an
 [`AccessKey`](crate::protocol::AccessKey) and
 [`AccessKeyPermission`](crate::protocol::AccessKeyPermission) yourself and
-wrap it in `Action::AddKey`.
+wrap it in `Action::AddKey`. A gas key signs its transactions in a form
+`SigningNear` doesn't build; [Gas keys](crate::guide::nonces#gas-keys) has
+the recipe.
 
 ## Global contracts
 

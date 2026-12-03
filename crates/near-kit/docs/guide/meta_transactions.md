@@ -239,14 +239,13 @@ result isn't part of that status. So:
 - `outcome.is_success()` true says only that the inner actions were
   scheduled. Whether they succeeded shows up only in the receipt outcomes.
 
-## Gas-key delegate actions
+## Gas keys
 
-NEP-611 adds a second delegate action version for gas keys,
-[`DelegateActionV2`](crate::protocol::DelegateActionV2), wrapped as
-[`VersionedSignedDelegateAction`](crate::protocol::VersionedSignedDelegateAction)
-and sent with [`Action::delegate_v2`](crate::protocol::Action::delegate_v2).
-`sign_delegate` produces the NEP-366 version only; build and sign a V2
-payload yourself with
-[`VersionedDelegateActionPayload::get_hash`](crate::protocol::VersionedDelegateActionPayload::get_hash)
-and `into_signed`. The same receiver rule applies, and near-kit enforces it
-before signing.
+A gas key can't sign a delegate action. nearcore fails a NEP-366 delegate
+action signed with one (`DelegateActionRequiresNonGasKey`), after the
+relayer's transaction is accepted, and from protocol 87 (nearcore 2.14) it
+rejects NEP-611's [`DelegateActionV2`](crate::protocol::DelegateActionV2)
+outright. `sign_delegate` reads the signer's key for its nonce and returns
+`Error::Validation` if it is a gas key (with an explicit
+`DelegateOptions::nonce` it doesn't read the key). `DelegateActionV2` still
+decodes, for blocks from before the removal.
