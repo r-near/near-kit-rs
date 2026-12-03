@@ -187,6 +187,7 @@ same thing, or no users, are gone.
 | `DecodeTransactionError`, `DecodeDelegateError` | `near_kit::protocol::DecodeError`, with the same `Base64(String)` and `Borsh(std::io::Error)` variants; `ExternalCall::from_base64` returns it too |
 | `Err(Error::DecodeDelegate(e))` | `Err(Error::Decode(e))`, for a delegate action as for a transaction |
 | Matching `e.to_string()` on `"Failed to deserialize signed transaction: "` or `"base64 decode error: "` | `"Invalid borsh: "`, `"Invalid base64: "`; better, match the variant |
+| `KeyStoreError`, `Error::KeyStore(_)` without the `keyring` feature | Only `read_keyring` returned them, so they exist with `keyring` only; drop the match arm, or enable `keyring` |
 
 # Upgrading from near-kit 0.33 to 0.34
 

@@ -1,6 +1,6 @@
-//! Error types for near-kit: [`Error`](enum@Error), [`RpcError`] and
-//! [`KeyStoreError`]. The module is private; the types are public at the
-//! crate root, `near_kit::rpc` and `near_kit::signer`.
+//! Error types for near-kit: [`Error`](enum@Error), [`RpcError`] and, with
+//! the `keyring` feature, `KeyStoreError`. The module is private; the types
+//! are public at the crate root, `near_kit::rpc` and `near_kit::signer`.
 
 use thiserror::Error;
 
@@ -18,12 +18,13 @@ pub(crate) use near_kit_primitives::rpc::OutcomeError;
 pub(crate) use near_kit_primitives::signer::{ParseKeyError, SignerError};
 pub(crate) use near_kit_primitives::transaction::CodecError;
 
-/// Error loading a key from a key store.
+/// Error loading a key from the system keyring.
 ///
-/// Carried by [`Error::KeyStore`]. The system keyring loader
-/// (`signer::read_keyring`, `keyring` feature) returns these; the
-/// environment and credentials-file loaders report problems as
+/// Carried by [`Error::KeyStore`]. Only the keyring loader
+/// (`signer::read_keyring`) returns these, so the type exists with the
+/// `keyring` feature only; the credentials-file loaders report problems as
 /// [`Error::Config`] or a parse error instead.
+#[cfg(feature = "keyring")]
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum KeyStoreError {
@@ -974,7 +975,8 @@ pub enum Error {
     #[error("Signing failed: {0}")]
     Signing(#[source] SignerError),
 
-    /// Loading a key from a key store failed.
+    /// Loading a key from the system keyring failed (`keyring` feature).
+    #[cfg(feature = "keyring")]
     #[error(transparent)]
     KeyStore(#[from] KeyStoreError),
 
