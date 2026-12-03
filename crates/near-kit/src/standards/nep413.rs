@@ -65,9 +65,15 @@
 
 #[doc(inline)]
 pub use near_kit_primitives::standards::nep413::{
-    DEFAULT_MAX_AGE, SignMessageParams, SignedMessage, generate_nonce, hash_message,
-    verify_signature,
+    DEFAULT_MAX_AGE, SignMessageParams, SignedMessage, hash_message, verify_signature,
 };
+// Needs a clock and randomness: not on `wasm32-unknown-unknown` without `js`.
+#[cfg(any(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "js"
+))]
+#[doc(inline)]
+pub use near_kit_primitives::standards::nep413::generate_nonce;
 
 #[cfg(feature = "rpc")]
 use std::time::Duration;

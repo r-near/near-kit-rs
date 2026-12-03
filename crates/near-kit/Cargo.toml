@@ -108,9 +108,10 @@ file-signer = []
 tracing = ["dep:tracing", "near-kit-primitives/tracing"]
 # BIP-39 seed phrases and SLIP-10 hierarchical key derivation.
 mnemonic = ["near-kit-primitives/mnemonic"]
-# JS-host entropy backend for `wasm32-unknown-unknown`. Enables `getrandom`'s
-# `wasm_js` feature. Leave this off on non-JS wasm embedders (register your own
-# `getrandom` backend) and on WASI targets (which `getrandom` supports natively).
+# JS-host entropy and clock for `wasm32-unknown-unknown` (near-kit-primitives'
+# `js`: `getrandom`'s `wasm_js` and `Date.now()`). Leave this off on non-JS wasm
+# embedders (register your own `getrandom` backend; there is no clock) and on
+# WASI targets (which have both natively).
 js = ["near-kit-primitives/js"]
 
 # `quickstart` reads from testnet. `offline_signing` needs no client and builds

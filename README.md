@@ -108,7 +108,7 @@ start a local node in Docker.
 | `mnemonic` | no | BIP-39 seed phrases and SLIP-10 key derivation |
 | `tracing` | no | `tracing` spans and events for RPC calls and transactions |
 | `wasi-http` | no | A `wasi:http` transport for `wasm32-wasip2` (implies `rpc`) |
-| `js` | no | Entropy from the JS host (browser, Node, Deno) on `wasm32-unknown-unknown` |
+| `js` | no | Entropy and the clock from the JS host (browser, Node, Deno) on `wasm32-unknown-unknown` |
 
 ## RPC endpoints
 

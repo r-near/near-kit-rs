@@ -154,6 +154,7 @@ has the login.
 | `let payload: AuthPayload = serde_json::from_str(body)?;` then `payload.to_params()` | Your own request type with a `signed_message: SignedMessage` field and the nonce, under `#[serde(rename_all = "camelCase")]`; `#[serde_as(as = "serde_with::hex::Hex")]` on a `nonce: [u8; 32]` field reads the hex `AuthPayload` sent. Then `SignMessageParams { message, recipient, nonce: login.nonce, callback_url, state: None }` with your app's message and recipient, and the `callback_url` your app gave the wallet (`None` if it gave none): the wallet signs it, so it must match |
 | Checking `payload.recipient`, `payload.message` and `payload.callback_url` against your app's | Not needed: they come from your app, not the request |
 | `AuthPayload::from_signed(signed, &params)` | Post `signed` (`serde_json::to_string(&signed)?` is the wallet's JSON) with `params.nonce` |
+| `generate_nonce()` on `wasm32-unknown-unknown` without `js` (with your own `getrandom` backend) | Enable `js` in a JS host; elsewhere there's no clock, so build the nonce yourself. Without `js` there, `verify_signature` and `verify` with any `max_age` but `Duration::MAX` return `false`, and near-kit-primitives no longer imports `wasm-bindgen` |
 
 # Upgrading from near-kit 0.33 to 0.34
 

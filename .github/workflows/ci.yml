@@ -51,6 +51,18 @@ jobs:
             echo "::error::near-kit-primitives depends on tokio, reqwest or hyper (see above)"
             exit 1
           fi
+      # Without `js`, near-kit-primitives on wasm32-unknown-unknown imports
+      # nothing from a JS host, so a contract VM can load it. Every feature but
+      # `js`. Fails if js-sys or wasm-bindgen appears.
+      - name: near-kit-primitives has no js-sys/wasm-bindgen without js
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree=$(cargo tree -p near-kit-primitives --no-default-features --features contracts,mnemonic,tracing -e normal --target wasm32-unknown-unknown --prefix none)
+          if grep -E '^(js-sys|wasm-bindgen) ' <<<"$tree"; then
+            echo "::error::near-kit-primitives pulls in js-sys or wasm-bindgen without js (see above)"
+            exit 1
+          fi
 
   test:
     name: Test
@@ -301,6 +313,10 @@ jobs:
       # `js,mnemonic`; near-kit's `js,rpc` pulls in more of the graph than
       # `js` alone.
       - run: cargo check --target wasm32-unknown-unknown -p near-kit-primitives --no-default-features --features js
+      # And without `js`, as a contract builds it: no clock, no JS entropy.
+      - run: cargo check --target wasm32-unknown-unknown -p near-kit-primitives --no-default-features --features mnemonic
+        env:
+          RUSTFLAGS: -Dwarnings --cfg getrandom_backend="unsupported"
       # `#[contract]` expanded for wasm: the macro's test target, where the
       # library checks never invoke it (near-kit's `contracts` doesn't forward
       # to near-kit-primitives')

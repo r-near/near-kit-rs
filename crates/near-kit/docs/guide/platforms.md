@@ -62,16 +62,19 @@ fails in `getrandom` until you choose a backend with a `--cfg` flag:
   name says `v03` though the crate is 0.4; that is the symbol it links
   against. The [`getrandom` docs](https://docs.rs/getrandom) give the
   signature.
-- `getrandom_backend="unsupported"`, if the code never generates keys,
-  NEP-413 nonces or ML-DSA-65 signatures. Everything compiles, and a call
-  that needs randomness panics at run time. Ed25519 and secp256k1 signing
-  need none.
+- `getrandom_backend="unsupported"`, if the code never generates keys or
+  ML-DSA-65 signatures. Everything compiles, and a call that needs
+  randomness panics at run time. Ed25519 and secp256k1 signing need none.
 
-There is no clock either. On `wasm32-unknown-unknown`, NEP-413
-[`generate_nonce`](crate::standards::nep413::generate_nonce) and
-[`verify_signature`](crate::standards::nep413::verify_signature) with
-a `max_age` other than `Duration::MAX` read the time from the JS host's
-`Date.now()`, which isn't there; verify with `Duration::MAX` instead. WASI targets read the system clock.
+There is no clock either. Without `js`, NEP-413
+[`generate_nonce`](crate::standards::nep413::generate_nonce) isn't
+compiled on `wasm32-unknown-unknown`, and
+[`verify_signature`](crate::standards::nep413::verify_signature) with any
+`max_age` but `Duration::MAX` returns `false`. A contract verifies with
+`Duration::MAX` and, if it needs freshness, checks the nonce's timestamp
+(its first 8 bytes, big-endian milliseconds, as `generate_nonce`
+documents) against `env::block_timestamp_ms()` itself. WASI targets read
+the system clock.
 
 Set the flag for that target only, for example in `.cargo/config.toml`:
 
@@ -82,7 +85,9 @@ rustflags = ['--cfg', 'getrandom_backend="unsupported"']
 
 A `RUSTFLAGS` environment variable replaces these settings, so a build
 script or tool that sets `RUSTFLAGS` has to include the flag itself. Leave
-`js` off here: it assumes a JS host and fails to link or run without one.
+`js` off here: it imports from a JS host (`wasm-bindgen`), and a contract
+VM refuses to load a module with those imports. Without it,
+near-kit-primitives imports nothing from the host.
 Leave `rpc` off too, since its HTTP client needs `fetch`.
 
 ## WASI

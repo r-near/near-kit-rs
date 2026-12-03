@@ -114,9 +114,14 @@ pub struct SignedMessage {
 /// Current time in milliseconds since the Unix epoch.
 ///
 /// `std::time::SystemTime::now()` panics on `wasm32-unknown-unknown` (there's no OS
-/// clock without a JS shim), so that target uses `js_sys::Date::now()` instead.
-/// WASI targets have a real clock and take the `SystemTime` path.
-fn now_millis() -> u64 {
+/// clock without a JS shim), so that target uses `js_sys::Date::now()` instead,
+/// and only with the `js` feature. WASI targets have a real clock and take the
+/// `SystemTime` path.
+#[cfg(any(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "js"
+))]
+fn clock_millis() -> u64 {
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     {
         std::time::SystemTime::now()
@@ -131,11 +136,38 @@ fn now_millis() -> u64 {
     }
 }
 
+/// The current time in milliseconds, or `None` where there is no clock:
+/// `wasm32-unknown-unknown` without `js`, such as a contract.
+fn now_millis() -> Option<u64> {
+    #[cfg(any(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        feature = "js"
+    ))]
+    {
+        Some(clock_millis())
+    }
+
+    #[cfg(not(any(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        feature = "js"
+    )))]
+    {
+        None
+    }
+}
+
 /// Generate a 32-byte nonce: a big-endian millisecond timestamp, then 24
 /// random bytes (see [Nonces](self#nonces)).
+///
+/// It needs a clock and randomness, so it isn't there on
+/// `wasm32-unknown-unknown` without the `js` feature.
+#[cfg(any(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "js"
+))]
 pub fn generate_nonce() -> [u8; 32] {
     let mut nonce = [0u8; 32];
-    nonce[..8].copy_from_slice(&now_millis().to_be_bytes());
+    nonce[..8].copy_from_slice(&clock_millis().to_be_bytes());
     super::csprng::fill_random(&mut nonce[8..]);
     nonce
 }
@@ -155,6 +187,19 @@ fn nonce_is_fresh(nonce: &[u8; 32], max_age: Duration, now_ms: u64) -> bool {
     let latest_ms = u128::from(now_ms) + MAX_CLOCK_SKEW.as_millis();
     let age_ms = now_ms.saturating_sub(timestamp_ms);
     u128::from(timestamp_ms) <= latest_ms && u128::from(age_ms) <= max_age.as_millis()
+}
+
+/// Whether `nonce` passes the `max_age` check, at `now_ms` (`None` when there
+/// is no clock). A zero `max_age` never passes and `Duration::MAX` always does;
+/// any other `max_age` fails without a clock.
+fn nonce_passes(nonce: &[u8; 32], max_age: Duration, now_ms: Option<u64>) -> bool {
+    if max_age.is_zero() {
+        return false;
+    }
+    if max_age == Duration::MAX {
+        return true;
+    }
+    now_ms.is_some_and(|now_ms| nonce_is_fresh(nonce, max_age, now_ms))
 }
 
 /// Hash a NEP-413 message, ready for signing: SHA-256 of the borsh tag
@@ -180,7 +225,9 @@ pub fn hash_message(p: &SignMessageParams) -> CryptoHash {
 /// The nonce must also carry a timestamp, as [`generate_nonce()`] makes, no
 /// older than `max_age` and no more than 30 seconds in the future.
 /// `Duration::MAX` skips the nonce check (see [Nonces](self#nonces)), and a
-/// zero `max_age` (`Duration::default()`) rejects every signature.
+/// zero `max_age` (`Duration::default()`) rejects every signature. On
+/// `wasm32-unknown-unknown` without the `js` feature there is no clock, so
+/// any `max_age` but `Duration::MAX` rejects every signature too.
 ///
 /// This doesn't check that the key belongs to `signed.account_id`.
 pub fn verify_signature(
@@ -188,9 +235,7 @@ pub fn verify_signature(
     params: &SignMessageParams,
     max_age: Duration,
 ) -> bool {
-    if max_age.is_zero()
-        || (max_age != Duration::MAX && !nonce_is_fresh(&params.nonce, max_age, now_millis()))
-    {
+    if !nonce_passes(&params.nonce, max_age, now_millis()) {
         return false;
     }
     let hash = hash_message(params);
@@ -287,7 +332,7 @@ mod tests {
     /// A nonce in `generate_nonce`'s layout, timestamped `offset_ms` from now.
     fn nonce_at(offset_ms: i64) -> [u8; 32] {
         let mut nonce = generate_nonce();
-        let timestamp = now_millis().saturating_add_signed(offset_ms);
+        let timestamp = clock_millis().saturating_add_signed(offset_ms);
         nonce[..8].copy_from_slice(&timestamp.to_be_bytes());
         nonce
     }
@@ -302,10 +347,10 @@ mod tests {
 
     #[test]
     fn generate_nonce_is_a_timestamp_then_random_bytes() {
-        let before = now_millis();
+        let before = clock_millis();
         let nonce1 = generate_nonce();
         let nonce2 = generate_nonce();
-        let after = now_millis();
+        let after = clock_millis();
 
         assert_ne!(nonce1[8..], nonce2[8..]);
         for nonce in [nonce1, nonce2] {
@@ -365,6 +410,19 @@ mod tests {
         let signed = sign(&secret, &params);
         assert!(verify_signature(&signed, &params, Duration::MAX));
         assert!(!verify_signature(&signed, &params, DEFAULT_MAX_AGE));
+    }
+
+    #[test]
+    fn without_a_clock_only_duration_max_passes() {
+        // `wasm32-unknown-unknown` without `js`: `now_millis()` is `None`.
+        let now: u64 = 1_000_000;
+        let mut nonce = [0; 32];
+        nonce[..8].copy_from_slice(&now.to_be_bytes());
+        assert!(nonce_passes(&nonce, DEFAULT_MAX_AGE, Some(now)));
+        assert!(!nonce_passes(&nonce, DEFAULT_MAX_AGE, None));
+        assert!(!nonce_passes(&nonce, Duration::from_secs(u64::MAX), None));
+        assert!(nonce_passes(&nonce, Duration::MAX, None));
+        assert!(!nonce_passes(&nonce, Duration::ZERO, None));
     }
 
     #[test]
