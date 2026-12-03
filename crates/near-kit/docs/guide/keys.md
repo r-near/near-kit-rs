@@ -151,8 +151,11 @@ variables plus the network settings, and builds the client too (see the
 With the `file-signer` feature,
 [`from_credentials(network, account)`](crate::signer::from_credentials)
 reads `~/.near-credentials/<network>/<account>.json`, the file near-cli and
-near-cli-rs write. [`from_credentials_file`](crate::signer::from_credentials_file)
-reads a file at any path:
+near-cli-rs write.
+[`from_credentials_dir(dir, network, account)`](crate::signer::from_credentials_dir)
+does the same under another directory, and
+[`from_credentials_file`](crate::signer::from_credentials_file) reads a
+file at any path:
 
 ```rust
 use near_kit::signer::{self, SecretKey, Signer};

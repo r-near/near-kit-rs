@@ -38,7 +38,7 @@ pub use query::{AccountExistsQuery, BalanceQuery, TransactionStatusQuery};
 #[cfg(feature = "rpc")]
 pub use rpc::{RetryConfig, RpcClient};
 #[cfg(feature = "file-signer")]
-pub use signer::{from_credentials, from_credentials_file};
+pub use signer::{from_credentials, from_credentials_dir, from_credentials_file};
 pub use signer::{from_env, from_env_vars};
 #[cfg(feature = "rpc")]
 pub use signing::SigningNear;

@@ -118,17 +118,37 @@ pub fn from_credentials(
 ) -> Result<InMemorySigner, Error> {
     let home = dirs::home_dir()
         .ok_or_else(|| Error::Config("Could not determine home directory".to_string()))?;
-    from_credentials_in(&home.join(".near-credentials"), network, account_id.into())
+    from_credentials_dir(home.join(".near-credentials"), network, account_id)
 }
 
-/// [`from_credentials`] with the credentials directory given.
+/// [`from_credentials`] reading `{credentials_dir}/{network}/` instead of
+/// `~/.near-credentials/{network}/`: for a CLI with its own credentials
+/// directory, a test fixture, or a machine without a home directory. The
+/// files and the rules for picking one are the same.
+///
+/// Requires the opt-in `file-signer` feature.
+///
+/// # Example
+///
+/// ```rust,no_run
+/// use near_kit::{account, signer};
+///
+/// // Load from /srv/keys/testnet/alice.testnet.json
+/// let signer = signer::from_credentials_dir("/srv/keys", "testnet", account!("alice.testnet"))?;
+/// # Ok::<(), near_kit::Error>(())
+/// ```
+///
+/// # Errors
+///
+/// As [`from_credentials`], except that no home directory is needed.
 #[cfg(feature = "file-signer")]
-fn from_credentials_in(
-    credentials_dir: &Path,
+pub fn from_credentials_dir(
+    credentials_dir: impl AsRef<Path>,
     network: &str,
-    account_id: AccountId,
+    account_id: impl Into<AccountId>,
 ) -> Result<InMemorySigner, Error> {
-    let network_dir = credentials_dir.join(network);
+    let account_id: AccountId = account_id.into();
+    let network_dir = credentials_dir.as_ref().join(network);
     let account_file = network_dir.join(format!("{account_id}.json"));
     if account_file.exists() {
         return from_credentials_file(&account_file, account_id);
@@ -313,7 +333,7 @@ mod tests {
         }
 
         fn load(&self) -> Result<InMemorySigner, Error> {
-            from_credentials_in(&self.0, "testnet", crate::account!("alice.testnet"))
+            from_credentials_dir(&self.0, "testnet", crate::account!("alice.testnet"))
         }
     }
 

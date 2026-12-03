@@ -492,6 +492,7 @@ pub fn near_kit::signer::KeyringCredential::clone(&self) -> near_kit::signer::Ke
 impl core::fmt::Debug for near_kit::signer::KeyringCredential
 pub fn near_kit::signer::KeyringCredential::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn near_kit::signer::from_credentials(&str, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
+pub fn near_kit::signer::from_credentials_dir(impl core::convert::AsRef<std::path::Path>, &str, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_credentials_file(impl core::convert::AsRef<std::path::Path>, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_env() -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_env_vars(&str, &str) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
