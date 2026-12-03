@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0-rc.4](https://github.com/r-near/near-kit-rs/compare/near-kit-v0.35.0-rc.3...near-kit-v0.35.0-rc.4) - 2026-12-03
+
+### Added
+
+- [**breaking**] decode access-key permissions a newer node adds as Unknown ([#465](https://github.com/r-near/near-kit-rs/pull/465))
+- ML-DSA-65 on ml-dsa-lean, with hedged signing ([#461](https://github.com/r-near/near-kit-rs/pull/461))
+
+### Fixed
+
+- [**breaking**] token clients decode NEP-181 supplies as u128 and stop caching metadata ([#469](https://github.com/r-near/near-kit-rs/pull/469))
+- JSON-RPC null ids, nonce retries after chunk rejection, and other audit findings ([#468](https://github.com/r-near/near-kit-rs/pull/468))
+- end access-key paging on a stalled cursor, and count no storage stake for zero-balance accounts ([#464](https://github.com/r-near/near-kit-rs/pull/464))
+
+### Other
+
+- [**breaking**] cut external-call orchestration, ChainId and duplicate types ([#470](https://github.com/r-near/near-kit-rs/pull/470))
+- [**breaking**] NEP-413 verification in one call, with the timestamp nonce ([#466](https://github.com/r-near/near-kit-rs/pull/466))
+- [**breaking**] one way to read accounts, configure the client and load signers ([#467](https://github.com/r-near/near-kit-rs/pull/467))
+- [**breaking**] one credentials loader and one keyring reader ([#463](https://github.com/r-near/near-kit-rs/pull/463))
+
 ## [0.35.0-rc.3](https://github.com/r-near/near-kit-rs/compare/near-kit-v0.35.0-rc.2...near-kit-v0.35.0-rc.3) - 2026-12-03
 
 ### Added
