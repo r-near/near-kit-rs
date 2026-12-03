@@ -1598,6 +1598,13 @@ impl RpcClient {
     /// contract that must run a payload at most once should still record a
     /// nonce.
     ///
+    /// Each request goes to whichever endpoint answers it, so with
+    /// [fallbacks](super::NearBuilder::fallback) the final head can come from
+    /// a fallback that is ahead of a lagging primary, and the primary's miss
+    /// at that height is no miss at all. When a miss must be certain, probe
+    /// through a client with one endpoint, such as
+    /// `Near::custom(url, near.chain_id()).build()`.
+    ///
     /// ```rust,no_run
     /// use near_kit::Near;
     /// use near_kit::protocol::ExternalCall;
@@ -1614,7 +1621,8 @@ impl RpcClient {
     ///     let rpc = near.rpc();
     ///     let mut refused = None;
     ///     for height in heights {
-    ///         // Probe a height only once it is final, so a miss is certain.
+    ///         // Probe a height only once it is final, so a miss is certain
+    ///         // (with one endpoint; see above).
     ///         while rpc.block(Finality::Final).await?.header.height < height {
     ///             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     ///         }

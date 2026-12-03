@@ -524,7 +524,9 @@ its copy before sending it again: at each final height above the final head
 before the send, up to the payload's expiry, ask
 `rpc.tx_status(&call.unique_id(height), call.contract_id(), TxExecutionStatus::None)`.
 A `TransactionNotFound` means no copy at that height; a wait level would
-time out on a miss instead. The
+time out on a miss instead. Probe through a client with one endpoint: with
+fallbacks, the final head can come from a node ahead of the one that
+answers the probe, and its miss isn't certain. The
 [`send_external_call`](crate::rpc::RpcClient::send_external_call) docs have
 the loop.
 
