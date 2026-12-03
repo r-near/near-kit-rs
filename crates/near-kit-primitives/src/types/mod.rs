@@ -55,7 +55,7 @@ pub use rpc::{
     GlobalContractIdentifierView, MerkleDirection, MerklePathItem, NodeVersion, Receipt,
     ReceiptContent, ReceiptToTxResponse, RpcTransactionResponse, STORAGE_AMOUNT_PER_BYTE,
     SendTxResponse, SlashedValidator, StateItem, StatusResponse, SyncInfo, TransactionEnvelopeView,
-    TransactionNonceView, TransactionView, TrieSplit, ValidatorInfo, ValidatorStakeView,
+    TransactionView, TrieSplit, ValidatorInfo, ValidatorStakeView,
     VersionedDelegateActionPayloadView, ViewFunctionResult, ViewStateAllResult, ViewStateResult,
 };
 pub use rpc_extra::{

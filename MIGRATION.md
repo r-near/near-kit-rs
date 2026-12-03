@@ -171,6 +171,15 @@ has the login.
 | `AuthPayload::from_signed(signed, &params)` | Post `signed` (`serde_json::to_string(&signed)?` is the wallet's JSON) with `params.nonce` |
 | `generate_nonce()` on `wasm32-unknown-unknown` without `js` (with your own `getrandom` backend) | Enable `js` in a JS host; elsewhere there's no clock, so build the nonce yourself. Without `js` there, `verify_signature` and `verify` with any `max_age` but `Duration::MAX` return `false`, and near-kit-primitives no longer imports `wasm-bindgen` |
 
+**Fewer duplicate types and shortcuts.** Items with another way to do the
+same thing, or no users, are gone.
+
+| 0.34 | 0.35 |
+|---|---|
+| `Action::delegate_v2(signed)` | `Action::from(signed)` or `signed.into()`. Nodes reject `DelegateV2` from protocol 87 (nearcore 2.14); the type still decodes |
+| `TransactionNonceView` (`DelegateActionV2View::nonce`) | `TransactionNonce`, the same JSON; match `TransactionNonce::Nonce { nonce }` and `TransactionNonce::GasKeyNonce { nonce, nonce_index }` |
+| `TransactionNonce::from(view.nonce)` | `view.nonce` |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**

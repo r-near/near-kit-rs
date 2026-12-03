@@ -1986,34 +1986,12 @@ pub struct DelegateActionView {
     pub public_key: PublicKey,
 }
 
-/// Nonce as it appears in a `DelegateV2` action view.
-///
-/// Externally tagged to match the node's JSON for nearcore's `TransactionNonce`:
-/// `{"Nonce": {"nonce": N}}` for an ordinary key, or
-/// `{"GasKeyNonce": {"nonce": N, "nonce_index": I}}` for a gas key.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum TransactionNonceView {
-    /// Ordinary access-key nonce.
-    #[non_exhaustive]
-    Nonce {
-        /// The nonce value.
-        nonce: u64,
-    },
-    /// Gas-key nonce selecting one of the key's parallel nonces.
-    #[non_exhaustive]
-    GasKeyNonce {
-        /// The nonce value for the selected parallel nonce.
-        nonce: u64,
-        /// Which parallel nonce this advances.
-        nonce_index: u16,
-    },
-}
-
 /// View of a `DelegateActionV2` (gas-key meta-transaction) in RPC responses.
 ///
 /// Mirrors nearcore's `DelegateActionV2`: like [`DelegateActionView`] but its
-/// `nonce` is a gas-key-capable [`TransactionNonceView`].
+/// `nonce` is a gas-key-capable [`TransactionNonce`], in the same externally
+/// tagged JSON: `{"Nonce": {"nonce": N}}` for an ordinary key, or
+/// `{"GasKeyNonce": {"nonce": N, "nonce_index": I}}` for a gas key.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct DelegateActionV2View {
@@ -2024,7 +2002,7 @@ pub struct DelegateActionV2View {
     /// The actions to execute, in the node's protocol [`Action`] JSON.
     pub actions: Vec<Action>,
     /// Nonce for replay protection (gas-key capable).
-    pub nonce: TransactionNonceView,
+    pub nonce: TransactionNonce,
     /// Maximum block height before this delegate action expires.
     pub max_block_height: u64,
     /// Public key of the signer.
@@ -2314,17 +2292,6 @@ impl From<GlobalContractIdentifierView> for GlobalContractId {
     }
 }
 
-impl From<TransactionNonceView> for TransactionNonce {
-    fn from(view: TransactionNonceView) -> Self {
-        match view {
-            TransactionNonceView::Nonce { nonce } => Self::from_nonce(nonce),
-            TransactionNonceView::GasKeyNonce { nonce, nonce_index } => {
-                Self::from_nonce_and_index(nonce, nonce_index)
-            }
-        }
-    }
-}
-
 impl ActionView {
     /// A [`FunctionCall`](Self::FunctionCall) view of a call to
     /// `method_name` with the raw argument bytes `args`, for a test fixture.
@@ -2427,7 +2394,7 @@ impl TryFrom<DelegateActionV2View> for DelegateActionV2 {
             sender_id: view.sender_id,
             receiver_id: view.receiver_id,
             actions: non_delegate_actions(view.actions)?,
-            nonce: view.nonce.into(),
+            nonce: view.nonce,
             max_block_height: view.max_block_height,
             public_key: view.public_key,
         })
@@ -3676,7 +3643,7 @@ mod tests {
         else {
             panic!("Expected DelegateV2 action");
         };
-        assert_eq!(d.nonce, TransactionNonceView::Nonce { nonce: 7 });
+        assert_eq!(d.nonce, TransactionNonce::Nonce { nonce: 7 });
     }
 
     #[test]

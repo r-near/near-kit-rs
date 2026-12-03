@@ -1,19 +1,14 @@
 //! Integration test for `Action::DelegateV2` (gas-key meta-transactions, NEP-611).
 //!
-//! Exercises the full RS-3 relay path on a real 2.13 sandbox:
-//! 1. A sender signs a `DelegateActionV2` (a transfer) under the V2 NEP-461
-//!    domain, using an ordinary full-access key (plain `TransactionNonce`).
-//! 2. A relayer wraps it in `Action::DelegateV2` and submits it, paying gas.
-//! 3. Assert the transfer landed on-chain.
-//!
-//! The relay test pins `2.13.4` (DelegateV2 exists only at protocol 85-86);
-//! the rejection test runs on the default 2.14 sandbox.
+//! nearcore 2.14 removed the action: a well-formed, correctly signed
+//! `DelegateActionV2` relayed in `Action::DelegateV2` is rejected as a
+//! removed protocol feature. The wire type stays so older blocks decode.
 
 use near_kit::protocol::Action;
 use near_kit::*;
 use near_kit::{protocol::*, rpc::*, signer::*, transaction::Final};
 
-use super::support::{funded_account, sandbox_2_13, shared_client};
+use super::support::{funded_account, shared_client};
 
 /// Protocol version at which nearcore 2.14 rejects `Action::DelegateV2`
 /// (`ProtocolFeature::RejectDelegateV2`).
@@ -56,78 +51,6 @@ async fn sign_delegate_v2(
 }
 
 #[tokio::test]
-#[allow(deprecated)]
-async fn test_delegate_v2_relay() {
-    let sandbox = sandbox_2_13().await;
-    let root_near = sandbox.root_account();
-
-    let (_, sender_id, sender_key) =
-        funded_account(&root_near, &sandbox, "dv2sender", NearToken::from_near(10)).await;
-    let (relayer_near, _, _) =
-        funded_account(&root_near, &sandbox, "dv2relayer", NearToken::from_near(10)).await;
-    let (_, recipient_id, _) = funded_account(
-        &root_near,
-        &sandbox,
-        "dv2recipient",
-        NearToken::from_near(1),
-    )
-    .await;
-
-    let recipient_before = root_near
-        .near()
-        .rpc()
-        .view_account(&recipient_id, Finality::Final)
-        .await
-        .expect("recipient balance before")
-        .amount;
-
-    let status = root_near.near().rpc().status().await.expect("status");
-    let transfer_amount = NearToken::from_near(2);
-    let signed = sign_delegate_v2(
-        root_near.near(),
-        &sender_key,
-        &sender_id,
-        &recipient_id,
-        transfer_amount,
-        status.sync_info.latest_block_height + 200,
-    )
-    .await;
-
-    // The signature verifies under the V2 domain before we even send it.
-    assert!(signed.verify(), "V2 delegate signature must verify locally");
-
-    // Round-trip the payload the way a relayer would receive it (base64).
-    let received = VersionedSignedDelegateAction::from_base64(&signed.to_base64())
-        .expect("relayer decodes payload");
-    assert_eq!(received, signed);
-
-    // The outer receiver must be the meta-tx sender.
-    relayer_near
-        .wait_until::<Final>()
-        .transaction(&sender_id)
-        .add_action(Action::delegate_v2(received))
-        .await
-        .expect("relay DelegateV2")
-        .result()
-        .expect("DelegateV2 relay must succeed on-chain");
-
-    let recipient_after = root_near
-        .near()
-        .rpc()
-        .view_account(&recipient_id, Finality::Final)
-        .await
-        .expect("recipient balance after")
-        .amount;
-    let diff = recipient_after.as_yoctonear() - recipient_before.as_yoctonear();
-    assert_eq!(
-        diff,
-        transfer_amount.as_yoctonear(),
-        "recipient should have received exactly the delegated transfer"
-    );
-}
-
-#[tokio::test]
-#[allow(deprecated)]
 async fn test_delegate_v2_rejected_as_removed_protocol_feature() {
     let (sandbox, root_near) = shared_client().await;
 
@@ -164,7 +87,7 @@ async fn test_delegate_v2_rejected_as_removed_protocol_feature() {
     let error = relayer_near
         .wait_until::<Final>()
         .transaction(&sender_id)
-        .add_action(Action::delegate_v2(signed))
+        .add_action(Action::from(signed))
         .await
         .expect_err("a 2.14 node must reject Action::DelegateV2");
 

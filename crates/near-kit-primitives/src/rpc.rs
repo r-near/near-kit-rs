@@ -67,8 +67,8 @@ pub use crate::types::{
     GasProfileEntry, GlobalContractIdentifierView, MerkleDirection, MerklePathItem,
     NextEpochValidatorInfo, NodeVersion, Receipt, ReceiptContent, ReceiptToTxResponse,
     RpcTransactionResponse, STORAGE_AMOUNT_PER_BYTE, SendTxResponse, SlashedValidator, StateItem,
-    StatusResponse, SyncCheckpoint, SyncInfo, TransactionEnvelopeView, TransactionNonceView,
-    TransactionView, TrieSplit, TxExecutionStatus, ValidatorInfo, ValidatorKickoutReason,
-    ValidatorKickoutView, ValidatorStakeView, VersionedDelegateActionPayloadView,
-    ViewFunctionResult, ViewStateAllResult, ViewStateResult,
+    StatusResponse, SyncCheckpoint, SyncInfo, TransactionEnvelopeView, TransactionView, TrieSplit,
+    TxExecutionStatus, ValidatorInfo, ValidatorKickoutReason, ValidatorKickoutView,
+    ValidatorStakeView, VersionedDelegateActionPayloadView, ViewFunctionResult, ViewStateAllResult,
+    ViewStateResult,
 };

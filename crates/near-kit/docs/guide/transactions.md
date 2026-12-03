@@ -253,7 +253,7 @@ lifetime ties together four borrows that the trait keeps separate.
 | [`stake(amount, validator_key)`](crate::protocol::Action::stake) | Stakes as a validator | The signer's own account |
 | [`publish(wasm, mode)`](crate::protocol::Action::publish), [`deploy_from(id)`](crate::protocol::Action::deploy_from) | Global contracts (below) | See below |
 | [`state_init(..)`](crate::protocol::Action::state_init), [`universal_state_init(..)`](crate::protocol::Action::universal_state_init) | Deterministic and universal accounts (below) | The derived account |
-| [`delegate(signed)`](crate::protocol::Action::delegate), [`delegate_v2(..)`](crate::protocol::Action::delegate_v2) | Relays a meta-transaction | The delegate's sender ([meta-transactions chapter](crate::guide::meta_transactions)) |
+| [`delegate(signed)`](crate::protocol::Action::delegate) | Relays a meta-transaction | The delegate's sender ([meta-transactions chapter](crate::guide::meta_transactions)) |
 | [`transfer_to_gas_key(pk, amount)`](crate::protocol::Action::transfer_to_gas_key), [`withdraw_from_gas_key(pk, amount)`](crate::protocol::Action::withdraw_from_gas_key) | Funds or drains a gas key | The key's account |
 
 A gas key (NEP-611) is an access key with a NEAR balance of its own that
