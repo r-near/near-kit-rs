@@ -6,7 +6,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use serde_with::{base64::Base64, serde_as};
 
-use crate::error::StateInitError;
+use crate::error::{DecodeError, StateInitError};
 
 use super::{
     AccountId, CryptoHash, Gas, NearToken, PublicKey, RawStateInit, Signature, TransactionNonce,
@@ -681,21 +681,6 @@ impl Action {
         Self::Delegate(Box::new(signed_delegate))
     }
 
-    /// Create a DelegateV2 action from a versioned signed delegate action
-    /// (gas-key meta-transactions, NEP-611).
-    ///
-    /// Nodes reject it from protocol version 87 (nearcore 2.14) with
-    /// [`ActionsValidationError::RemovedProtocolFeature`](crate::protocol::ActionsValidationError::RemovedProtocolFeature),
-    /// so a transaction carrying it fails on every network at that version
-    /// or later. Use [`Action::delegate`] instead. `Action::DelegateV2` still
-    /// decodes, for transactions and receipts from before the removal.
-    #[deprecated(
-        note = "nodes reject DelegateV2 from protocol 87 (nearcore 2.14); use Action::delegate"
-    )]
-    pub fn delegate_v2(signed_delegate: VersionedSignedDelegateAction) -> Self {
-        Self::DelegateV2(Box::new(signed_delegate))
-    }
-
     /// Publish a contract to the global registry (see [`DeployGlobalContractAction`]).
     ///
     /// # Example
@@ -877,18 +862,6 @@ impl SignedDelegateAction {
     }
 }
 
-/// Error decoding a signed delegate action.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum DecodeError {
-    /// The input is not valid base64. Holds the decoder's message.
-    #[error("base64 decode error: {0}")]
-    Base64(String),
-    /// Borsh deserialization failed.
-    #[error("borsh decode error: {0}")]
-    Borsh(#[from] borsh::io::Error),
-}
-
 impl NonDelegateAction {
     /// Convert from an [`Action`], returning `None` if it is a delegate action
     /// of any version (`Delegate` or `DelegateV2`).
@@ -1011,7 +984,6 @@ mod tests {
 
     /// Every variant's borsh tag is its nearcore discriminant, and it round-trips.
     #[test]
-    #[allow(deprecated)]
     fn test_action_discriminants() {
         let code_hash = CryptoHash::hash(&[1, 2, 3]);
         let v1 = create_test_delegate_action().into_signed(sig());
@@ -1031,7 +1003,7 @@ mod tests {
             Action::state_init(StateInitV1::code(code_hash).into(), NearToken::from_near(1)),
             Action::transfer_to_gas_key(pk(), NearToken::from_near(1)),
             Action::withdraw_from_gas_key(pk(), NearToken::from_near(1)),
-            Action::delegate_v2(v2),
+            Action::from(v2),
             Action::universal_state_init(vec![1, 2, 3], NearToken::from_near(1)),
         ];
         for (tag, action) in actions.into_iter().enumerate() {
@@ -1250,7 +1222,6 @@ mod tests {
     /// them through the typed constructor and on the wire (borsh), as nearcore
     /// does.
     #[test]
-    #[allow(deprecated)]
     fn test_non_delegate_rejects_all_delegate_variants() {
         let secret = SecretKey::generate_ed25519();
 
@@ -1260,7 +1231,7 @@ mod tests {
 
         let payload: VersionedDelegateActionPayload =
             sample_delegate_v2(secret.public_key()).into();
-        let v2 = Action::delegate_v2(
+        let v2 = Action::from(
             payload
                 .clone()
                 .into_signed(secret.sign(payload.get_hash().as_bytes())),

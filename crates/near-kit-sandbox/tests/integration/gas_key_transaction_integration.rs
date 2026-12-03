@@ -150,7 +150,7 @@ async fn test_gas_key_signed_transaction() {
     // `send_signed` takes the V1 form as it takes a V0 `SignedTransaction`.
     let outcome = root_near
         .near()
-        .send_signed(&signed)
+        .send_signed::<Final>(&signed)
         .await
         .expect("send gas-key signed transaction");
     assert_eq!(outcome.transaction_hash(), &signed.get_hash());
@@ -261,7 +261,7 @@ async fn test_gas_key_recipe_and_delegate_refusal() {
         .expect("view gas key nonces");
     let receiver = root.account_id();
     let send = |signed: SignedTransactionV1| async move {
-        near.send_signed(&signed).await.map(|outcome| {
+        near.send_signed::<Final>(&signed).await.map(|outcome| {
             outcome.result().expect("gas-key transfer runs");
             assert_eq!(outcome.transaction_hash(), &signed.get_hash());
         })

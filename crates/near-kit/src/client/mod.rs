@@ -5,8 +5,6 @@
 #[cfg(feature = "rpc")]
 mod endpoint;
 #[cfg(feature = "rpc")]
-mod external_call;
-#[cfg(feature = "rpc")]
 pub(crate) mod near;
 #[cfg(feature = "rpc")]
 mod nonce_manager;
@@ -31,8 +29,6 @@ mod keyring;
 #[cfg(feature = "rpc")]
 pub use endpoint::RpcEndpoint;
 #[cfg(feature = "rpc")]
-pub use external_call::ExternalCallSend;
-#[cfg(feature = "rpc")]
 pub use near::{Near, NearBuilder};
 #[cfg(feature = "rpc")]
 pub use query::TransactionStatusQuery;
@@ -43,7 +39,7 @@ pub use signer::{from_credentials, from_credentials_file};
 #[cfg(feature = "rpc")]
 pub use signing::SigningNear;
 #[cfg(feature = "rpc")]
-pub use transaction::{DelegateOptions, SignedTransactionSend};
+pub use transaction::DelegateOptions;
 #[cfg(feature = "rpc")]
 pub use transport::{BoxFuture, RpcTransport, TransportResponse};
 // Only the operational built-in transport matching the build configuration is

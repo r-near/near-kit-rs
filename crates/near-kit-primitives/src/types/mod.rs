@@ -11,7 +11,6 @@ mod hash;
 mod hd;
 mod key;
 pub mod nep413;
-mod network;
 mod rpc;
 mod rpc_extra;
 mod signer;
@@ -22,14 +21,14 @@ mod wait_level;
 
 pub use account::{AccountId, AccountIdRef};
 pub use action::{
-    AccessKey, AccessKeyPermission, Action, AddKeyAction, CreateAccountAction,
-    DecodeError as DecodeDelegateError, DelegateAction, DelegateActionV2, DeleteAccountAction,
-    DeleteKeyAction, DeployContractAction, DeployGlobalContractAction,
-    DeterministicStateInitAction, FunctionCallAction, FunctionCallPermission, GasKeyInfo,
-    GlobalContractId, NonDelegateAction, PublishMode, SignedDelegateAction, StakeAction, StateInit,
-    StateInitV1, TransferAction, TransferToGasKeyAction, UniversalStateInitAction,
-    UseGlobalContractAction, VersionedDelegateActionPayload, VersionedSignedDelegateAction,
-    WithdrawFromGasKeyAction, derive_deterministic_account_id,
+    AccessKey, AccessKeyPermission, Action, AddKeyAction, CreateAccountAction, DelegateAction,
+    DelegateActionV2, DeleteAccountAction, DeleteKeyAction, DeployContractAction,
+    DeployGlobalContractAction, DeterministicStateInitAction, FunctionCallAction,
+    FunctionCallPermission, GasKeyInfo, GlobalContractId, NonDelegateAction, PublishMode,
+    SignedDelegateAction, StakeAction, StateInit, StateInitV1, TransferAction,
+    TransferToGasKeyAction, UniversalStateInitAction, UseGlobalContractAction,
+    VersionedDelegateActionPayload, VersionedSignedDelegateAction, WithdrawFromGasKeyAction,
+    derive_deterministic_account_id,
 };
 pub use block_reference::{BlockReference, Finality, SyncCheckpoint, TxExecutionStatus};
 pub use error::{
@@ -42,7 +41,6 @@ pub use error::{
 pub use external_call::{EXTERNAL_CALL_METHOD, ExternalCall};
 pub use hash::CryptoHash;
 pub use key::{KeyType, PublicKey, PublicKeyHandle, SecretKey, Signature};
-pub use network::ChainId;
 pub use rpc::CheckedOutcome;
 pub use rpc::{
     AccessKeyDetails, AccessKeyInfoView, AccessKeyListView, AccessKeyPermissionView, AccessKeyView,
@@ -50,14 +48,13 @@ pub use rpc::{
     AuthorizationContext, BandwidthRequest, BandwidthRequestBitmap, BandwidthRequests,
     BandwidthRequestsV1, BlockHeaderView, BlockView, ChunkHeaderView, CongestionInfoView,
     ContractCodeView, DataReceiptData, DataReceiverView, DelegateActionV2View, DelegateActionView,
-    ExecutionMetadata, ExecutionOutcome, ExecutionOutcomeWithId, ExecutionStatus,
-    ExternalCallResponse, ExternalCallView, FinalExecutionOutcome, FinalExecutionStatus,
-    GasKeyNoncesView, GasPrice, GasProfileEntry, GlobalContractIdentifierView, MerkleDirection,
-    MerklePathItem, NodeVersion, Receipt, ReceiptContent, ReceiptToTxResponse,
-    RpcTransactionResponse, STORAGE_AMOUNT_PER_BYTE, SendTxResponse, SlashedValidator, StateItem,
-    StatusResponse, SyncInfo, TransactionEnvelopeView, TransactionNonceView, TransactionView,
-    TrieSplit, ValidatorInfo, ValidatorStakeView, VersionedDelegateActionPayloadView,
-    ViewFunctionResult, ViewStateAllResult, ViewStateResult,
+    ExecutionMetadata, ExecutionOutcome, ExecutionOutcomeWithId, ExecutionStatus, ExternalCallView,
+    FinalExecutionOutcome, FinalExecutionStatus, GasKeyNoncesView, GasPrice, GasProfileEntry,
+    GlobalContractIdentifierView, MerkleDirection, MerklePathItem, NodeVersion, Receipt,
+    ReceiptContent, ReceiptToTxResponse, RpcTransactionResponse, STORAGE_AMOUNT_PER_BYTE,
+    SendTxResponse, SlashedValidator, StateItem, StatusResponse, SyncInfo, TransactionEnvelopeView,
+    TransactionView, TrieSplit, ValidatorInfo, ValidatorStakeView,
+    VersionedDelegateActionPayloadView, ViewFunctionResult, ViewStateAllResult, ViewStateResult,
 };
 pub use rpc_extra::{
     CurrentEpochValidatorInfo, EpochValidatorInfo, NextEpochValidatorInfo, ValidatorKickoutReason,

@@ -12,8 +12,8 @@ use near_kit::rpc::{
     AccountState, AuthorizationContext, BlockReference, ExecutionStatus, FinalExecutionOutcome,
     Finality, ReceiptContent, RpcError, TxExecutionStatus,
 };
-use near_kit::transaction::{ExecutedOptimistic, Final, FunctionCall};
-use near_kit::{AccountId, CryptoHash, Error, Gas, Near, NearToken, SigningNear};
+use near_kit::transaction::{Final, FunctionCall};
+use near_kit::{AccountId, CryptoHash, Gas, Near, NearToken, SigningNear};
 use near_kit_sandbox::Sandbox;
 
 use super::support::funded_account;
@@ -61,6 +61,70 @@ async fn contract(sandbox: &Sandbox, root: &SigningNear) -> AccountId {
         .result()
         .expect("deploy succeeds");
     contract_id
+}
+
+/// Send `call` once with the raw RPC method and wait for `status`; the
+/// response names the copy, by its id, once there is one. It returns the
+/// `RpcError` as `RpcClient` does, to match on its variants.
+#[allow(clippy::result_large_err)]
+async fn send(
+    near: &Near,
+    call: &ExternalCall,
+    status: TxExecutionStatus,
+) -> Result<FinalExecutionOutcome, RpcError> {
+    let response = near.rpc().send_external_call(call, status).await?;
+    let outcome = response.outcome.expect("an executed send carries the copy");
+    assert_eq!(response.transaction_hash, outcome.transaction_outcome.id);
+    Ok(outcome)
+}
+
+/// The guide's recovery: probe `tx_status` for the call's unique id at each
+/// height once it is final, with the contract as the sender, at
+/// `TxExecutionStatus::None` (a wait level would time out on a miss), then
+/// wait on the copy it finds.
+async fn find_copy(
+    near: &Near,
+    call: &ExternalCall,
+    heights: std::ops::RangeInclusive<u64>,
+) -> Option<FinalExecutionOutcome> {
+    for height in heights {
+        while near
+            .rpc()
+            .block(Finality::Final)
+            .await
+            .expect("final block")
+            .header
+            .height
+            < height
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        match near
+            .rpc()
+            .tx_status(
+                &call.unique_id(height),
+                call.contract_id(),
+                TxExecutionStatus::None,
+            )
+            .await
+        {
+            Ok(_) => {
+                let copy = near
+                    .rpc()
+                    .tx_status(
+                        &call.unique_id(height),
+                        call.contract_id(),
+                        TxExecutionStatus::Final,
+                    )
+                    .await
+                    .expect("wait on the copy");
+                return copy.outcome;
+            }
+            Err(RpcError::TransactionNotFound(_)) => {}
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+    None
 }
 
 async fn height_of(near: &Near, block_hash: CryptoHash) -> u64 {
@@ -134,8 +198,7 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .await
         .expect("balance")
         .amount;
-    let outcome = near
-        .send_external_call(&call)
+    let outcome = send(near, &call, TxExecutionStatus::Final)
         .await
         .expect("an accepted call");
     assert!(outcome.is_success(), "{outcome:?}");
@@ -188,17 +251,15 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .expect_err("the call hash is not an id");
     assert!(matches!(err, RpcError::TransactionNotFound(_)), "{err:?}");
 
-    // A search finds the copy, and only at its height.
-    let found = near
-        .find_external_call(&call, height - 2..=height + 2)
+    // Probing the unique id height by height finds the copy, and only at
+    // its height.
+    let found = find_copy(near, &call, height - 2..=height + 2)
         .await
-        .expect("search")
         .expect("the copy");
     assert_eq!(found.transaction_hash(), &call.unique_id(height));
     assert!(
-        near.find_external_call(&call, height + 1..=height + 2)
+        find_copy(near, &call, height + 1..=height + 2)
             .await
-            .expect("search")
             .is_none()
     );
 
@@ -208,7 +269,7 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .send_external_call(&call, TxExecutionStatus::ExecutedOptimistic)
         .await
         .expect("repeat");
-    assert_eq!(repeat.transaction_id(), Some(call.unique_id(height)));
+    assert_eq!(repeat.transaction_hash, call.unique_id(height));
 
     // Before inclusion there is no outcome; from inclusion on there is.
     let none = near
@@ -221,6 +282,7 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .expect("send at NONE");
     assert_eq!(none.final_execution_status, TxExecutionStatus::None);
     assert!(none.outcome.is_none());
+    assert_eq!(none.transaction_hash, CryptoHash::default());
     let included = near
         .rpc()
         .send_external_call(
@@ -230,6 +292,7 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .await
         .expect("send at INCLUDED");
     let copy = included.outcome.expect("an included copy has its outcome");
+    assert_eq!(included.transaction_hash, copy.transaction_outcome.id);
     assert!(matches!(
         copy.transaction_outcome.outcome.status,
         ExecutionStatus::SuccessValue(_)
@@ -325,13 +388,14 @@ async fn refusals_are_typed() {
 
     // No contract: refused at the send.
     let root_call = ExternalCall::new(root.account_id().clone(), b"ok".to_vec());
-    let err = near
-        .send_external_call(&root_call)
-        .search_until(u64::MAX)
+    let err = send(near, &root_call, TxExecutionStatus::Final)
         .await
         .expect_err("no contract");
     assert!(
-        matches!(&err, Error::InvalidTx(e) if matches!(**e, InvalidTxError::ContractNotFound { .. })),
+        matches!(
+            &err,
+            RpcError::InvalidTx(InvalidTxError::ContractNotFound { .. })
+        ),
         "{err:?}"
     );
     let err = near
@@ -368,8 +432,8 @@ async fn refusals_are_typed() {
         "{outcome:?}"
     );
 
-    // Producers skip a refused call, so the send times out and the search
-    // finds no copy. It starts just above the final head.
+    // Producers skip a refused call: a send that doesn't wait is answered,
+    // but no copy is included above the final head it was sent at.
     let final_head = near
         .rpc()
         .block(Finality::Final)
@@ -377,35 +441,15 @@ async fn refusals_are_typed() {
         .expect("final block")
         .header
         .height;
-    let head = near
-        .rpc()
-        .status()
+    near.rpc()
+        .send_external_call(&refused, TxExecutionStatus::None)
         .await
-        .expect("status")
-        .sync_info
-        .latest_block_height;
-    let err = near
-        .send_external_call(&refused)
-        .wait_until::<ExecutedOptimistic>()
-        .search_until(head + 5)
-        .await
-        .expect_err("a refused call is never included");
-    match err {
-        Error::ExternalCallNotFound {
-            contract_id: searched,
-            call_hash,
-            heights,
-            ..
-        } => {
-            assert_eq!(searched, contract_id);
-            assert_eq!(call_hash, refused.call_hash());
-            assert!(
-                *heights.start() > final_head && *heights.end() == head + 5,
-                "{heights:?}"
-            );
-        }
-        other => panic!("{other:?}"),
-    }
+        .expect("send at NONE");
+    assert!(
+        find_copy(near, &refused, final_head + 1..=final_head + 5)
+            .await
+            .is_none()
+    );
     assert_eq!(stored_payload(near, &contract_id).await, None);
 }
 
@@ -466,8 +510,7 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
         "a dry run installs nothing"
     );
 
-    let outcome = near
-        .send_external_call(&call)
+    let outcome = send(near, &call, TxExecutionStatus::Final)
         .await
         .expect("an accepted call with a state init");
     assert!(outcome.is_success(), "{outcome:?}");
@@ -496,8 +539,7 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
         .view_external_call(&again, Finality::Final)
         .await
         .expect("an initialized account accepts a call with a state init");
-    let outcome = near
-        .send_external_call(&again)
+    let outcome = send(near, &again, TxExecutionStatus::Final)
         .await
         .expect("a second call with the state init");
     assert!(outcome.is_success(), "{outcome:?}");
@@ -532,9 +574,7 @@ async fn the_size_limit_counts_the_whole_encoding() {
         .view_external_call(&largest, Finality::Final)
         .await
         .expect("a call at the limit");
-    let outcome = near
-        .send_external_call(&largest)
-        .wait_until::<ExecutedOptimistic>()
+    let outcome = send(near, &largest, TxExecutionStatus::ExecutedOptimistic)
         .await
         .expect("a call at the limit");
     assert!(outcome.is_success(), "{outcome:?}");
@@ -562,16 +602,17 @@ async fn the_size_limit_counts_the_whole_encoding() {
         ),
         "{err:?}"
     );
-    let err = near
-        .send_external_call(&too_large)
-        .search_until(u64::MAX)
+    let err = send(near, &too_large, TxExecutionStatus::Final)
         .await
         .expect_err("a call over the limit");
     assert!(
         matches!(
             &err,
-            Error::InvalidTx(e)
-                if matches!(**e, InvalidTxError::TransactionSizeExceeded { size: 20481, limit: 20480, .. })
+            RpcError::InvalidTx(InvalidTxError::TransactionSizeExceeded {
+                size: 20481,
+                limit: 20480,
+                ..
+            })
         ),
         "{err:?}"
     );
@@ -586,8 +627,8 @@ async fn concurrent_sends_of_a_call_share_one_copy() {
 
     let call = ExternalCall::new(contract_id.clone(), b"ok-twice".to_vec());
     let (first, second) = tokio::join!(
-        near.send_external_call(&call),
-        near.send_external_call(&call)
+        send(near, &call, TxExecutionStatus::Final),
+        send(near, &call, TxExecutionStatus::Final)
     );
     let first = first.expect("the first send");
     let second = second.expect("the second send");
@@ -622,12 +663,9 @@ async fn a_node_before_2_15_cannot_parse_an_external_call() {
     let contract_id = contract(&sandbox, &root).await;
     let call = ExternalCall::new(contract_id, b"ok".to_vec());
     let err = near
-        .send_external_call(&call)
-        .search_until(u64::MAX)
+        .rpc()
+        .send_external_call(&call, TxExecutionStatus::Final)
         .await
         .expect_err("2.14 has no external calls");
-    assert!(
-        matches!(err.as_rpc(), Some(RpcError::ParseError(_))),
-        "{err:?}"
-    );
+    assert!(matches!(err, RpcError::ParseError(_)), "{err:?}");
 }

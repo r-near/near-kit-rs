@@ -838,7 +838,9 @@ pub struct RpcTransactionResponse {
     /// Hash of the transaction. Not part of the JSON: `send_tx` fills it in
     /// from the signed transaction and `tx_status` from the outcome or the
     /// requested hash, so it is all zeros when you deserialize the JSON
-    /// yourself.
+    /// yourself. For an external call it is the copy's id, taken from the
+    /// outcome, so it is all zeros until there is one (a send at
+    /// `TxExecutionStatus::None`).
     pub transaction_hash: CryptoHash,
     /// The wait level that was reached.
     pub final_execution_status: TxExecutionStatus,
@@ -962,55 +964,6 @@ fn serialize_tx_response<S: serde::Serializer>(
         final_execution_status,
     }
     .serialize(serializer)
-}
-
-/// What `send_tx` answers for an external call (nearcore 2.15+): the wait
-/// level reached and, once the node has one, the outcome of the copy that
-/// answers the send.
-///
-/// near-kit's low-level `RpcClient::send_external_call` returns it. There
-/// is no transaction hash: a copy's id is its unique id at the height of the
-/// block that includes it, so it is known only from the outcome
-/// ([`transaction_id`](Self::transaction_id)). At `TxExecutionStatus::None`
-/// the node answers before the call is included, with no outcome.
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct ExternalCallResponse {
-    /// The wait level that was reached.
-    pub final_execution_status: TxExecutionStatus,
-    /// The outcome of the copy, present from `Included` on. Its transaction
-    /// outcome carries the call's own result and logs; a refused copy has
-    /// a failure there.
-    pub outcome: Option<FinalExecutionOutcome>,
-}
-
-impl ExternalCallResponse {
-    /// The unique id of the copy that answers the send, once the node has
-    /// its outcome.
-    pub fn transaction_id(&self) -> Option<CryptoHash> {
-        self.outcome.as_ref().map(|o| o.transaction_outcome.id)
-    }
-}
-
-impl<'de> Deserialize<'de> for ExternalCallResponse {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let response = RpcTransactionResponse::deserialize(deserializer)?;
-        Ok(Self {
-            final_execution_status: response.final_execution_status,
-            outcome: response.outcome,
-        })
-    }
-}
-
-/// The node's JSON, like [`RpcTransactionResponse`]'s.
-impl Serialize for ExternalCallResponse {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serialize_tx_response(
-            self.final_execution_status,
-            self.outcome.as_ref(),
-            serializer,
-        )
-    }
 }
 
 /// Final execution outcome from a NEAR transaction.
@@ -2033,34 +1986,12 @@ pub struct DelegateActionView {
     pub public_key: PublicKey,
 }
 
-/// Nonce as it appears in a `DelegateV2` action view.
-///
-/// Externally tagged to match the node's JSON for nearcore's `TransactionNonce`:
-/// `{"Nonce": {"nonce": N}}` for an ordinary key, or
-/// `{"GasKeyNonce": {"nonce": N, "nonce_index": I}}` for a gas key.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum TransactionNonceView {
-    /// Ordinary access-key nonce.
-    #[non_exhaustive]
-    Nonce {
-        /// The nonce value.
-        nonce: u64,
-    },
-    /// Gas-key nonce selecting one of the key's parallel nonces.
-    #[non_exhaustive]
-    GasKeyNonce {
-        /// The nonce value for the selected parallel nonce.
-        nonce: u64,
-        /// Which parallel nonce this advances.
-        nonce_index: u16,
-    },
-}
-
 /// View of a `DelegateActionV2` (gas-key meta-transaction) in RPC responses.
 ///
 /// Mirrors nearcore's `DelegateActionV2`: like [`DelegateActionView`] but its
-/// `nonce` is a gas-key-capable [`TransactionNonceView`].
+/// `nonce` is a gas-key-capable [`TransactionNonce`], in the same externally
+/// tagged JSON: `{"Nonce": {"nonce": N}}` for an ordinary key, or
+/// `{"GasKeyNonce": {"nonce": N, "nonce_index": I}}` for a gas key.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct DelegateActionV2View {
@@ -2071,7 +2002,7 @@ pub struct DelegateActionV2View {
     /// The actions to execute, in the node's protocol [`Action`] JSON.
     pub actions: Vec<Action>,
     /// Nonce for replay protection (gas-key capable).
-    pub nonce: TransactionNonceView,
+    pub nonce: TransactionNonce,
     /// Maximum block height before this delegate action expires.
     pub max_block_height: u64,
     /// Public key of the signer.
@@ -2361,17 +2292,6 @@ impl From<GlobalContractIdentifierView> for GlobalContractId {
     }
 }
 
-impl From<TransactionNonceView> for TransactionNonce {
-    fn from(view: TransactionNonceView) -> Self {
-        match view {
-            TransactionNonceView::Nonce { nonce } => Self::from_nonce(nonce),
-            TransactionNonceView::GasKeyNonce { nonce, nonce_index } => {
-                Self::from_nonce_and_index(nonce, nonce_index)
-            }
-        }
-    }
-}
-
 impl ActionView {
     /// A [`FunctionCall`](Self::FunctionCall) view of a call to
     /// `method_name` with the raw argument bytes `args`, for a test fixture.
@@ -2474,7 +2394,7 @@ impl TryFrom<DelegateActionV2View> for DelegateActionV2 {
             sender_id: view.sender_id,
             receiver_id: view.receiver_id,
             actions: non_delegate_actions(view.actions)?,
-            nonce: view.nonce.into(),
+            nonce: view.nonce,
             max_block_height: view.max_block_height,
             public_key: view.public_key,
         })
@@ -3723,7 +3643,7 @@ mod tests {
         else {
             panic!("Expected DelegateV2 action");
         };
-        assert_eq!(d.nonce, TransactionNonceView::Nonce { nonce: 7 });
+        assert_eq!(d.nonce, TransactionNonce::Nonce { nonce: 7 });
     }
 
     #[test]
@@ -5178,8 +5098,7 @@ mod tests {
     #[test]
     fn tx_response_without_an_outcome_serializes_the_status_alone() {
         let json = serde_json::json!({ "final_execution_status": "INCLUDED" });
-        assert_round_trips::<RpcTransactionResponse>(json.clone());
-        assert_round_trips::<ExternalCallResponse>(json);
+        assert_round_trips::<RpcTransactionResponse>(json);
         let response =
             RpcTransactionResponse::new(CryptoHash::hash(b"tx"), TxExecutionStatus::None);
         assert_eq!(

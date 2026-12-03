@@ -161,7 +161,7 @@ async fn clients_on_two_url_spellings_share_one_nonce_sequence() {
         format!("{url}/")
     };
     assert_ne!(url, other_url);
-    let via_ip = Near::custom(other_url, via_name.near().chain_id().clone())
+    let via_ip = Near::custom(other_url, via_name.near().chain_id())
         .build()
         .with_signer(InMemorySigner::new(account_id.clone(), key));
 
@@ -230,7 +230,7 @@ async fn a_refusing_primary_fails_over_to_the_fallback() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a free port");
         format!("http://{}", listener.local_addr().expect("local address"))
     };
-    let alice = Near::custom(refused.as_str(), funded.near().chain_id().clone())
+    let alice = Near::custom(refused.as_str(), funded.near().chain_id())
         .fallback(funded.near().rpc().endpoints()[0].clone())
         .build()
         .with_signer(InMemorySigner::new(account_id.clone(), key));
@@ -302,7 +302,7 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
     let strict = |root: &near_kit::SigningNear, signer: InMemorySigner| {
         Near::custom(
             root.near().rpc().endpoints()[0].clone(),
-            root.near().chain_id().clone(),
+            root.near().chain_id(),
         )
         .max_nonce_retries(0)
         .build()
@@ -352,7 +352,7 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
         for signed in [&held, &next] {
             short_account
                 .near()
-                .send_signed(signed)
+                .send_signed::<Final>(signed)
                 .await
                 .expect("held transaction lands")
                 .result()

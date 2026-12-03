@@ -113,12 +113,11 @@ lists every failed receipt's action error, in RPC order.
 | `near.rpc().view_account(..)` and every other [`RpcClient`](crate::rpc::RpcClient) method | [`RpcError`](crate::rpc::RpcError) |
 | `Near::view`, and the views of typed contract and token clients | [`ContractError<RpcError>`](crate::ContractError) |
 | `FinalExecutionOutcome::result` / `checked` / `json` | [`OutcomeError`](crate::rpc::OutcomeError) |
-| Client-free code: `FunctionCall::into_action`, key parsing, `RotatingSigner::new`, `SignedTransaction::from_base64`, `SignedDelegateAction::from_base64` | [`CodecError`](crate::transaction::CodecError), [`ParseKeyError`](crate::signer::ParseKeyError), [`SignerError`](crate::signer::SignerError), [`DecodeTransactionError`](crate::protocol::DecodeTransactionError), [`DecodeDelegateError`](crate::protocol::DecodeDelegateError) |
+| Client-free code: `FunctionCall::into_action`, key parsing, `RotatingSigner::new`, `SignedTransaction::from_base64`, `SignedDelegateAction::from_base64` | [`CodecError`](crate::transaction::CodecError), [`ParseKeyError`](crate::signer::ParseKeyError), [`SignerError`](crate::signer::SignerError), [`DecodeError`](crate::protocol::DecodeError) |
 
 Each of these converts into [`Error`](crate::Error) with `?`, so a function
 returning `Result<_, near_kit::Error>` can mix them freely. A
-`DecodeTransactionError` becomes [`Error::Decode`](crate::Error::Decode) and a
-`DecodeDelegateError` [`Error::DecodeDelegate`](crate::Error::DecodeDelegate).
+`DecodeError` becomes [`Error::Decode`](crate::Error::Decode).
 
 [`ContractError<E>`](crate::ContractError) has two cases: `Codec` (the
 arguments didn't encode or the result didn't decode as the type you asked

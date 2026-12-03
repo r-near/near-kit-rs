@@ -180,17 +180,18 @@ impl From<std::convert::Infallible> for CodecError {
     }
 }
 
-/// Error decoding a [`SignedTransaction`](crate::protocol::SignedTransaction)
-/// or [`SignedTransactionV1`](crate::protocol::SignedTransactionV1).
+/// Error decoding a value from its base64 or Borsh encoding: a signed
+/// transaction, a signed delegate action or an external call
+/// (`from_base64`, `from_bytes`).
 #[derive(Debug, Error)]
 #[non_exhaustive]
-pub enum DecodeTransactionError {
-    /// The input is not valid base64.
+pub enum DecodeError {
+    /// The input is not valid base64. Holds the decoder's message.
     #[error("Invalid base64: {0}")]
     Base64(String),
 
-    /// The bytes are not a Borsh-encoded signed transaction.
-    #[error("Failed to deserialize signed transaction: {0}")]
+    /// The bytes are not the Borsh encoding of the value.
+    #[error("Invalid borsh: {0}")]
     Borsh(#[source] std::io::Error),
 }
 

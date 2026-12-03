@@ -82,7 +82,7 @@ async fn custom_chain_id_and_fast_forward() {
         .expect("custom-chain sandbox");
     let near = sandbox.root_account();
 
-    assert_eq!(near.near().chain_id().as_str(), "pinet");
+    assert_eq!(near.near().chain_id(), "pinet");
     assert!(
         near.near()
             .rpc()

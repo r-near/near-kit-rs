@@ -108,7 +108,6 @@ pub fn near_kit_primitives::protocol::Action::add_full_access_key(near_kit_primi
 pub fn near_kit_primitives::protocol::Action::add_function_call_key(near_kit_primitives::signer::PublicKey, near_account_id::account_id::AccountId, alloc::vec::Vec<alloc::string::String>, core::option::Option<near_token::NearToken>) -> Self
 pub fn near_kit_primitives::protocol::Action::create_account() -> Self
 pub fn near_kit_primitives::protocol::Action::delegate(near_kit_primitives::protocol::SignedDelegateAction) -> Self
-pub fn near_kit_primitives::protocol::Action::delegate_v2(near_kit_primitives::protocol::VersionedSignedDelegateAction) -> Self
 pub fn near_kit_primitives::protocol::Action::delete_account(near_account_id::account_id::AccountId) -> Self
 pub fn near_kit_primitives::protocol::Action::delete_key(near_kit_primitives::signer::PublicKey) -> Self
 pub fn near_kit_primitives::protocol::Action::deploy_contract(impl core::convert::Into<alloc::vec::Vec<u8>>) -> Self
@@ -372,26 +371,15 @@ impl serde_core::ser::Serialize for near_kit_primitives::protocol::CompilationEr
 pub fn near_kit_primitives::protocol::CompilationError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::CompilationError
 pub fn near_kit_primitives::protocol::CompilationError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-#[non_exhaustive] pub enum near_kit_primitives::protocol::DecodeDelegateError
-pub near_kit_primitives::protocol::DecodeDelegateError::Base64(alloc::string::String)
-pub near_kit_primitives::protocol::DecodeDelegateError::Borsh(core::io::error::Error)
-impl core::convert::From<core::io::error::Error> for near_kit_primitives::protocol::DecodeDelegateError
-pub fn near_kit_primitives::protocol::DecodeDelegateError::from(core::io::error::Error) -> Self
-impl core::error::Error for near_kit_primitives::protocol::DecodeDelegateError
-pub fn near_kit_primitives::protocol::DecodeDelegateError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
-impl core::fmt::Debug for near_kit_primitives::protocol::DecodeDelegateError
-pub fn near_kit_primitives::protocol::DecodeDelegateError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for near_kit_primitives::protocol::DecodeDelegateError
-pub fn near_kit_primitives::protocol::DecodeDelegateError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-#[non_exhaustive] pub enum near_kit_primitives::protocol::DecodeTransactionError
-pub near_kit_primitives::protocol::DecodeTransactionError::Base64(alloc::string::String)
-pub near_kit_primitives::protocol::DecodeTransactionError::Borsh(core::io::error::Error)
-impl core::error::Error for near_kit_primitives::protocol::DecodeTransactionError
-pub fn near_kit_primitives::protocol::DecodeTransactionError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
-impl core::fmt::Debug for near_kit_primitives::protocol::DecodeTransactionError
-pub fn near_kit_primitives::protocol::DecodeTransactionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for near_kit_primitives::protocol::DecodeTransactionError
-pub fn near_kit_primitives::protocol::DecodeTransactionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum near_kit_primitives::protocol::DecodeError
+pub near_kit_primitives::protocol::DecodeError::Base64(alloc::string::String)
+pub near_kit_primitives::protocol::DecodeError::Borsh(core::io::error::Error)
+impl core::error::Error for near_kit_primitives::protocol::DecodeError
+pub fn near_kit_primitives::protocol::DecodeError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for near_kit_primitives::protocol::DecodeError
+pub fn near_kit_primitives::protocol::DecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for near_kit_primitives::protocol::DecodeError
+pub fn near_kit_primitives::protocol::DecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum near_kit_primitives::protocol::DepositCostFailureReason
 pub near_kit_primitives::protocol::DepositCostFailureReason::LackBalanceForState
 pub near_kit_primitives::protocol::DepositCostFailureReason::NotEnoughBalance
@@ -825,8 +813,6 @@ pub fn near_kit_primitives::protocol::TransactionNonce::clone(&self) -> near_kit
 impl core::cmp::Eq for near_kit_primitives::protocol::TransactionNonce
 impl core::cmp::PartialEq for near_kit_primitives::protocol::TransactionNonce
 pub fn near_kit_primitives::protocol::TransactionNonce::eq(&self, &near_kit_primitives::protocol::TransactionNonce) -> bool
-impl core::convert::From<near_kit_primitives::rpc::TransactionNonceView> for near_kit_primitives::protocol::TransactionNonce
-pub fn near_kit_primitives::protocol::TransactionNonce::from(near_kit_primitives::rpc::TransactionNonceView) -> Self
 impl core::fmt::Debug for near_kit_primitives::protocol::TransactionNonce
 pub fn near_kit_primitives::protocol::TransactionNonce::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for near_kit_primitives::protocol::TransactionNonce
@@ -985,30 +971,6 @@ impl serde_core::ser::Serialize for near_kit_primitives::protocol::AddKeyAction
 pub fn near_kit_primitives::protocol::AddKeyAction::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::AddKeyAction
 pub fn near_kit_primitives::protocol::AddKeyAction::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-pub struct near_kit_primitives::protocol::ChainId(_)
-impl near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::as_str(&self) -> &str
-pub fn near_kit_primitives::protocol::ChainId::is_mainnet(&self) -> bool
-pub fn near_kit_primitives::protocol::ChainId::is_testnet(&self) -> bool
-pub fn near_kit_primitives::protocol::ChainId::mainnet() -> Self
-pub fn near_kit_primitives::protocol::ChainId::new(impl core::convert::Into<alloc::string::String>) -> Self
-pub fn near_kit_primitives::protocol::ChainId::testnet() -> Self
-impl core::clone::Clone for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::clone(&self) -> near_kit_primitives::protocol::ChainId
-impl core::cmp::Eq for near_kit_primitives::protocol::ChainId
-impl core::cmp::PartialEq for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::eq(&self, &near_kit_primitives::protocol::ChainId) -> bool
-impl core::convert::From<&str> for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::from(&str) -> Self
-impl core::convert::From<alloc::string::String> for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::from(alloc::string::String) -> Self
-impl core::fmt::Debug for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for near_kit_primitives::protocol::ChainId
-pub fn near_kit_primitives::protocol::ChainId::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::StructuralPartialEq for near_kit_primitives::protocol::ChainId
 pub struct near_kit_primitives::protocol::CreateAccountAction
 impl borsh::de::BorshDeserialize for near_kit_primitives::protocol::CreateAccountAction
 pub fn near_kit_primitives::protocol::CreateAccountAction::deserialize_reader<__R: alloc::io::read::Read>(&mut __R) -> core::result::Result<Self, core::io::error::Error>
@@ -1182,8 +1144,8 @@ pub struct near_kit_primitives::protocol::ExternalCall
 impl near_kit_primitives::protocol::ExternalCall
 pub fn near_kit_primitives::protocol::ExternalCall::call_hash(&self) -> near_kit_primitives::CryptoHash
 pub fn near_kit_primitives::protocol::ExternalCall::contract_id(&self) -> &near_account_id::account_id::AccountId
-pub fn near_kit_primitives::protocol::ExternalCall::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeTransactionError>
-pub fn near_kit_primitives::protocol::ExternalCall::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeTransactionError>
+pub fn near_kit_primitives::protocol::ExternalCall::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
+pub fn near_kit_primitives::protocol::ExternalCall::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
 pub fn near_kit_primitives::protocol::ExternalCall::new(impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::Into<alloc::vec::Vec<u8>>) -> Self
 pub fn near_kit_primitives::protocol::ExternalCall::payload(&self) -> &[u8]
 pub fn near_kit_primitives::protocol::ExternalCall::state_init(&self) -> core::option::Option<&near_global_contracts::universal_state_init::RawStateInit>
@@ -1308,8 +1270,8 @@ pub struct near_kit_primitives::protocol::SignedDelegateAction
 pub near_kit_primitives::protocol::SignedDelegateAction::delegate_action: near_kit_primitives::protocol::DelegateAction
 pub near_kit_primitives::protocol::SignedDelegateAction::signature: near_kit_primitives::signer::Signature
 impl near_kit_primitives::protocol::SignedDelegateAction
-pub fn near_kit_primitives::protocol::SignedDelegateAction::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeDelegateError>
-pub fn near_kit_primitives::protocol::SignedDelegateAction::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeDelegateError>
+pub fn near_kit_primitives::protocol::SignedDelegateAction::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
+pub fn near_kit_primitives::protocol::SignedDelegateAction::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
 pub fn near_kit_primitives::protocol::SignedDelegateAction::receiver_id(&self) -> &near_account_id::account_id::AccountId
 pub fn near_kit_primitives::protocol::SignedDelegateAction::sender_id(&self) -> &near_account_id::account_id::AccountId
 pub fn near_kit_primitives::protocol::SignedDelegateAction::to_base64(&self) -> alloc::string::String
@@ -1335,8 +1297,8 @@ pub struct near_kit_primitives::protocol::SignedTransaction
 pub near_kit_primitives::protocol::SignedTransaction::signature: near_kit_primitives::signer::Signature
 pub near_kit_primitives::protocol::SignedTransaction::transaction: near_kit_primitives::protocol::Transaction
 impl near_kit_primitives::protocol::SignedTransaction
-pub fn near_kit_primitives::protocol::SignedTransaction::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeTransactionError>
-pub fn near_kit_primitives::protocol::SignedTransaction::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeTransactionError>
+pub fn near_kit_primitives::protocol::SignedTransaction::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
+pub fn near_kit_primitives::protocol::SignedTransaction::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
 pub fn near_kit_primitives::protocol::SignedTransaction::get_hash(&self) -> near_kit_primitives::CryptoHash
 pub fn near_kit_primitives::protocol::SignedTransaction::to_base64(&self) -> alloc::string::String
 pub fn near_kit_primitives::protocol::SignedTransaction::to_bytes(&self) -> alloc::vec::Vec<u8>
@@ -1362,8 +1324,8 @@ pub struct near_kit_primitives::protocol::SignedTransactionV1
 pub near_kit_primitives::protocol::SignedTransactionV1::signature: near_kit_primitives::signer::Signature
 pub near_kit_primitives::protocol::SignedTransactionV1::transaction: near_kit_primitives::protocol::VersionedTransaction
 impl near_kit_primitives::protocol::SignedTransactionV1
-pub fn near_kit_primitives::protocol::SignedTransactionV1::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeTransactionError>
-pub fn near_kit_primitives::protocol::SignedTransactionV1::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeTransactionError>
+pub fn near_kit_primitives::protocol::SignedTransactionV1::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
+pub fn near_kit_primitives::protocol::SignedTransactionV1::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
 pub fn near_kit_primitives::protocol::SignedTransactionV1::get_hash(&self) -> near_kit_primitives::CryptoHash
 pub fn near_kit_primitives::protocol::SignedTransactionV1::to_base64(&self) -> alloc::string::String
 pub fn near_kit_primitives::protocol::SignedTransactionV1::to_bytes(&self) -> alloc::vec::Vec<u8>
@@ -1549,8 +1511,8 @@ pub struct near_kit_primitives::protocol::VersionedSignedDelegateAction
 pub near_kit_primitives::protocol::VersionedSignedDelegateAction::delegate_action: near_kit_primitives::protocol::VersionedDelegateActionPayload
 pub near_kit_primitives::protocol::VersionedSignedDelegateAction::signature: near_kit_primitives::signer::Signature
 impl near_kit_primitives::protocol::VersionedSignedDelegateAction
-pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeDelegateError>
-pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeDelegateError>
+pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::from_base64(&str) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
+pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::from_bytes(&[u8]) -> core::result::Result<Self, near_kit_primitives::protocol::DecodeError>
 pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::to_base64(&self) -> alloc::string::String
 pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::to_bytes(&self) -> alloc::vec::Vec<u8>
 pub fn near_kit_primitives::protocol::VersionedSignedDelegateAction::verify(&self) -> bool
@@ -1928,26 +1890,6 @@ impl serde_core::ser::Serialize for near_kit_primitives::rpc::TransactionEnvelop
 pub fn near_kit_primitives::rpc::TransactionEnvelopeView::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::TransactionEnvelopeView
 pub fn near_kit_primitives::rpc::TransactionEnvelopeView::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
-#[non_exhaustive] pub enum near_kit_primitives::rpc::TransactionNonceView
-#[non_exhaustive] pub near_kit_primitives::rpc::TransactionNonceView::GasKeyNonce
-pub near_kit_primitives::rpc::TransactionNonceView::GasKeyNonce::nonce: u64
-pub near_kit_primitives::rpc::TransactionNonceView::GasKeyNonce::nonce_index: u16
-#[non_exhaustive] pub near_kit_primitives::rpc::TransactionNonceView::Nonce
-pub near_kit_primitives::rpc::TransactionNonceView::Nonce::nonce: u64
-impl core::clone::Clone for near_kit_primitives::rpc::TransactionNonceView
-pub fn near_kit_primitives::rpc::TransactionNonceView::clone(&self) -> near_kit_primitives::rpc::TransactionNonceView
-impl core::cmp::Eq for near_kit_primitives::rpc::TransactionNonceView
-impl core::cmp::PartialEq for near_kit_primitives::rpc::TransactionNonceView
-pub fn near_kit_primitives::rpc::TransactionNonceView::eq(&self, &near_kit_primitives::rpc::TransactionNonceView) -> bool
-impl core::convert::From<near_kit_primitives::rpc::TransactionNonceView> for near_kit_primitives::protocol::TransactionNonce
-pub fn near_kit_primitives::protocol::TransactionNonce::from(near_kit_primitives::rpc::TransactionNonceView) -> Self
-impl core::fmt::Debug for near_kit_primitives::rpc::TransactionNonceView
-pub fn near_kit_primitives::rpc::TransactionNonceView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for near_kit_primitives::rpc::TransactionNonceView
-impl serde_core::ser::Serialize for near_kit_primitives::rpc::TransactionNonceView
-pub fn near_kit_primitives::rpc::TransactionNonceView::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
-impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::TransactionNonceView
-pub fn near_kit_primitives::rpc::TransactionNonceView::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub enum near_kit_primitives::rpc::TxExecutionStatus
 pub near_kit_primitives::rpc::TxExecutionStatus::Executed
 pub near_kit_primitives::rpc::TxExecutionStatus::ExecutedOptimistic
@@ -2324,7 +2266,7 @@ pub fn near_kit_primitives::rpc::DataReceiverView::deserialize<__D>(__D) -> core
 #[non_exhaustive] pub struct near_kit_primitives::rpc::DelegateActionV2View
 pub near_kit_primitives::rpc::DelegateActionV2View::actions: alloc::vec::Vec<near_kit_primitives::protocol::Action>
 pub near_kit_primitives::rpc::DelegateActionV2View::max_block_height: u64
-pub near_kit_primitives::rpc::DelegateActionV2View::nonce: near_kit_primitives::rpc::TransactionNonceView
+pub near_kit_primitives::rpc::DelegateActionV2View::nonce: near_kit_primitives::protocol::TransactionNonce
 pub near_kit_primitives::rpc::DelegateActionV2View::public_key: near_kit_primitives::signer::PublicKey
 pub near_kit_primitives::rpc::DelegateActionV2View::receiver_id: near_account_id::account_id::AccountId
 pub near_kit_primitives::rpc::DelegateActionV2View::sender_id: near_account_id::account_id::AccountId
@@ -2419,19 +2361,6 @@ impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExecutionOutcomeWi
 pub fn near_kit_primitives::rpc::ExecutionOutcomeWithId::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExecutionOutcomeWithId
 pub fn near_kit_primitives::rpc::ExecutionOutcomeWithId::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
-#[non_exhaustive] pub struct near_kit_primitives::rpc::ExternalCallResponse
-pub near_kit_primitives::rpc::ExternalCallResponse::final_execution_status: near_kit_primitives::rpc::TxExecutionStatus
-pub near_kit_primitives::rpc::ExternalCallResponse::outcome: core::option::Option<near_kit_primitives::rpc::FinalExecutionOutcome>
-impl near_kit_primitives::rpc::ExternalCallResponse
-pub fn near_kit_primitives::rpc::ExternalCallResponse::transaction_id(&self) -> core::option::Option<near_kit_primitives::CryptoHash>
-impl core::clone::Clone for near_kit_primitives::rpc::ExternalCallResponse
-pub fn near_kit_primitives::rpc::ExternalCallResponse::clone(&self) -> near_kit_primitives::rpc::ExternalCallResponse
-impl core::fmt::Debug for near_kit_primitives::rpc::ExternalCallResponse
-pub fn near_kit_primitives::rpc::ExternalCallResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl serde_core::ser::Serialize for near_kit_primitives::rpc::ExternalCallResponse
-pub fn near_kit_primitives::rpc::ExternalCallResponse::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
-impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::rpc::ExternalCallResponse
-pub fn near_kit_primitives::rpc::ExternalCallResponse::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct near_kit_primitives::rpc::ExternalCallView
 pub near_kit_primitives::rpc::ExternalCallView::contract_id: near_account_id::account_id::AccountId
 pub near_kit_primitives::rpc::ExternalCallView::payload: alloc::vec::Vec<u8>

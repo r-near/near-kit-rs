@@ -18,7 +18,7 @@
 //!   unused.
 //!
 //! To submit the transaction from an online machine, decode it there and use
-//! `Near::send_signed(&signed)`. To sign with a nonce and block hash fetched
+//! `near.send_signed::<Final>(&signed)`. To sign with a nonce and block hash fetched
 //! for you, use `SigningNear::sign` instead.
 //!
 //! Run it:

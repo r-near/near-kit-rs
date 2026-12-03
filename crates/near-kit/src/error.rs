@@ -1,6 +1,6 @@
-//! Error types for near-kit: [`Error`](enum@Error), [`RpcError`] and
-//! [`KeyStoreError`]. The module is private; the types are public at the
-//! crate root, `near_kit::rpc` and `near_kit::signer`.
+//! Error types for near-kit: [`Error`](enum@Error), [`RpcError`] and, with
+//! the `keyring` feature, `KeyStoreError`. The module is private; the types
+//! are public at the crate root, `near_kit::rpc` and `near_kit::signer`.
 
 use thiserror::Error;
 
@@ -13,19 +13,18 @@ use crate::types::{
 // near-kit through the facade modules). They are imported here so the
 // `From` impls below, and `crate::error::*` paths elsewhere, keep working.
 pub(crate) use near_kit_primitives::ContractError;
-pub(crate) use near_kit_primitives::protocol::{
-    DecodeDelegateError, DecodeTransactionError, ParseAccountIdError,
-};
+pub(crate) use near_kit_primitives::protocol::{DecodeError, ParseAccountIdError};
 pub(crate) use near_kit_primitives::rpc::OutcomeError;
 pub(crate) use near_kit_primitives::signer::{ParseKeyError, SignerError};
 pub(crate) use near_kit_primitives::transaction::CodecError;
 
-/// Error loading a key from a key store.
+/// Error loading a key from the system keyring.
 ///
-/// Carried by [`Error::KeyStore`]. The system keyring loader
-/// (`signer::read_keyring`, `keyring` feature) returns these; the
-/// environment and credentials-file loaders report problems as
+/// Carried by [`Error::KeyStore`]. Only the keyring loader
+/// (`signer::read_keyring`) returns these, so the type exists with the
+/// `keyring` feature only; the credentials-file loaders report problems as
 /// [`Error::Config`] or a parse error instead.
+#[cfg(feature = "keyring")]
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum KeyStoreError {
@@ -966,21 +965,18 @@ pub enum Error {
     #[error(transparent)]
     Outcome(OutcomeError),
 
-    /// A signed transaction failed to decode from base64 or Borsh.
+    /// A signed transaction, signed delegate action or external call failed
+    /// to decode from base64 or Borsh (`from_base64`, `from_bytes`).
     #[error(transparent)]
-    Decode(#[from] DecodeTransactionError),
-
-    /// A signed delegate action failed to decode from base64 or Borsh
-    /// (`SignedDelegateAction::from_base64` and the V2 equivalent).
-    #[error(transparent)]
-    DecodeDelegate(#[from] DecodeDelegateError),
+    Decode(#[from] DecodeError),
 
     /// The signer could not sign, or could not be built (for example an
     /// invalid seed phrase).
     #[error("Signing failed: {0}")]
     Signing(#[source] SignerError),
 
-    /// Loading a key from a key store failed.
+    /// Loading a key from the system keyring failed (`keyring` feature).
+    #[cfg(feature = "keyring")]
     #[error(transparent)]
     KeyStore(#[from] KeyStoreError),
 
@@ -993,28 +989,6 @@ pub enum Error {
     /// failed. Holds the error message.
     #[error("Borsh error: {0}")]
     Borsh(String),
-
-    /// No copy of an external call was included at any of `heights`, all of
-    /// them final. An `ExternalCallSend` with `search_until` returns it
-    /// when its send failed and its search found nothing. A contract
-    /// that refuses a call usually leaves no copy at all: chunk producers
-    /// run the call first and skip it. Dry-run it with
-    /// `RpcClient::view_external_call` to see why.
-    #[error(
-        "no copy of the external call {call_hash} to {contract_id} was included at heights {}..={}",
-        heights.start(),
-        heights.end()
-    )]
-    #[non_exhaustive]
-    ExternalCallNotFound {
-        /// The contract the call is for.
-        contract_id: AccountId,
-        /// The call's [`call_hash`](crate::protocol::ExternalCall::call_hash).
-        call_hash: CryptoHash,
-        /// The heights searched: from just above the final head before the
-        /// first send to the end the caller gave.
-        heights: std::ops::RangeInclusive<u64>,
-    },
 }
 
 impl From<RpcError> for Error {
@@ -1480,39 +1454,36 @@ mod tests {
         }
         let err = decode("!!").unwrap_err();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Base64(_))),
+            matches!(&err, Error::Decode(DecodeError::Base64(_))),
             "{err:?}"
         );
-        assert!(
-            err.to_string().starts_with("base64 decode error: "),
-            "{err}"
-        );
+        assert!(err.to_string().starts_with("Invalid base64: "), "{err}");
 
         // Valid base64, not a borsh-encoded signed delegate action.
         let err = decode("AQID").unwrap_err();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Borsh(_))),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_))),
             "{err:?}"
         );
 
         let err: Error = crate::protocol::VersionedSignedDelegateAction::from_base64("!!")
             .unwrap_err()
             .into();
-        assert!(matches!(err, Error::DecodeDelegate(_)), "{err:?}");
+        assert!(matches!(err, Error::Decode(_)), "{err:?}");
 
         // `from_bytes` returns the same error type, so `?` converts it too.
         let err: Error = crate::protocol::SignedDelegateAction::from_bytes(&[1, 2, 3])
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Borsh(_))),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_))),
             "{err:?}"
         );
         let err: Error = crate::protocol::VersionedSignedDelegateAction::from_bytes(&[1, 2, 3])
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::DecodeDelegate(DecodeDelegateError::Borsh(_))),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_))),
             "{err:?}"
         );
     }
@@ -1523,7 +1494,7 @@ mod tests {
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::Decode(DecodeTransactionError::Base64(_)))
+            matches!(&err, Error::Decode(DecodeError::Base64(_)))
                 && err.to_string().starts_with("Invalid base64: "),
             "{err:?}"
         );
@@ -1532,10 +1503,8 @@ mod tests {
             .unwrap_err()
             .into();
         assert!(
-            matches!(&err, Error::Decode(DecodeTransactionError::Borsh(_)))
-                && err
-                    .to_string()
-                    .starts_with("Failed to deserialize signed transaction: "),
+            matches!(&err, Error::Decode(DecodeError::Borsh(_)))
+                && err.to_string().starts_with("Invalid borsh: "),
             "{err:?}"
         );
     }

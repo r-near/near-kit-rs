@@ -138,7 +138,7 @@ async fn send_signed_at<W: WaitLevel>(
     near: &Near,
     signed_tx: &SignedTransaction,
 ) -> Result<W::Response, Error> {
-    near.send_signed(signed_tx).wait_until::<W>().await
+    near.send_signed::<W>(signed_tx).await
 }
 
 #[allow(dead_code)]
@@ -151,11 +151,11 @@ async fn query_status_at<W: WaitLevel>(
 }
 
 #[allow(dead_code)]
-async fn default_signed_send_returns_execution_outcome(
+async fn final_signed_send_returns_execution_outcome(
     near: &Near,
     signed_tx: &SignedTransaction,
 ) -> Result<FinalExecutionOutcome, Error> {
-    near.send_signed(signed_tx).await
+    near.send_signed::<Final>(signed_tx).await
 }
 
 #[allow(dead_code)]

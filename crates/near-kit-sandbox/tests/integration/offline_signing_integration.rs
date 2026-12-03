@@ -41,8 +41,7 @@ async fn pre_signed_transactions_roundtrip_and_execute() {
     // Balance queries use final state, so wait for the transfer to become final.
     let outcome = sender
         .near()
-        .send_signed(&signed)
-        .wait_until::<Final>()
+        .send_signed::<Final>(&signed)
         .await
         .expect("pre-signed submission");
     assert!(outcome.is_success());
@@ -83,8 +82,7 @@ async fn pre_signed_transactions_roundtrip_and_execute() {
 
     let outcome = sender
         .near()
-        .send_signed(&from_base64)
-        .wait_until::<Final>()
+        .send_signed::<Final>(&from_base64)
         .await
         .expect("offline-signed submission");
     assert!(outcome.is_success());

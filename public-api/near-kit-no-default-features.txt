@@ -33,11 +33,9 @@ pub use near_kit::protocol::ActionErrorKind
 pub use near_kit::protocol::ActionViewConversionError
 pub use near_kit::protocol::ActionsValidationError
 pub use near_kit::protocol::AddKeyAction
-pub use near_kit::protocol::ChainId
 pub use near_kit::protocol::CompilationError
 pub use near_kit::protocol::CreateAccountAction
-pub use near_kit::protocol::DecodeDelegateError
-pub use near_kit::protocol::DecodeTransactionError
+pub use near_kit::protocol::DecodeError
 pub use near_kit::protocol::DelegateAction
 pub use near_kit::protocol::DelegateActionV2
 pub use near_kit::protocol::DeleteAccountAction
@@ -128,7 +126,6 @@ pub use near_kit::rpc::ExecutionMetadata
 pub use near_kit::rpc::ExecutionOutcome
 pub use near_kit::rpc::ExecutionOutcomeWithId
 pub use near_kit::rpc::ExecutionStatus
-pub use near_kit::rpc::ExternalCallResponse
 pub use near_kit::rpc::ExternalCallView
 pub use near_kit::rpc::FinalExecutionOutcome
 pub use near_kit::rpc::FinalExecutionStatus
@@ -154,7 +151,6 @@ pub use near_kit::rpc::StatusResponse
 pub use near_kit::rpc::SyncCheckpoint
 pub use near_kit::rpc::SyncInfo
 pub use near_kit::rpc::TransactionEnvelopeView
-pub use near_kit::rpc::TransactionNonceView
 pub use near_kit::rpc::TransactionView
 pub use near_kit::rpc::TrieSplit
 pub use near_kit::rpc::TxExecutionStatus
@@ -331,21 +327,6 @@ pub use near_kit::signer::Signer
 pub use near_kit::signer::SignerError
 pub use near_kit::signer::SigningBackend
 pub use near_kit::signer::SigningKey
-#[non_exhaustive] pub enum near_kit::signer::KeyStoreError
-pub near_kit::signer::KeyStoreError::InvalidFormat(alloc::string::String)
-pub near_kit::signer::KeyStoreError::InvalidKey(near_kit_primitives::error::ParseKeyError)
-pub near_kit::signer::KeyStoreError::KeyNotFound(near_account_id::account_id::AccountId)
-pub near_kit::signer::KeyStoreError::Platform(alloc::string::String)
-impl core::convert::From<near_kit::signer::KeyStoreError> for near_kit::Error
-pub fn near_kit::Error::from(near_kit::signer::KeyStoreError) -> Self
-impl core::convert::From<near_kit_primitives::error::ParseKeyError> for near_kit::signer::KeyStoreError
-pub fn near_kit::signer::KeyStoreError::from(near_kit_primitives::error::ParseKeyError) -> Self
-impl core::error::Error for near_kit::signer::KeyStoreError
-pub fn near_kit::signer::KeyStoreError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
-impl core::fmt::Debug for near_kit::signer::KeyStoreError
-pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for near_kit::signer::KeyStoreError
-pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod near_kit::standards
 pub mod near_kit::standards::nep413
 pub use near_kit::standards::nep413::DEFAULT_MAX_AGE
@@ -367,15 +348,9 @@ pub use near_kit::transaction::WaitLevel
 #[non_exhaustive] pub enum near_kit::Error
 pub near_kit::Error::Borsh(alloc::string::String)
 pub near_kit::Error::Config(alloc::string::String)
-pub near_kit::Error::Decode(near_kit_primitives::error::DecodeTransactionError)
-pub near_kit::Error::DecodeDelegate(near_kit_primitives::types::action::DecodeError)
-#[non_exhaustive] pub near_kit::Error::ExternalCallNotFound
-pub near_kit::Error::ExternalCallNotFound::call_hash: near_kit_primitives::types::hash::CryptoHash
-pub near_kit::Error::ExternalCallNotFound::contract_id: near_account_id::account_id::AccountId
-pub near_kit::Error::ExternalCallNotFound::heights: core::ops::range::RangeInclusive<u64>
+pub near_kit::Error::Decode(near_kit_primitives::error::DecodeError)
 pub near_kit::Error::InvalidTx(alloc::boxed::Box<near_kit_primitives::types::error::InvalidTxError>)
 pub near_kit::Error::Json(serde_json::error::Error)
-pub near_kit::Error::KeyStore(near_kit::signer::KeyStoreError)
 pub near_kit::Error::Outcome(near_kit_primitives::error::OutcomeError)
 pub near_kit::Error::ParseAccountId(near_kit_primitives::error::ParseAccountIdError)
 pub near_kit::Error::ParseKey(near_kit_primitives::error::ParseKeyError)
@@ -389,20 +364,16 @@ impl core::convert::From<near_account_id::errors::ParseAccountError> for near_ki
 pub fn near_kit::Error::from(near_kit_primitives::error::ParseAccountIdError) -> Self
 impl core::convert::From<near_kit::rpc::RpcError> for near_kit::Error
 pub fn near_kit::Error::from(near_kit::rpc::RpcError) -> Self
-impl core::convert::From<near_kit::signer::KeyStoreError> for near_kit::Error
-pub fn near_kit::Error::from(near_kit::signer::KeyStoreError) -> Self
 impl core::convert::From<near_kit_primitives::error::CodecError> for near_kit::Error
 pub fn near_kit::Error::from(near_kit_primitives::error::CodecError) -> Self
-impl core::convert::From<near_kit_primitives::error::DecodeTransactionError> for near_kit::Error
-pub fn near_kit::Error::from(near_kit_primitives::error::DecodeTransactionError) -> Self
+impl core::convert::From<near_kit_primitives::error::DecodeError> for near_kit::Error
+pub fn near_kit::Error::from(near_kit_primitives::error::DecodeError) -> Self
 impl core::convert::From<near_kit_primitives::error::OutcomeError> for near_kit::Error
 pub fn near_kit::Error::from(near_kit_primitives::error::OutcomeError) -> Self
 impl core::convert::From<near_kit_primitives::error::ParseKeyError> for near_kit::Error
 pub fn near_kit::Error::from(near_kit_primitives::error::ParseKeyError) -> Self
 impl core::convert::From<near_kit_primitives::error::SignerError> for near_kit::Error
 pub fn near_kit::Error::from(near_kit_primitives::error::SignerError) -> Self
-impl core::convert::From<near_kit_primitives::types::action::DecodeError> for near_kit::Error
-pub fn near_kit::Error::from(near_kit_primitives::types::action::DecodeError) -> Self
 impl core::convert::From<serde_json::error::Error> for near_kit::Error
 pub fn near_kit::Error::from(serde_json::error::Error) -> Self
 impl core::error::Error for near_kit::Error

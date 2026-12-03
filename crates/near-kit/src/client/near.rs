@@ -8,15 +8,14 @@ use crate::error::RpcError;
 use serde::de::DeserializeOwned;
 
 use crate::View;
-use crate::types::{AccountId, AccountIdRef, BlockReference, ChainId, ViewFunctionResult};
+use crate::types::{AccountId, AccountIdRef, BlockReference, ViewFunctionResult, WaitLevel};
 
 use super::endpoint::RpcEndpoint;
 use super::nonce_manager::GenesisHash;
 use super::query::TransactionStatusQuery;
 use super::rpc::{RetryConfig, RpcClient};
 use super::signing::SigningNear;
-use super::transaction::SignedTransactionSend;
-use super::transport::{self, RpcTransport};
+use super::transport::{self, BoxFuture, RpcTransport};
 use crate::types::Signer;
 
 /// Nonce retries a new client allows unless configured otherwise.
@@ -56,7 +55,7 @@ const DEFAULT_MAX_NONCE_RETRIES: u32 = 3;
 #[derive(Clone)]
 pub struct Near {
     pub(super) rpc: Arc<RpcClient>,
-    chain_id: ChainId,
+    chain_id: String,
     pub(super) max_nonce_retries: u32,
     /// The node's genesis hash, which keys cached nonces; fetched on the first
     /// nonce draw and shared by clones.
@@ -66,12 +65,12 @@ pub struct Near {
 impl Near {
     /// Create a builder for mainnet.
     pub fn mainnet() -> NearBuilder {
-        NearBuilder::new("https://free.rpc.fastnear.com", ChainId::mainnet())
+        NearBuilder::new("https://free.rpc.fastnear.com", "mainnet".to_owned())
     }
 
     /// Create a builder for testnet.
     pub fn testnet() -> NearBuilder {
-        NearBuilder::new("https://test.rpc.fastnear.com", ChainId::testnet())
+        NearBuilder::new("https://test.rpc.fastnear.com", "testnet".to_owned())
     }
 
     /// Create a builder with a custom RPC endpoint and chain ID.
@@ -111,7 +110,7 @@ impl Near {
     /// )
     /// .build();
     /// ```
-    pub fn custom(rpc: impl Into<RpcEndpoint>, chain_id: impl Into<ChainId>) -> NearBuilder {
+    pub fn custom(rpc: impl Into<RpcEndpoint>, chain_id: impl Into<String>) -> NearBuilder {
         NearBuilder::new(rpc, chain_id.into())
     }
 
@@ -120,8 +119,11 @@ impl Near {
         &self.rpc
     }
 
-    /// Get the chain ID this client is connected to.
-    pub fn chain_id(&self) -> &ChainId {
+    /// The chain ID this client was built with, such as `"mainnet"`.
+    ///
+    /// Compare it as a string: `near.chain_id() == "mainnet"`. Nothing
+    /// checks it against the RPC node.
+    pub fn chain_id(&self) -> &str {
         &self.chain_id
     }
 
@@ -196,7 +198,7 @@ impl Near {
         View::json(self.clone(), contract_id, method)
     }
 
-    /// Send a pre-signed transaction.
+    /// Send a pre-signed transaction and wait for `W`.
     ///
     /// Use this with transactions signed via
     /// [`SigningNear::sign`](SigningNear::sign) (or offline with
@@ -204,103 +206,50 @@ impl Near {
     /// them or send them later. There is no nonce retry here: the signature
     /// fixes the nonce.
     ///
+    /// `W` is the wait level, as in
+    /// [`wait_until::<W>()`](SigningNear::wait_until), and sets what the
+    /// future returns: a
+    /// [`FinalExecutionOutcome`](crate::rpc::FinalExecutionOutcome) at an
+    /// executed level such as [`Final`](crate::transaction::Final), a
+    /// [`SendTxResponse`](crate::rpc::SendTxResponse) at
+    /// [`Submitted`](crate::transaction::Submitted) or
+    /// [`Included`](crate::transaction::Included). It has no default, so
+    /// name it at each call.
+    ///
     /// It also takes a [`SignedTransactionV1`](crate::protocol::SignedTransactionV1),
-    /// the form a gas key signs. The builder keeps a copy of the transaction.
+    /// the form a gas key signs. The transaction is copied before the future
+    /// is built, so the future is `'static` and can be spawned.
     ///
     /// # Example
     ///
     /// ```rust,no_run
     /// # use near_kit::*;
     /// # use near_kit::protocol::Action;
-    /// # use near_kit::rpc::FinalExecutionOutcome;
+    /// # use near_kit::rpc::SendTxResponse;
+    /// # use near_kit::transaction::{Final, Included};
     /// # async fn example(alice: SigningNear) -> Result<(), near_kit::Error> {
     /// let signed = alice
     ///     .sign(account!("bob.testnet"), vec![Action::transfer(NearToken::from_near(1))])
     ///     .await?;
     ///
-    /// // Send later. Like a `Tx`, it waits for `Final` unless you pick
-    /// // another level with `.wait_until::<W>()`.
-    /// let outcome: FinalExecutionOutcome = alice.near().send_signed(&signed).await?;
-    /// outcome.result()?;
+    /// // Send later, and wait until it's final.
+    /// alice.near().send_signed::<Final>(&signed).await?.result()?;
+    ///
+    /// // Or return once it's in a block, to track it yourself.
+    /// let included: SendTxResponse = alice.near().send_signed::<Included>(&signed).await?;
     /// # Ok(())
     /// # }
     /// ```
-    pub fn send_signed<T>(&self, signed_tx: &T) -> SignedTransactionSend
-    where
-        T: Clone + Into<crate::types::SignedTransactionV1>,
-    {
-        SignedTransactionSend::new(self.rpc.clone(), signed_tx.clone().into())
-    }
-
-    /// Send an external call ([NEP-667], nearcore 2.15+) and wait for the
-    /// outcome of the copy that answers it.
-    ///
-    /// No signer is needed: the contract authorizes the call in its
-    /// `__external_call` method and pays for it. Awaiting the returned
-    /// [`ExternalCallSend`](crate::transaction::ExternalCallSend) waits for
-    /// [`Final`](crate::transaction::Final); chain `.wait_until::<W>()` for
-    /// another executed level, and `.search_until(height)` to search for a
-    /// copy when the send fails. The call is sent once; its docs describe
-    /// the recovery, and what to check before sending it again.
-    ///
-    /// Dry-run the call first with
-    /// [`RpcClient::view_external_call`](crate::rpc::RpcClient::view_external_call),
-    /// at [`Finality::Optimistic`](crate::rpc::Finality::Optimistic) to come
-    /// closest to what the next chunk producer sees: a call the contract
-    /// refuses is usually never included, so its send only times out.
-    ///
-    #[cfg_attr(feature = "contracts", doc = "```rust,no_run")]
-    #[cfg_attr(not(feature = "contracts"), doc = "```rust,ignore")]
-    /// use near_kit::*;
-    /// use near_kit::protocol::ExternalCall;
-    /// use near_kit::rpc::Finality;
-    ///
-    /// # async fn example(near: Near, payload: Vec<u8>, expiry: u64) -> Result<(), Error> {
-    /// let call = ExternalCall::new(account!("wallet.near"), payload);
-    /// near.rpc().view_external_call(&call, Finality::Final).await?;
-    /// let outcome = near.send_external_call(&call).search_until(expiry).await?;
-    /// println!("copy {} logged {:?}", outcome.transaction_hash(), outcome.logs().collect::<Vec<_>>());
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// [NEP-667]: https://github.com/near/NEPs/pull/667
-    pub fn send_external_call<'a>(
+    pub fn send_signed<W: WaitLevel>(
         &self,
-        call: &'a crate::types::ExternalCall,
-    ) -> crate::transaction::ExternalCallSend<'a> {
-        crate::transaction::ExternalCallSend::new(self.rpc.clone(), call)
-    }
-
-    /// Find a copy of an external call included at one of `heights`.
-    ///
-    /// Probes `tx_status` for the call's
-    /// [`unique_id`](crate::protocol::ExternalCall::unique_id) at each
-    /// height, with the contract as the sender, once the height is final, so
-    /// a miss means there is no copy there. It waits, reading the final head
-    /// every 500 ms, until the final head reaches `heights.end()`; a
-    /// payload's expiry bounds the search.
-    ///
-    /// Returns the first copy the contract accepted, or if it accepted none,
-    /// the earliest refused one, as the node reports it (wait on it with
-    /// [`tx_status`](Self::tx_status)); `None` if there is no copy. A refused
-    /// copy's outcome has a failed transaction outcome. A node that does not
-    /// track the contract's shard cannot answer: that is
-    /// [`RpcError::ShardNotTracked`](crate::rpc::RpcError::ShardNotTracked).
-    /// Use it after a send that failed, with heights from just above the
-    /// final head before the send.
-    ///
-    /// Each request goes to whichever endpoint answers it, so with
-    /// [fallbacks](NearBuilder::fallback) the final head can come from a
-    /// fallback that is ahead of a lagging primary, and the primary's miss at
-    /// that height is taken as final. Search with one endpoint when a miss
-    /// must be certain.
-    pub async fn find_external_call(
-        &self,
-        call: &crate::types::ExternalCall,
-        heights: std::ops::RangeInclusive<u64>,
-    ) -> Result<Option<crate::types::FinalExecutionOutcome>, crate::Error> {
-        super::external_call::find(&self.rpc, call, heights).await
+        signed_tx: &(impl Clone + Into<crate::types::SignedTransactionV1>),
+    ) -> BoxFuture<'static, Result<W::Response, crate::Error>> {
+        let rpc = self.rpc.clone();
+        let signed_tx: crate::types::SignedTransactionV1 = signed_tx.clone().into();
+        Box::pin(async move {
+            let response = rpc.send_versioned_tx(&signed_tx, W::STATUS).await?;
+            Ok(W::convert(response, signed_tx.transaction.signer_id())?)
+        })
     }
 
     /// Query transaction status and receipt progress.
@@ -454,13 +403,13 @@ pub struct NearBuilder {
     /// `wasi-http`, that default reports a non-retryable transport error.
     transport: Option<Arc<dyn RpcTransport>>,
     retry_config: RetryConfig,
-    chain_id: ChainId,
+    chain_id: String,
     max_nonce_retries: u32,
 }
 
 impl NearBuilder {
     /// Create a new builder for the given primary endpoint.
-    fn new(rpc: impl Into<RpcEndpoint>, chain_id: ChainId) -> Self {
+    fn new(rpc: impl Into<RpcEndpoint>, chain_id: String) -> Self {
         Self {
             endpoint: rpc.into(),
             fallbacks: Vec::new(),
@@ -588,21 +537,21 @@ mod tests {
 
     #[test]
     fn test_near_mainnet_and_testnet_builders() {
-        assert!(Near::mainnet().build().chain_id().is_mainnet());
-        assert!(Near::testnet().build().chain_id().is_testnet());
+        assert_eq!(Near::mainnet().build().chain_id(), "mainnet");
+        assert_eq!(Near::testnet().build().chain_id(), "testnet");
     }
 
     #[test]
     fn test_near_custom_builder() {
         let near = Near::custom("https://custom-rpc.example.com", "mainnet").build();
         assert_eq!(near.rpc().url(), "https://custom-rpc.example.com");
-        assert!(near.chain_id().is_mainnet());
+        assert_eq!(near.chain_id(), "mainnet");
     }
 
     #[test]
-    fn test_near_custom_builder_with_chain_id_type() {
-        let near = Near::custom("https://rpc.example.com", ChainId::testnet()).build();
-        assert!(near.chain_id().is_testnet());
+    fn test_near_custom_builder_with_an_owned_chain_id() {
+        let near = Near::custom("https://rpc.example.com", String::from("testnet")).build();
+        assert_eq!(near.chain_id(), "testnet");
     }
 
     #[test]

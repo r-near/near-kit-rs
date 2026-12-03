@@ -6,7 +6,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use super::{AccountId, CryptoHash, RawStateInit};
-use crate::error::DecodeTransactionError;
+use crate::error::DecodeError;
 
 /// The contract method an external call runs. A `FunctionCall` action to it
 /// fails with `ActionErrorKind::ReservedMethodName`.
@@ -41,7 +41,7 @@ const VERSION: u8 = 0;
 /// assert_eq!(&bytes[..2], &[0xFF, 0x00]);
 /// assert_eq!(ExternalCall::from_bytes(&bytes)?, call);
 /// assert_ne!(call.unique_id(100), call.unique_id(101));
-/// # Ok::<(), near_kit_primitives::protocol::DecodeTransactionError>(())
+/// # Ok::<(), near_kit_primitives::protocol::DecodeError>(())
 /// ```
 ///
 /// [NEP-667]: https://github.com/near/NEPs/pull/667
@@ -124,15 +124,15 @@ impl ExternalCall {
     /// Decode a call from its encoding (round-trips
     /// [`to_bytes`](Self::to_bytes)). Rejects another escape byte, an unknown
     /// version and trailing bytes.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeTransactionError> {
-        borsh::from_slice(bytes).map_err(DecodeTransactionError::Borsh)
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError> {
+        borsh::from_slice(bytes).map_err(DecodeError::Borsh)
     }
 
     /// Decode a call from base64 (round-trips [`to_base64`](Self::to_base64)).
-    pub fn from_base64(s: &str) -> Result<Self, DecodeTransactionError> {
+    pub fn from_base64(s: &str) -> Result<Self, DecodeError> {
         let bytes = BASE64_STANDARD
             .decode(s)
-            .map_err(|e| DecodeTransactionError::Base64(e.to_string()))?;
+            .map_err(|e| DecodeError::Base64(e.to_string()))?;
         Self::from_bytes(&bytes)
     }
 }
@@ -234,7 +234,7 @@ mod tests {
         assert!(ExternalCall::from_bytes(&[0xFF]).is_err());
         assert!(matches!(
             ExternalCall::from_base64("not base64!"),
-            Err(DecodeTransactionError::Base64(_))
+            Err(DecodeError::Base64(_))
         ));
     }
 

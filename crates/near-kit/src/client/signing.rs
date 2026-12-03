@@ -264,13 +264,14 @@ impl<W: WaitLevel> SigningNear<W> {
     /// ```rust,no_run
     /// # use near_kit::*;
     /// # use near_kit::protocol::Action;
+    /// # use near_kit::transaction::Final;
     /// # async fn example(alice: SigningNear) -> Result<(), Error> {
     /// let signed = alice
     ///     .sign(account!("bob.testnet"), vec![Action::transfer(NearToken::from_near(1))])
     ///     .await?;
     /// println!("Hash: {}", signed.get_hash());
     ///
-    /// alice.near().send_signed(&signed).await?.result()?;
+    /// alice.near().send_signed::<Final>(&signed).await?.result()?;
     /// # Ok(())
     /// # }
     /// ```
@@ -435,7 +436,7 @@ impl<W: WaitLevel> crate::TxSender for SigningNear<W> {
     }
 
     fn chain_id(&self) -> &str {
-        self.near.chain_id().as_str()
+        self.near.chain_id()
     }
 
     fn send(
@@ -498,7 +499,7 @@ mod tests {
                 .public_key()
                 .clone()
         );
-        assert!(alice.near().chain_id().is_testnet());
+        assert_eq!(alice.near().chain_id(), "testnet");
     }
 
     #[test]

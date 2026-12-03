@@ -33,8 +33,7 @@ use crate::types::{
     ViewStateAllResult, ViewStateResult,
 };
 use crate::types::{
-    EXTERNAL_CALL_METHOD, ExternalCall, ExternalCallResponse, RawStateInit, RpcTransactionResponse,
-    TxExecutionError,
+    EXTERNAL_CALL_METHOD, ExternalCall, RawStateInit, RpcTransactionResponse, TxExecutionError,
 };
 
 /// Platform-appropriate async sleep, used for retry backoff.
@@ -1565,10 +1564,14 @@ impl RpcClient {
     /// included again as another copy.
     ///
     /// At [`TxExecutionStatus::None`] the node answers before the call is
-    /// included, with no outcome; from `Included` on, the outcome is the
-    /// copy's. A contract that refuses the call usually leaves no copy, as
-    /// chunk producers run the call first, so a send that waits times out
-    /// ([`RpcError::Timeout`]); dry-run it with
+    /// included, with no outcome, and `transaction_hash` is all zeros. From
+    /// `Included` on, the outcome is the copy's, and `transaction_hash` is
+    /// the copy's id: the call's
+    /// [`unique_id`](crate::protocol::ExternalCall::unique_id) at the height
+    /// of the block that includes it. A copy the contract refused has a
+    /// failed transaction outcome. A contract that refuses the call usually
+    /// leaves no copy, as chunk producers run the call first, so a send that
+    /// waits times out ([`RpcError::Timeout`]); dry-run it with
     /// [`view_external_call`](Self::view_external_call) to see why. A
     /// missing contract fails at once with [`RpcError::InvalidTx`], and so
     /// does an encoding longer than the protocol's `max_call_size`
@@ -1578,6 +1581,70 @@ impl RpcClient {
     /// On a timeout whose cause is [`TimeoutCause::Pending`] with an
     /// outcome, `transaction_hash` is that copy's unique id; wait on it with
     /// [`tx_status`](Self::tx_status), with the contract as the sender.
+    ///
+    /// # Finding a copy after a failed send
+    ///
+    /// When a send fails without saying whether the node took the call (a
+    /// timeout, a dropped connection), don't send it again: look for its
+    /// copy first. Read the final head before the send; a copy is included
+    /// above it. Then, once each height is final, ask for the call's unique
+    /// id at that height, with the contract as the sender, at
+    /// [`TxExecutionStatus::None`]: [`RpcError::TransactionNotFound`] means
+    /// there is no copy there. (At a wait level the node waits for an id it
+    /// hasn't seen and times out instead.) Wait on a copy you find with
+    /// another `tx_status`. A copy the contract refused has a failed
+    /// transaction outcome, and doesn't rule out an accepted copy at a later
+    /// height, so keep probing past it. Stop at the payload's expiry. A
+    /// contract that must run a payload at most once should still record a
+    /// nonce.
+    ///
+    /// Each request goes to whichever endpoint answers it, so with
+    /// [fallbacks](super::NearBuilder::fallback) the final head can come from
+    /// a fallback that is ahead of a lagging primary, and the primary's miss
+    /// at that height is no miss at all. When a miss must be certain, probe
+    /// through a client with one endpoint, such as
+    /// `Near::custom(url, near.chain_id()).build()`.
+    ///
+    /// ```rust,no_run
+    /// use near_kit::Near;
+    /// use near_kit::protocol::ExternalCall;
+    /// use near_kit::rpc::{
+    ///     ExecutionStatus, Finality, FinalExecutionOutcome, RpcError, TxExecutionStatus,
+    /// };
+    ///
+    /// /// The first accepted copy at `heights`, else the earliest refused one.
+    /// async fn find_copy(
+    ///     near: &Near,
+    ///     call: &ExternalCall,
+    ///     heights: std::ops::RangeInclusive<u64>,
+    /// ) -> Result<Option<FinalExecutionOutcome>, RpcError> {
+    ///     let rpc = near.rpc();
+    ///     let mut refused = None;
+    ///     for height in heights {
+    ///         // Probe a height only once it is final, so a miss is certain
+    ///         // (with one endpoint; see above).
+    ///         while rpc.block(Finality::Final).await?.header.height < height {
+    ///             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    ///         }
+    ///         let id = call.unique_id(height);
+    ///         match rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::None).await {
+    ///             Ok(_) => {
+    ///                 let wait = rpc.tx_status(&id, call.contract_id(), TxExecutionStatus::Final);
+    ///                 let Some(copy) = wait.await?.outcome else { continue };
+    ///                 match copy.transaction_outcome.outcome.status {
+    ///                     ExecutionStatus::Failure(_) | ExecutionStatus::InvalidTx(_) => {
+    ///                         refused.get_or_insert(copy);
+    ///                     }
+    ///                     _ => return Ok(Some(copy)),
+    ///                 }
+    ///             }
+    ///             Err(RpcError::TransactionNotFound(_)) => {}
+    ///             Err(error) => return Err(error),
+    ///         }
+    ///     }
+    ///     Ok(refused)
+    /// }
+    /// ```
     ///
     /// [NEP-667]: https://github.com/near/NEPs/pull/667
     #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, call), fields(
@@ -1589,12 +1656,13 @@ impl RpcClient {
         &self,
         call: &ExternalCall,
         wait_until: TxExecutionStatus,
-    ) -> Result<ExternalCallResponse, RpcError> {
+    ) -> Result<RpcTransactionResponse, RpcError> {
         let params = serde_json::json!({
             "external_call_base64": call.to_base64(),
             "wait_until": wait_until.as_str(),
         });
-        self.request_with("send_tx", params, false)
+        let mut response: RpcTransactionResponse = self
+            .request_with("send_tx", params, false)
             .await
             .map_err(|mut e| {
                 if let RpcError::Timeout {
@@ -1610,7 +1678,11 @@ impl RpcClient {
                     *transaction_hash = Some(outcome.transaction_outcome.id);
                 }
                 e
-            })
+            })?;
+        if let Some(outcome) = &response.outcome {
+            response.transaction_hash = outcome.transaction_outcome.id;
+        }
+        Ok(response)
     }
 
     /// Dry-run an external call: run the contract's `__external_call` at
@@ -6488,7 +6560,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.final_execution_status, TxExecutionStatus::None);
         assert!(response.outcome.is_none());
-        assert_eq!(response.transaction_id(), None);
+        assert_eq!(response.transaction_hash, CryptoHash::default());
         assert_eq!(
             transport.params(),
             [serde_json::json!({

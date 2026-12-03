@@ -151,7 +151,7 @@ the URL and the network's chain ID:
 use near_kit::Near;
 
 let near = Near::custom("https://rpc.mainnet.example.com", "mainnet").build();
-assert!(near.chain_id().is_mainnet());
+assert_eq!(near.chain_id(), "mainnet");
 assert_eq!(near.rpc().endpoints()[0].url(), "https://rpc.mainnet.example.com");
 ```
 

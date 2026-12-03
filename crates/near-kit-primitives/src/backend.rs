@@ -119,8 +119,7 @@ pub trait TxSender: MaybeSend + MaybeSync {
     ///
     /// It is a plain `&str`, so a sender that keeps the chain ID as a
     /// `String`, or as a constant, can return it. Compare it with
-    /// `"mainnet"`, or convert it into a
-    /// [`ChainId`](crate::protocol::ChainId) for `is_mainnet()`.
+    /// `"mainnet"`.
     /// For `near-kit`'s `SigningNear` this is the chain ID its `Near` client
     /// was built with, which nothing checks against the RPC node.
     fn chain_id(&self) -> &str;

@@ -18,8 +18,23 @@ calls that pass a `TransactionView` or a `PublicKey` compile unchanged.
 
 To send an external call, build an `ExternalCall`, dry-run it with
 `near.rpc().view_external_call(&call, Finality::Final)` and send it with
-`near.send_external_call(&call)`; `near.find_external_call(&call, heights)`
-finds a copy after a send that failed.
+`near.rpc().send_external_call(&call, TxExecutionStatus::Final)`. After a
+send that failed, look for its copy before sending it again; the
+[transactions guide](https://docs.rs/near-kit/latest/near_kit/guide/transactions/index.html#external-calls-nep-667)
+has the recipe.
+
+The 0.35 release candidates also had a client-side send that searched for
+the copy itself. It is gone; callers on an RC write:
+
+| 0.35.0-rc | 0.35 |
+|---|---|
+| `near.send_external_call(&call).await?` | `near.rpc().send_external_call(&call, TxExecutionStatus::Final).await?`, an `RpcTransactionResponse`: `response.outcome` is the copy's `FinalExecutionOutcome` and `response.transaction_hash` its id. It fails with an `RpcError` (`?` converts it) |
+| `near.send_external_call(&call).wait_until::<ExecutedOptimistic>()` | `near.rpc().send_external_call(&call, TxExecutionStatus::ExecutedOptimistic)` |
+| `.search_until(expiry)`, `near.find_external_call(&call, heights)` | For each `height` in `heights` once it is final (`near.rpc().block(Finality::Final).await?.header.height >= height`): `near.rpc().tx_status(&call.unique_id(height), call.contract_id(), TxExecutionStatus::None).await`; `Err(RpcError::TransactionNotFound(_))` means no copy there (at a wait level the node times out on a miss). Wait on a copy it finds with `tx_status(.., TxExecutionStatus::Final)`; a refused copy (a failed transaction outcome) doesn't rule out an accepted one at a later height, so keep probing past it. Probe through a client with one endpoint, so the final head and the probe come from the same node. `RpcClient::send_external_call`'s docs have the loop |
+| `Err(Error::ExternalCallNotFound { .. })` | No copy at any probed height |
+| `ExternalCallSend` (stored or returned) | The future of `near.rpc().send_external_call(&call, status)`, which borrows the client and the call |
+| `ExternalCallResponse` (from `RpcClient::send_external_call`) | `RpcTransactionResponse`, with `transaction_hash` set to the copy's id once there is an outcome |
+| `response.transaction_id()` | `response.outcome.as_ref().map(\|o\| o.transaction_outcome.id)`, or `response.transaction_hash` (all zeros at `TxExecutionStatus::None`) |
 
 **`transfer_call` takes a memo on the FT and NFT clients.** Like
 `transfer`, and in NEP-141's and NEP-171's argument order.
@@ -136,14 +151,11 @@ your own error type (here `Box<dyn std::error::Error>`).
 
 **Another account through `near()`.** `SigningNear::with_signer` is gone;
 it was `alice.near().with_signer(signer)` at `alice`'s wait level.
-`SignedTransactionSend` loses its lifetime: it owns its copy of the
-transaction, so it and its future are `'static`.
 
 | 0.34 | 0.35 |
 |---|---|
 | `alice.with_signer(signer)` on a `SigningNear` (or `SigningNear<Final>`) | `alice.near().with_signer(signer)` |
 | `alice.with_signer(signer)` on a `SigningNear<W>` | `alice.near().with_signer(signer).wait_until::<W>()` |
-| `SignedTransactionSend<'tx>`, `SignedTransactionSend<'tx, W>` | `SignedTransactionSend`, `SignedTransactionSend<W>` |
 
 **NEP-413 verification in one call.** `nep413::verify` and
 `verify_signature` take the nonce's maximum age as a `Duration`, as
@@ -176,6 +188,29 @@ has the login.
 | Checking `payload.recipient`, `payload.message` and `payload.callback_url` against your app's | Not needed: they come from your app, not the request |
 | `AuthPayload::from_signed(signed, &params)` | Post `signed` (`serde_json::to_string(&signed)?` is the wallet's JSON) with `params.nonce` |
 | `generate_nonce()` on `wasm32-unknown-unknown` without `js` (with your own `getrandom` backend) | Enable `js` in a JS host; elsewhere there's no clock, so build the nonce yourself. Without `js` there, `verify_signature` and `verify` with any `max_age` but `Duration::MAX` return `false`, and near-kit-primitives no longer imports `wasm-bindgen` |
+
+**Fewer duplicate types and shortcuts.** Items with another way to do the
+same thing, or no users, are gone.
+
+| 0.34 | 0.35 |
+|---|---|
+| `Action::delegate_v2(signed)` | `Action::from(signed)` or `signed.into()`. Nodes reject `DelegateV2` from protocol 87 (nearcore 2.14); the type still decodes |
+| `TransactionNonceView` (`DelegateActionV2View::nonce`) | `TransactionNonce`, the same JSON; match `TransactionNonce::Nonce { nonce }` and `TransactionNonce::GasKeyNonce { nonce, nonce_index }` |
+| `TransactionNonce::from(view.nonce)` | `view.nonce` |
+| `ChainId` | `String` (or `&str`); it was any string. `ChainId::mainnet()` is `"mainnet"`, `ChainId::new(id)` is `id` |
+| `near.chain_id()` returning `&ChainId` | Returns `&str`; `near.chain_id().as_str()` is `near.chain_id()`, `.clone()` is `.to_owned()` |
+| `near.chain_id().is_mainnet()`, `.is_testnet()` | `near.chain_id() == "mainnet"`, `near.chain_id() == "testnet"` |
+| `Near::custom(url, ChainId::new(id))` | `Near::custom(url, id)`; it takes `impl Into<String>` |
+| `ChainId::from(sender.chain_id()).is_mainnet()` | `sender.chain_id() == "mainnet"` |
+| `DecodeTransactionError`, `DecodeDelegateError` | `near_kit::protocol::DecodeError`, with the same `Base64(String)` and `Borsh(std::io::Error)` variants; `ExternalCall::from_base64` returns it too |
+| `Err(Error::DecodeDelegate(e))` | `Err(Error::Decode(e))`, for a delegate action as for a transaction |
+| Matching `e.to_string()` on `"Failed to deserialize signed transaction: "` or `"base64 decode error: "` | `"Invalid borsh: "`, `"Invalid base64: "`; better, match the variant |
+| `KeyStoreError`, `Error::KeyStore(_)` without the `keyring` feature | Only `read_keyring` returned them, so they exist with `keyring` only; drop the match arm, or enable `keyring` |
+| `near_kit_sandbox::patch_state(&rpc, records)` | `sandbox.patch_state(records)` on a `Sandbox`; for a node you started yourself, `rpc.request::<_, serde_json::Value>("sandbox_patch_state", serde_json::json!({ "records": records })).await?`, sent twice as near-kit-sandbox does. It fails with an `RpcError` |
+| `near_kit_sandbox::fast_forward(&rpc, n)` | `sandbox.fast_forward(n)` on a `Sandbox`; for a node you started yourself, `rpc.request::<_, serde_json::Value>("sandbox_fast_forward", serde_json::json!({ "delta_height": n })).await?`, which is never retried |
+| `near.send_signed(&signed).await` | `near.send_signed::<Final>(&signed).await`; the wait level has no default |
+| `near.send_signed(&signed).wait_until::<W>().await` | `near.send_signed::<W>(&signed).await` |
+| `SignedTransactionSend<'tx, W>` (a builder you stored or returned) | The future `send_signed::<W>` returns, `BoxFuture<'static, Result<W::Response, Error>>` (`near_kit::rpc::BoxFuture`). It copies the transaction, so it is `'static` and can be spawned |
 
 # Upgrading from near-kit 0.33 to 0.34
 

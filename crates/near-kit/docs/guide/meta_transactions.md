@@ -106,7 +106,7 @@ use near_kit::protocol::{Action, SignedDelegateAction};
 use near_kit::*;
 
 # async fn example(relayer: &SigningNear, payload: &str) -> Result<(), Error> {
-// A bad payload converts into `Error::DecodeDelegate`.
+// A bad payload converts into `Error::Decode`.
 let signed = SignedDelegateAction::from_base64(payload)?;
 let outcome = relayer
     .transaction(signed.sender_id())

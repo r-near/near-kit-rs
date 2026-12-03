@@ -32,6 +32,7 @@
 //! # }
 //! ```
 
+#[cfg(feature = "keyring")]
 pub use crate::error::KeyStoreError;
 #[doc(inline)]
 pub use near_kit_primitives::signer::{

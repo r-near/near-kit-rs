@@ -253,7 +253,7 @@ lifetime ties together four borrows that the trait keeps separate.
 | [`stake(amount, validator_key)`](crate::protocol::Action::stake) | Stakes as a validator | The signer's own account |
 | [`publish(wasm, mode)`](crate::protocol::Action::publish), [`deploy_from(id)`](crate::protocol::Action::deploy_from) | Global contracts (below) | See below |
 | [`state_init(..)`](crate::protocol::Action::state_init), [`universal_state_init(..)`](crate::protocol::Action::universal_state_init) | Deterministic and universal accounts (below) | The derived account |
-| [`delegate(signed)`](crate::protocol::Action::delegate), [`delegate_v2(..)`](crate::protocol::Action::delegate_v2) | Relays a meta-transaction | The delegate's sender ([meta-transactions chapter](crate::guide::meta_transactions)) |
+| [`delegate(signed)`](crate::protocol::Action::delegate) | Relays a meta-transaction | The delegate's sender ([meta-transactions chapter](crate::guide::meta_transactions)) |
 | [`transfer_to_gas_key(pk, amount)`](crate::protocol::Action::transfer_to_gas_key), [`withdraw_from_gas_key(pk, amount)`](crate::protocol::Action::withdraw_from_gas_key) | Funds or drains a gas key | The key's account |
 
 A gas key (NEP-611) is an access key with a NEAR balance of its own that
@@ -488,6 +488,48 @@ before you fund the address, rather than decoding them into a
 `UniversalStateInit` and deriving from that: the typed decode accepts
 non-canonical bytes, whose re-encoding has a different id.
 
+## External calls (NEP-667)
+
+An [`ExternalCall`](crate::protocol::ExternalCall) (nearcore 2.15+) has no
+signer: the contract authorizes it in its `__external_call` method and pays
+for it. Dry-run it with
+[`view_external_call`](crate::rpc::RpcClient::view_external_call), then send
+it with [`send_external_call`](crate::rpc::RpcClient::send_external_call).
+The send goes out once and is never retried, since a node may include a
+repeat as a second copy:
+
+```rust,no_run
+use near_kit::protocol::ExternalCall;
+use near_kit::rpc::{Finality, TxExecutionStatus};
+use near_kit::*;
+
+# async fn example(near: &Near, payload: Vec<u8>) -> Result<(), Box<dyn std::error::Error>> {
+let call = ExternalCall::new(account!("wallet.near"), payload);
+near.rpc().view_external_call(&call, Finality::Optimistic).await?;
+let response = near
+    .rpc()
+    .send_external_call(&call, TxExecutionStatus::Final)
+    .await?;
+// The copy's id is the call's unique id at the height that included it.
+println!("copy {}", response.transaction_hash);
+if let Some(outcome) = response.outcome {
+    outcome.result()?;
+}
+# Ok(())
+# }
+```
+
+When a send fails without saying whether the node took the call, look for
+its copy before sending it again: at each final height above the final head
+before the send, up to the payload's expiry, ask
+`rpc.tx_status(&call.unique_id(height), call.contract_id(), TxExecutionStatus::None)`.
+A `TransactionNotFound` means no copy at that height; a wait level would
+time out on a miss instead. Probe through a client with one endpoint: with
+fallbacks, the final head can come from a node ahead of the one that
+answers the probe, and its miss isn't certain. The
+[`send_external_call`](crate::rpc::RpcClient::send_external_call) docs have
+the loop.
+
 ## Transactions as JSON
 
 Actions and transactions serialize to the JSON nearcore uses.
@@ -500,6 +542,7 @@ string of its borsh bytes both ways, the form `send_tx` takes:
 
 ```rust,no_run
 use near_kit::protocol::{Action, SignedTransaction};
+use near_kit::transaction::Final;
 use near_kit::*;
 
 # async fn example(alice: &SigningNear, near: &Near) -> Result<(), Box<dyn std::error::Error>> {
@@ -510,7 +553,7 @@ println!("{}", serde_json::to_string_pretty(&signed.transaction)?);
 
 let wire = serde_json::to_string(&signed)?;
 let signed: SignedTransaction = serde_json::from_str(&wire)?;
-near.send_signed(&signed).await?.result()?;
+near.send_signed::<Final>(&signed).await?.result()?;
 # Ok(())
 # }
 ```
