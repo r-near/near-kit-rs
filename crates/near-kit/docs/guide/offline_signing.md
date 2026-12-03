@@ -226,7 +226,7 @@ let params = nep413::SignMessageParams {
 let signed = alice.key().sign_nep413(alice.account_id(), &params).await?;
 
 // Offline: the signature, and that the nonce is under 5 minutes old.
-assert!(nep413::verify_signature(&signed, &params, Some(nep413::DEFAULT_MAX_AGE)));
+assert!(nep413::verify_signature(&signed, &params, nep413::DEFAULT_MAX_AGE));
 # Ok(())
 # }
 ```
@@ -264,7 +264,7 @@ let params = SignMessageParams {
     callback_url: None,
     state: None,
 };
-if nep413::verify(&signed, &params, &near, Some(nep413::DEFAULT_MAX_AGE)).await? {
+if nep413::verify(&signed, &params, &near, nep413::DEFAULT_MAX_AGE).await? {
     // Logged in as `signed.account_id`.
 }
 # Ok(())
@@ -285,6 +285,6 @@ one-time, remember the nonces you have accepted until they are older than
 
 The timestamp in the nonce is an ecosystem convention; NEP-413 itself
 treats the nonce as opaque. An app that issues opaque nonces of its own
-passes `None` as `max_age` and tracks them itself.
+passes `Duration::MAX` as `max_age`, which skips the nonce check, and tracks them itself.
 [`verify_signature`](crate::standards::nep413::verify_signature) is the
 offline check, without the key lookup, for builds without `rpc`.

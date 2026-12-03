@@ -3119,7 +3119,7 @@ pub fn near_kit_primitives::standards::nep413::SignedMessage::deserialize<__D>(_
 pub const near_kit_primitives::standards::nep413::DEFAULT_MAX_AGE: core::time::Duration
 pub fn near_kit_primitives::standards::nep413::generate_nonce() -> [u8; 32]
 pub fn near_kit_primitives::standards::nep413::hash_message(&near_kit_primitives::standards::nep413::SignMessageParams) -> near_kit_primitives::CryptoHash
-pub fn near_kit_primitives::standards::nep413::verify_signature(&near_kit_primitives::standards::nep413::SignedMessage, &near_kit_primitives::standards::nep413::SignMessageParams, core::option::Option<core::time::Duration>) -> bool
+pub fn near_kit_primitives::standards::nep413::verify_signature(&near_kit_primitives::standards::nep413::SignedMessage, &near_kit_primitives::standards::nep413::SignMessageParams, core::time::Duration) -> bool
 pub mod near_kit_primitives::transaction
 #[non_exhaustive] pub enum near_kit_primitives::transaction::CodecError
 pub near_kit_primitives::transaction::CodecError::Borsh(core::io::error::Error)

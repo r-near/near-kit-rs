@@ -132,11 +132,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // verifies again, so it also remembers the nonces it has accepted.
     let mut accepted = HashSet::new();
     let signed_message: nep413::SignedMessage = serde_json::from_str(&body)?;
-    let valid = nep413::verify_signature(
-        &signed_message,
-        &challenge(nonce),
-        Some(nep413::DEFAULT_MAX_AGE),
-    );
+    let valid =
+        nep413::verify_signature(&signed_message, &challenge(nonce), nep413::DEFAULT_MAX_AGE);
     println!("NEP-413 signature valid: {valid}");
     assert!(valid && accepted.insert(nonce));
     assert!(!accepted.insert(nonce));
@@ -150,7 +147,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(!nep413::verify_signature(
         &signed_message,
         &other_site,
-        Some(nep413::DEFAULT_MAX_AGE)
+        nep413::DEFAULT_MAX_AGE
     ));
     println!("same signature, other recipient: rejected");
 

@@ -70,8 +70,8 @@ fails in `getrandom` until you choose a backend with a `--cfg` flag:
 There is no clock either. On `wasm32-unknown-unknown`, NEP-413
 [`generate_nonce`](crate::standards::nep413::generate_nonce) and
 [`verify_signature`](crate::standards::nep413::verify_signature) with
-`Some(max_age)` read the time from the JS host's `Date.now()`, which isn't
-there; verify with `None` instead. WASI targets read the system clock.
+a `max_age` other than `Duration::MAX` read the time from the JS host's
+`Date.now()`, which isn't there; verify with `Duration::MAX` instead. WASI targets read the system clock.
 
 Set the flag for that target only, for example in `.cargo/config.toml`:
 

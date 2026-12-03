@@ -95,8 +95,9 @@
 //! source, `"unsupported"` when nothing needs randomness). WASI targets need
 //! neither. NEP-413's [`generate_nonce`](standards::nep413::generate_nonce)
 //! and [`verify_signature`](standards::nep413::verify_signature) with
-//! `Some(max_age)` also read the clock, which on `wasm32-unknown-unknown` is
-//! the JS host's `Date.now()`; without a JS host, verify with `None`. near-kit's
+//! a `max_age` other than `Duration::MAX` also read the clock, which on
+//! `wasm32-unknown-unknown` is the JS host's `Date.now()`; without a JS host,
+//! verify with `Duration::MAX`. near-kit's
 //! [platforms guide](https://docs.rs/near-kit/latest/near_kit/guide/platforms/index.html)
 //! has the details.
 

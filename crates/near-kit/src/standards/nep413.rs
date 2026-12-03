@@ -37,7 +37,7 @@
 //!
 //! // The signature, the nonce's age, and that the key is alice's full-access key.
 //! let near = Near::testnet().build();
-//! let is_valid = nep413::verify(&signed, &params, &near, Some(nep413::DEFAULT_MAX_AGE)).await?;
+//! let is_valid = nep413::verify(&signed, &params, &near, nep413::DEFAULT_MAX_AGE).await?;
 //! # Ok(())
 //! # }
 //! ```
@@ -52,11 +52,11 @@
 //!
 //! NEP-413 calls the nonce an opaque 32-byte value. [`generate_nonce()`]
 //! follows an ecosystem convention on top of it: an 8-byte big-endian
-//! millisecond timestamp, then 24 random bytes. With `Some(max_age)`,
-//! [`verify_signature()`] and `verify()` read that timestamp back and
-//! reject a nonce older than `max_age`, or more than 30 seconds in the future
-//! (room for a client clock running fast). With `None` they skip the nonce,
-//! for apps that issue opaque nonces and track them themselves.
+//! millisecond timestamp, then 24 random bytes. [`verify_signature()`] and
+//! `verify()` read that timestamp back and reject a nonce older than
+//! `max_age`, or more than 30 seconds in the future (room for a client clock
+//! running fast). `Duration::MAX` skips the nonce, for apps that issue opaque
+//! nonces and track them themselves; a zero `max_age` rejects every signature.
 //!
 //! The timestamp only bounds how long a signature is accepted. Within
 //! `max_age` the same signature verifies again, so to make a login one-time,
@@ -99,7 +99,7 @@ pub async fn verify(
     signed: &SignedMessage,
     params: &SignMessageParams,
     near: &Near,
-    max_age: Option<Duration>,
+    max_age: Duration,
 ) -> Result<bool, Error> {
     if !verify_signature(signed, params, max_age) {
         return Ok(false);
@@ -222,7 +222,7 @@ mod tests {
             .transport(transport.clone())
             .retry_config(RetryConfig::none())
             .build();
-        let result = verify(signed, params, &near, Some(DEFAULT_MAX_AGE)).await;
+        let result = verify(signed, params, &near, DEFAULT_MAX_AGE).await;
         (result, transport.calls.load(Ordering::Relaxed))
     }
 

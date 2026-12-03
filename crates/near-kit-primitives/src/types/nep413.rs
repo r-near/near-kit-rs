@@ -23,7 +23,7 @@
 //! let signed = signer.key().sign_nep413(signer.account_id(), &params).await?;
 //!
 //! // Offline: the signature, and that the nonce is under 5 minutes old.
-//! assert!(nep413::verify_signature(&signed, &params, Some(nep413::DEFAULT_MAX_AGE)));
+//! assert!(nep413::verify_signature(&signed, &params, nep413::DEFAULT_MAX_AGE));
 //! # Ok(())
 //! # }
 //! ```
@@ -37,11 +37,12 @@
 //!
 //! NEP-413 calls the nonce an opaque 32-byte value. [`generate_nonce()`]
 //! follows an ecosystem convention on top of it: an 8-byte big-endian
-//! millisecond timestamp, then 24 random bytes. With `Some(max_age)`,
-//! [`verify_signature()`] reads that timestamp back and rejects a nonce
-//! older than `max_age`, or more than 30 seconds in the future (room for a
-//! client clock running fast). With `None` it skips the nonce, for apps that
-//! issue opaque nonces and track them themselves.
+//! millisecond timestamp, then 24 random bytes. [`verify_signature()`]
+//! reads that timestamp back and rejects a nonce older than `max_age`, or
+//! more than 30 seconds in the future (room for a client clock running
+//! fast). [`DEFAULT_MAX_AGE`] is 5 minutes. `Duration::MAX` skips the nonce,
+//! for apps that issue opaque nonces and track them themselves; a zero
+//! `max_age` (`Duration::default()`) rejects every signature.
 //!
 //! The timestamp only bounds how long a signature is accepted. Within
 //! `max_age` the same signature verifies again, so to make a login one-time,
@@ -176,18 +177,19 @@ pub fn hash_message(p: &SignMessageParams) -> CryptoHash {
 /// asked for, never from the request, so that a signature made for another
 /// app fails.
 ///
-/// With `Some(max_age)` the nonce must also carry a timestamp, as
-/// [`generate_nonce()`] makes, no older than `max_age` and no more than 30
-/// seconds in the future. `None` skips the nonce (see [Nonces](self#nonces)).
+/// The nonce must also carry a timestamp, as [`generate_nonce()`] makes, no
+/// older than `max_age` and no more than 30 seconds in the future.
+/// `Duration::MAX` skips the nonce check (see [Nonces](self#nonces)), and a
+/// zero `max_age` (`Duration::default()`) rejects every signature.
 ///
 /// This doesn't check that the key belongs to `signed.account_id`.
 pub fn verify_signature(
     signed: &SignedMessage,
     params: &SignMessageParams,
-    max_age: Option<Duration>,
+    max_age: Duration,
 ) -> bool {
-    if let Some(max_age) = max_age
-        && !nonce_is_fresh(&params.nonce, max_age, now_millis())
+    if max_age.is_zero()
+        || (max_age != Duration::MAX && !nonce_is_fresh(&params.nonce, max_age, now_millis()))
     {
         return false;
     }
@@ -292,7 +294,7 @@ mod tests {
 
     /// Whether a signature over a nonce timestamped `offset_ms` from now
     /// verifies with `max_age`.
-    fn verifies_at(offset_ms: i64, max_age: Option<Duration>) -> bool {
+    fn verifies_at(offset_ms: i64, max_age: Duration) -> bool {
         let secret = SecretKey::generate_ed25519();
         let params = params_with_nonce(nonce_at(offset_ms));
         verify_signature(&sign(&secret, &params), &params, max_age)
@@ -314,22 +316,19 @@ mod tests {
 
     #[test]
     fn a_fresh_nonce_verifies() {
-        assert!(verifies_at(0, Some(DEFAULT_MAX_AGE)));
+        assert!(verifies_at(0, DEFAULT_MAX_AGE));
     }
 
     #[test]
     fn a_nonce_older_than_max_age_fails() {
-        assert!(!verifies_at(-10 * 60 * 1000, Some(DEFAULT_MAX_AGE)));
-        assert!(verifies_at(
-            -10 * 60 * 1000,
-            Some(Duration::from_secs(15 * 60))
-        ));
+        assert!(!verifies_at(-10 * 60 * 1000, DEFAULT_MAX_AGE));
+        assert!(verifies_at(-10 * 60 * 1000, Duration::from_secs(15 * 60)));
     }
 
     #[test]
     fn a_nonce_up_to_30_seconds_ahead_verifies() {
-        assert!(verifies_at(10_000, Some(DEFAULT_MAX_AGE)));
-        assert!(!verifies_at(60_000, Some(DEFAULT_MAX_AGE)));
+        assert!(verifies_at(10_000, DEFAULT_MAX_AGE));
+        assert!(!verifies_at(60_000, DEFAULT_MAX_AGE));
     }
 
     #[test]
@@ -356,7 +355,7 @@ mod tests {
     }
 
     #[test]
-    fn no_max_age_skips_the_nonce() {
+    fn duration_max_skips_the_nonce() {
         // Random bytes: as a timestamp, far from now.
         let secret = SecretKey::generate_ed25519();
         let mut nonce = [0; 32];
@@ -364,8 +363,16 @@ mod tests {
         nonce[0] |= 0x80;
         let params = params_with_nonce(nonce);
         let signed = sign(&secret, &params);
-        assert!(verify_signature(&signed, &params, None));
-        assert!(!verify_signature(&signed, &params, Some(DEFAULT_MAX_AGE)));
+        assert!(verify_signature(&signed, &params, Duration::MAX));
+        assert!(!verify_signature(&signed, &params, DEFAULT_MAX_AGE));
+    }
+
+    #[test]
+    fn a_zero_max_age_rejects_every_signature() {
+        // `Duration::default()`, which an old `Default::default()` argument
+        // now produces: fail closed rather than skip expiry.
+        assert!(!verifies_at(0, Duration::default()));
+        assert!(verifies_at(0, DEFAULT_MAX_AGE));
     }
 
     #[test]
@@ -382,7 +389,7 @@ mod tests {
             message: "Something else".to_string(),
             ..params.clone()
         };
-        for max_age in [Some(DEFAULT_MAX_AGE), None] {
+        for max_age in [DEFAULT_MAX_AGE, Duration::MAX] {
             assert!(verify_signature(&signed, &params, max_age));
             assert!(!verify_signature(&signed, &other_app, max_age));
             assert!(!verify_signature(&signed, &other_message, max_age));
@@ -392,7 +399,7 @@ mod tests {
             public_key: SecretKey::generate_ed25519().public_key(),
             ..signed
         };
-        assert!(!verify_signature(&other_key, &params, None));
+        assert!(!verify_signature(&other_key, &params, Duration::MAX));
     }
 
     /// Test interoperability with TypeScript near-kit implementation.
@@ -470,7 +477,7 @@ mod tests {
             let back: SignedMessage = serde_json::from_str(&json)
                 .unwrap_or_else(|e| panic!("{key_type:?} SignedMessage round-trip: {e}"));
             assert_eq!(back, signed);
-            assert!(verify_signature(&back, &params, None));
+            assert!(verify_signature(&back, &params, Duration::MAX));
         }
     }
 
@@ -494,7 +501,7 @@ mod tests {
                     ..signed
                 }
             );
-            assert!(verify_signature(&back, &params, None));
+            assert!(verify_signature(&back, &params, Duration::MAX));
         }
     }
 
