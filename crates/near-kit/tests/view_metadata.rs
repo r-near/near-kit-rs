@@ -243,3 +243,31 @@ async fn generated_contract_views_expose_metadata_without_macro_changes() {
     assert_eq!(result.result, 123);
     assert_metadata(&result);
 }
+
+/// The token clients' views go through the same `View` over the RPC: they
+/// read the final block unless `.at(..)` picks another, and NEP-181 supplies
+/// decode as `U128` strings above `u64::MAX`.
+#[tokio::test]
+async fn token_views_read_final_and_decode_nep_181_supplies_as_u128() {
+    use near_kit::rpc::Finality;
+    use near_kit::standards::NonFungibleToken;
+
+    let above_u64 = u128::from(u64::MAX) + 1;
+    let (near, requests) = client(json!(above_u64.to_string()).to_string().into_bytes());
+    let nft = near.contract::<NonFungibleToken>(account!("nft.testnet"));
+
+    assert_eq!(nft.total_supply().await.unwrap(), above_u64);
+    assert_eq!(
+        nft.supply_for_owner(account!("alice.testnet"))
+            .at(Finality::Optimistic)
+            .await
+            .unwrap(),
+        above_u64
+    );
+
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests[0]["params"]["method_name"], "nft_total_supply");
+    assert_eq!(requests[0]["params"]["finality"], "final");
+    assert_eq!(requests[1]["params"]["method_name"], "nft_supply_for_owner");
+    assert_eq!(requests[1]["params"]["finality"], "optimistic");
+}
