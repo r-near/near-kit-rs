@@ -11,7 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [**breaking**] open signing, sending and serialization pieces ([#459](https://github.com/r-near/near-kit-rs/pull/459))
+- `Serialize` for the RPC views and execution outcomes (account and access-key views, call and state results, `FinalExecutionOutcome` with its receipts and outcomes, block, chunk and status views, and the nearcore error types), in nearcore 2.15's RPC JSON; the `rpc` module docs list where it differs from the node's
+- `Serialize` for `Transaction` in nearcore's JSON for `TransactionV0`, and `Serialize`/`Deserialize` for `SignedTransaction` and `SignedTransactionV1` as base64 borsh, nearcore's serde for a signed transaction
+- `signer::SignRequest`, `SigningBackend::sign_request` and `SigningKey::sign_request`: a backend can receive the whole transaction, delegate action or NEP-413 message instead of its hash, as a hardware wallet that shows what it signs needs. The default signs the hash with `sign`, so existing backends are unchanged
+
+### Fixed
+
+- `FinalExecutionOutcome::receipt_failures` no longer lists the gas refund that the protocol sends to an account the transaction deleted, which always fails with `AccountDoesNotExist`
 
 ## [0.35.0-rc.2](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.35.0-rc.1...near-kit-primitives-v0.35.0-rc.2) - 2026-11-30
 

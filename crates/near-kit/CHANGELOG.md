@@ -11,7 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [**breaking**] open signing, sending and serialization pieces ([#459](https://github.com/r-near/near-kit-rs/pull/459))
+- [**breaking**] `transfer_call` takes an optional memo on `FungibleTokenClient` (`transfer_call(to, amount, memo, msg)`) and `NonFungibleTokenClient` (`transfer_call(to, token_id, memo, msg)`), like `transfer` and in NEP-141's and NEP-171's argument order; pass `None` where there was none
+- `Serialize` for the RPC views and execution outcomes (account and access-key views, call and state results, `FinalExecutionOutcome` with its receipts and outcomes, block, chunk and status views, and the nearcore error types), in nearcore 2.15's RPC JSON; the `rpc` module docs list where it differs from the node's
+- `Serialize` for `Transaction` in nearcore's JSON for `TransactionV0`, and `Serialize`/`Deserialize` for `SignedTransaction` and `SignedTransactionV1` as base64 borsh, nearcore's serde for a signed transaction
+- `SigningBackend::sign_request` and `SigningKey::sign_request`: a backend can receive the whole transaction, delegate action or NEP-413 message (`signer::SignRequest`) instead of its hash. The default signs the hash with `sign`, so existing backends are unchanged
+- `signer::read_keyring` returns the stored `KeyringCredential` (secret key, seed phrase, HD path) of a near-cli-rs keyring entry, for exporting a key (`keyring` feature)
+- `signer::from_credentials_dir` reads near-cli credentials from a directory other than `~/.near-credentials` (`file-signer` feature)
+- `Near::send_signed` and `RpcClient::send_tx` take a `SignedTransactionV1` as well as a `SignedTransaction` (any `T: Clone + Into<SignedTransactionV1>`), so a transaction signed with a gas key gets the typed response, the hash on a `Timeout` and the wait levels. A `&SignedTransaction` works as before; a `&Arc<SignedTransaction>` or `&&SignedTransaction` no longer derefs to one, so pass `&*signed`. The guide's nonces chapter has a gas-key signing recipe
+
+### Fixed
+
+- `FinalExecutionOutcome::receipt_failures` no longer lists the gas refund that the protocol sends to an account the transaction deleted, which always fails with `AccountDoesNotExist`
+- `SigningNear::sign_delegate` returns `Error::Validation` before signing when the signer's key is a gas key; nearcore fails such a delegate action (`DelegateActionRequiresNonGasKey`) only after the relayer's transaction is accepted. With an explicit `DelegateOptions::nonce` the key isn't read, so it isn't checked
 
 ## [0.35.0-rc.2](https://github.com/r-near/near-kit-rs/compare/near-kit-v0.35.0-rc.1...near-kit-v0.35.0-rc.2) - 2026-11-30
 
