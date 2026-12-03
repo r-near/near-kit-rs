@@ -254,6 +254,9 @@ impl Near {
     /// them or send them later. There is no nonce retry here: the signature
     /// fixes the nonce.
     ///
+    /// It also takes a [`SignedTransactionV1`](crate::protocol::SignedTransactionV1),
+    /// the form a gas key signs. The builder keeps a copy of the transaction.
+    ///
     /// # Example
     ///
     /// ```rust,no_run
@@ -272,11 +275,11 @@ impl Near {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn send_signed<'tx>(
-        &self,
-        signed_tx: &'tx crate::types::SignedTransaction,
-    ) -> SignedTransactionSend<'tx> {
-        SignedTransactionSend::new(self.rpc.clone(), signed_tx)
+    pub fn send_signed<'tx, T>(&self, signed_tx: &'tx T) -> SignedTransactionSend<'tx>
+    where
+        T: Clone + Into<crate::types::SignedTransactionV1>,
+    {
+        SignedTransactionSend::new(self.rpc.clone(), signed_tx.clone().into())
     }
 
     /// Send an external call ([NEP-667], nearcore 2.15+) and wait for the

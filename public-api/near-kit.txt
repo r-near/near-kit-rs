@@ -394,7 +394,7 @@ pub async fn near_kit::rpc::RpcClient::receipt_to_tx(&self, &near_kit_primitives
 pub async fn near_kit::rpc::RpcClient::request<P: serde_core::ser::Serialize, R: serde_core::de::DeserializeOwned>(&self, &str, P) -> core::result::Result<R, near_kit::rpc::RpcError>
 pub fn near_kit::rpc::RpcClient::retry_config(self, near_kit::rpc::RetryConfig) -> Self
 pub async fn near_kit::rpc::RpcClient::send_external_call(&self, &near_kit_primitives::types::external_call::ExternalCall, near_kit_primitives::types::block_reference::TxExecutionStatus) -> core::result::Result<near_kit_primitives::types::rpc::ExternalCallResponse, near_kit::rpc::RpcError>
-pub async fn near_kit::rpc::RpcClient::send_tx(&self, &near_kit_primitives::types::transaction::SignedTransaction, near_kit_primitives::types::block_reference::TxExecutionStatus) -> core::result::Result<near_kit_primitives::types::rpc::RpcTransactionResponse, near_kit::rpc::RpcError>
+pub async fn near_kit::rpc::RpcClient::send_tx<T>(&self, &T, near_kit_primitives::types::block_reference::TxExecutionStatus) -> core::result::Result<near_kit_primitives::types::rpc::RpcTransactionResponse, near_kit::rpc::RpcError> where T: core::clone::Clone + core::convert::Into<near_kit_primitives::types::transaction::SignedTransactionV1>
 pub async fn near_kit::rpc::RpcClient::status(&self) -> core::result::Result<near_kit_primitives::types::rpc::StatusResponse, near_kit::rpc::RpcError>
 pub async fn near_kit::rpc::RpcClient::tx_status(&self, &near_kit_primitives::types::hash::CryptoHash, &near_account_id::account_id_ref::AccountIdRef, near_kit_primitives::types::block_reference::TxExecutionStatus) -> core::result::Result<near_kit_primitives::types::rpc::RpcTransactionResponse, near_kit::rpc::RpcError>
 pub fn near_kit::rpc::RpcClient::url(&self) -> &str
@@ -749,7 +749,7 @@ pub async fn near_kit::Near::find_external_call(&self, &near_kit_primitives::typ
 pub fn near_kit::Near::mainnet() -> near_kit::NearBuilder
 pub fn near_kit::Near::rpc(&self) -> &near_kit::rpc::RpcClient
 pub fn near_kit::Near::send_external_call<'a>(&self, &'a near_kit_primitives::types::external_call::ExternalCall) -> near_kit::transaction::ExternalCallSend<'a>
-pub fn near_kit::Near::send_signed<'tx>(&self, &'tx near_kit_primitives::types::transaction::SignedTransaction) -> near_kit::transaction::SignedTransactionSend<'tx>
+pub fn near_kit::Near::send_signed<'tx, T>(&self, &'tx T) -> near_kit::transaction::SignedTransactionSend<'tx> where T: core::clone::Clone + core::convert::Into<near_kit_primitives::types::transaction::SignedTransactionV1>
 pub fn near_kit::Near::testnet() -> near_kit::NearBuilder
 pub fn near_kit::Near::tx_status(&self, &near_kit_primitives::types::hash::CryptoHash, impl core::convert::Into<near_account_id::account_id::AccountId>) -> near_kit::rpc::TransactionStatusQuery
 pub fn near_kit::Near::view<T: serde_core::de::DeserializeOwned>(&self, impl core::convert::Into<near_account_id::account_id::AccountId>, impl core::convert::Into<alloc::string::String>) -> near_kit_primitives::backend::View<'static, near_kit::Near, T>

@@ -9,8 +9,8 @@ use crate::trace::{self, Instrument};
 use crate::error::{Error, RpcError};
 use crate::types::{
     AccountId, Action, BlockReference, ChainId, CryptoHash, DelegateAction, Finality,
-    NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction, Transaction,
-    VersionedDelegateActionPayload, WaitLevel,
+    NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction, SignedTransactionV1,
+    Transaction, VersionedDelegateActionPayload, WaitLevel,
 };
 
 use super::near::Near;
@@ -404,7 +404,11 @@ impl PreparedTransaction {
                 let (signed_tx, _) = PreparedTransaction::sign_transaction(tx, &key).await?;
 
                 // Send
-                match prepared.rpc.send_tx(&signed_tx, wait_until).await {
+                match prepared
+                    .rpc
+                    .send_versioned_tx(&signed_tx.into(), wait_until)
+                    .await
+                {
                     Ok(response) => {
                         // W::convert handles the response appropriately:
                         // - Executed levels: extract outcome, check for InvalidTxError
@@ -575,8 +579,9 @@ impl PreparedTransaction {
 /// [`SigningNear`](crate::SigningNear),
 /// while [`wait_until`](Self::wait_until) selects a different wait level at compile time.
 ///
-/// The builder borrows the signed transaction, so the future produced by
-/// [`IntoFuture`] is tied to the `'tx` lifetime rather than `'static`. To
+/// The builder holds a copy of the signed transaction, made by
+/// `send_signed`, but keeps the `'tx` lifetime of the borrow it was made
+/// from, so the future produced by [`IntoFuture`] is not `'static`. To
 /// satisfy a `'static` bound (for example `tokio::spawn`), wrap the send in an
 /// `async move` block that owns the transaction.
 ///
@@ -600,12 +605,12 @@ impl PreparedTransaction {
 #[must_use = "signed transactions are not sent unless awaited"]
 pub struct SignedTransactionSend<'tx, W: WaitLevel = crate::types::Final> {
     rpc: Arc<RpcClient>,
-    signed_tx: &'tx SignedTransaction,
-    _marker: PhantomData<W>,
+    signed_tx: SignedTransactionV1,
+    _marker: PhantomData<(&'tx (), W)>,
 }
 
 impl<'tx> SignedTransactionSend<'tx> {
-    pub(crate) fn new(rpc: Arc<RpcClient>, signed_tx: &'tx SignedTransaction) -> Self {
+    pub(crate) fn new(rpc: Arc<RpcClient>, signed_tx: SignedTransactionV1) -> Self {
         Self {
             rpc,
             signed_tx,
@@ -631,9 +636,14 @@ impl<'tx, W: WaitLevel> IntoFuture for SignedTransactionSend<'tx, W> {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let sender_id = &self.signed_tx.transaction.signer_id;
-            let response = self.rpc.send_tx(self.signed_tx, W::STATUS).await?;
-            Ok(W::convert(response, sender_id)?)
+            let response = self
+                .rpc
+                .send_versioned_tx(&self.signed_tx, W::STATUS)
+                .await?;
+            Ok(W::convert(
+                response,
+                self.signed_tx.transaction.signer_id(),
+            )?)
         })
     }
 }
@@ -2082,6 +2092,34 @@ mod tests {
             }
             other => panic!("expected one deployment, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn send_signed_sends_a_gas_key_v1_as_signed() {
+        let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
+        let near = crate::Near::custom("http://send-v1.invalid", "send-v1")
+            .transport(transport.clone())
+            .build();
+        let key = SecretKey::generate_ed25519();
+        let signed = Transaction::new(
+            account!("alice.testnet"),
+            key.public_key(),
+            6,
+            account!("bob.testnet"),
+            CryptoHash::ZERO,
+            transfer(),
+        )
+        .into_gas_key_v1(3, crate::types::NonceMode::Monotonic)
+        .sign(&key);
+
+        let response = near
+            .send_signed(&signed)
+            .wait_until::<Submitted>()
+            .await
+            .unwrap();
+        assert_eq!(response.transaction_hash, signed.get_hash());
+        assert_eq!(response.sender_id, account!("alice.testnet"));
+        assert_eq!(transport.sent.lock().unwrap()[..], [signed.to_base64()]);
     }
 
     fn delegate_options() -> DelegateOptions {

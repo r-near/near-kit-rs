@@ -28,7 +28,7 @@ use crate::types::{
     BlockView, CompilationError, ContractCodeView, CryptoHash, EpochValidatorInfo,
     FunctionCallError, GasKeyNoncesView, GasPrice, GlobalContractId, GlobalContractIdentifierView,
     HostError, MethodResolveError, PublicKey, PublicKeyHandle, Receipt, ReceiptToTxResponse,
-    SignedTransaction, StatusResponse, SyncCheckpoint, TxExecutionStatus, ViewFunctionResult,
+    SignedTransactionV1, StatusResponse, SyncCheckpoint, TxExecutionStatus, ViewFunctionResult,
     ViewStateAllResult, ViewStateResult,
 };
 use crate::types::{
@@ -1544,17 +1544,35 @@ impl RpcClient {
         self.request("validators", params).await
     }
 
-    /// Send a signed transaction.
+    /// Send a signed transaction, a
+    /// [`SignedTransaction`](crate::protocol::SignedTransaction) or a
+    /// [`SignedTransactionV1`] (a gas key signs only the V1 form).
     ///
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, signed_tx), fields(
+    /// The transaction is copied once, into a `SignedTransactionV1`; a V0
+    /// one encodes to the same bytes and hash either way.
+    pub async fn send_tx<T>(
+        &self,
+        signed_tx: &T,
+        wait_until: TxExecutionStatus,
+    ) -> Result<RpcTransactionResponse, RpcError>
+    where
+        T: Clone + Into<SignedTransactionV1>,
+    {
+        self.send_versioned_tx(&signed_tx.clone().into(), wait_until)
+            .await
+    }
+
+    /// [`send_tx`](Self::send_tx) without the copy, for callers that own
+    /// the transaction.
+    #[cfg_attr(feature = "tracing", tracing::instrument(name = "send_tx", skip(self, signed_tx), fields(
         tx_hash = tracing::field::Empty,
-        sender = %signed_tx.transaction.signer_id,
-        receiver = %signed_tx.transaction.receiver_id,
+        sender = %signed_tx.transaction.signer_id(),
+        receiver = %signed_tx.transaction.receiver_id(),
         ?wait_until,
     )))]
-    pub async fn send_tx(
+    pub(crate) async fn send_versioned_tx(
         &self,
-        signed_tx: &SignedTransaction,
+        signed_tx: &SignedTransactionV1,
         wait_until: TxExecutionStatus,
     ) -> Result<RpcTransactionResponse, RpcError> {
         let tx_hash = signed_tx.get_hash();
@@ -3479,6 +3497,56 @@ mod tests {
                 (SECOND.to_string(), sent)
             ]
         );
+    }
+
+    /// `send_tx` takes a V0 transaction as itself or wrapped in a
+    /// `SignedTransactionV1` and sends the same bytes; a gas-key V1 is sent
+    /// tagged, and its hash fills in the response and a timeout.
+    #[tokio::test]
+    async fn test_send_tx_takes_both_signed_transaction_forms() {
+        use crate::types::{NonceMode, SignedTransactionV1, Transaction};
+
+        let accepted = || {
+            Reply::Http(
+                200,
+                rpc_result(serde_json::json!({ "final_execution_status": "NONE" })),
+            )
+        };
+        let timeout = Reply::Http(
+            408,
+            rpc_error(Some("TIMEOUT_ERROR"), Value::Null, "Timeout".into()),
+        );
+        let transport = UrlTransport::new([(PRIMARY, vec![accepted(), accepted(), timeout])]);
+        let client = failover_client(&transport, RetryConfig::none(), [PRIMARY.into()]);
+
+        let secret = crate::types::SecretKey::generate_ed25519();
+        let tx = Transaction::new(
+            "alice.testnet".parse().unwrap(),
+            secret.public_key(),
+            7,
+            "bob.testnet".parse().unwrap(),
+            CryptoHash::ZERO,
+            vec![],
+        );
+        let v0 = tx.clone().sign(&secret);
+        let wrapped = SignedTransactionV1::from(v0.clone());
+        let gas_key = tx.into_gas_key_v1(2, NonceMode::Monotonic).sign(&secret);
+
+        let status = TxExecutionStatus::None;
+        let response = client.send_tx(&v0, status).await.unwrap();
+        assert_eq!(response.transaction_hash, v0.get_hash());
+        let response = client.send_tx(&wrapped, status).await.unwrap();
+        assert_eq!(response.transaction_hash, v0.get_hash());
+        let error = client.send_tx(&gas_key, status).await.unwrap_err();
+        assert!(
+            matches!(error, RpcError::Timeout { transaction_hash: Some(h), .. }
+                if h == gas_key.get_hash()),
+            "{error:?}"
+        );
+
+        let sent: Vec<String> = transport.signed_txs().into_iter().map(|(_, b)| b).collect();
+        assert_eq!(sent, [v0.to_base64(), v0.to_base64(), gas_key.to_base64()]);
+        assert_ne!(gas_key.get_hash(), v0.get_hash());
     }
 
     /// One `view_state` page holding `keys` (all with value `b"v"`), with an

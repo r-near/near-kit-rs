@@ -6,7 +6,7 @@
 //!    (`TransferToGasKey`).
 //! 3. Read the gas key's parallel nonce via `view_gas_key_nonces`.
 //! 4. Build a `TransactionV1` whose nonce is a `GasKeyNonce { nonce, nonce_index }`,
-//!    sign it with the gas key, and submit it with `send_tx`.
+//!    sign it with the gas key, and submit it with `send_signed`.
 //! 5. Assert the transfer landed and the gas key's nonce advanced.
 //!
 //! Pins the sandbox to stable `2.13.4`, in a fresh container of its own.
@@ -146,23 +146,15 @@ async fn test_gas_key_signed_transaction() {
         "gas-key transaction must serialize as a tagged V1"
     );
 
-    // Submit the tagged V1 payload through the generic RPC escape hatch. The
-    // high-level send API intentionally remains V0-only.
-    let send_params = serde_json::json!({
-        "signed_tx_base64": signed.to_base64(),
-        "wait_until": "FINAL",
-    });
-    let resp: RpcTransactionResponse = root_near
+    // `send_signed` takes the V1 form as it takes a V0 `SignedTransaction`.
+    let outcome = root_near
         .near()
-        .rpc()
-        .request("send_tx", send_params)
+        .send_signed(&signed)
         .await
         .expect("send gas-key signed transaction");
+    assert_eq!(outcome.transaction_hash(), &signed.get_hash());
 
     // The transaction must have actually executed and succeeded.
-    let outcome = resp
-        .outcome
-        .expect("send_tx at wait_until=FINAL must return an execution outcome");
     assert!(
         outcome.is_success(),
         "gas-key transaction did not succeed on-chain: status={:?}, failure={:?}",
