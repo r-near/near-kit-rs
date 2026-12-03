@@ -191,8 +191,8 @@ for outcome in try_join_all(sends).await? {
 `bot.signer().public_key()` shows the key the next send will claim,
 without claiming it. For keys stored elsewhere,
 [`RotatingSigner::from_signers`](crate::signer::RotatingSigner::from_signers)
-combines `InMemorySigner`s loaded with `signer::from_credentials_file` or
-`signer::from_keyring`.
+combines `InMemorySigner`s from `signer::from_credentials_file` or a key
+`signer::read_keyring` returns.
 
 Rotation spreads sends over keys but doesn't order them. When each key's
 transactions must land in order, split the signer into one

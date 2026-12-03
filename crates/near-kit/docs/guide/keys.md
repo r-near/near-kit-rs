@@ -149,11 +149,9 @@ variables plus the network settings, and builds the client too (see the
 ### From a near-cli credentials file
 
 With the `file-signer` feature,
-[`from_credentials(network, account)`](crate::signer::from_credentials)
-reads `~/.near-credentials/<network>/<account>.json`, the file near-cli and
-near-cli-rs write.
-[`from_credentials_dir(dir, network, account)`](crate::signer::from_credentials_dir)
-does the same under another directory, and
+[`from_credentials(dir, network, account)`](crate::signer::from_credentials)
+reads `<dir>/<network>/<account>.json`, the file near-cli and near-cli-rs
+write under `~/.near-credentials`, and
 [`from_credentials_file`](crate::signer::from_credentials_file) reads a
 file at any path:
 
@@ -189,44 +187,31 @@ argument, not the file.
 ### From the system keyring
 
 With the `keyring` feature,
-[`from_keyring(network, account, &public_key)`](crate::signer::from_keyring)
+[`read_keyring(network, &account, &public_key)`](crate::signer::read_keyring)
 reads a key that near-cli-rs stored in the macOS Keychain, Windows
 Credential Manager or a Linux Secret Service. Keyring entries are named
 after the account and the public key, so the public key is an argument.
 For an ML-DSA-65 key, near-kit looks for an entry named after the key's
-`ml-dsa-65-hash:` handle first, then after the full key:
+`ml-dsa-65-hash:` handle first, then after the full key. It returns a
+[`KeyringCredential`](crate::signer::KeyringCredential): the secret key,
+and the seed phrase and HD path when near-cli-rs stored them.
 
 ```rust,no_run
-use near_kit::signer::{self, PublicKey};
+use near_kit::signer::{self, InMemorySigner, PublicKey};
 use near_kit::*;
 
 # fn example() -> Result<(), Error> {
 let public_key: PublicKey = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp".parse()?;
+let stored = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
 let alice = Near::testnet()
     .build()
-    .with_signer(signer::from_keyring("testnet", account!("alice.testnet"), &public_key)?);
+    .with_signer(InMemorySigner::new(account!("alice.testnet"), stored.secret_key));
 # Ok(())
 # }
 ```
 
 A missing keyring service, a missing entry, an entry in an unknown format
 or an entry holding a different key is `Error::KeyStore`.
-
-[`read_keyring`](crate::signer::read_keyring) reads the same entry and
-returns the whole [`KeyringCredential`](crate::signer::KeyringCredential)
-(the secret key, and the seed phrase and HD path when near-cli-rs stored
-them), for exporting a key:
-
-```rust,no_run
-use near_kit::signer::{self, PublicKey};
-use near_kit::*;
-
-# fn example(public_key: PublicKey) -> Result<(), Error> {
-let stored = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
-println!("{}", stored.secret_key);
-# Ok(())
-# }
-```
 
 ### From a seed phrase
 

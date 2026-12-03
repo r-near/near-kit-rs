@@ -1,11 +1,11 @@
 //! Transaction and message signing APIs.
 //!
 //! Keys, [`Signer`], [`InMemorySigner`], and [`RotatingSigner`] are re-exported
-//! from `near-kit-primitives`. [`from_env`], `from_credentials` and
-//! `from_credentials_dir` (feature `file-signer`), and `from_keyring` (feature `keyring`) load a key once
-//! from the environment or the OS into an [`InMemorySigner`];
-//! `read_keyring` returns a whole keyring entry, seed phrase included, for
-//! exporting a key.
+//! from `near-kit-primitives`. [`from_env`] and `from_credentials` (feature
+//! `file-signer`) load a key once from the environment or a near-cli
+//! credentials directory into an [`InMemorySigner`]; `read_keyring` (feature
+//! `keyring`) reads a near-cli-rs keyring entry: the secret key, and the seed
+//! phrase when there is one.
 //!
 //! # Example
 //!
@@ -43,6 +43,6 @@ pub use near_kit_primitives::signer::{
 pub use near_kit_primitives::signer::{KeyType, PublicKey, PublicKeyHandle, SecretKey, Signature};
 
 #[cfg(feature = "keyring")]
-pub use crate::client::{KeyringCredential, from_keyring, read_keyring};
+pub use crate::client::{KeyringCredential, read_keyring};
 #[cfg(feature = "file-signer")]
-pub use crate::client::{from_credentials, from_credentials_dir, from_credentials_file};
+pub use crate::client::{from_credentials, from_credentials_file};

@@ -36,9 +36,6 @@ serde_json.workspace = true
 borsh.workspace = true
 base64.workspace = true
 
-# Filesystem (optional; gated by `file-signer` — no filesystem on JS-host wasm)
-dirs = { workspace = true, optional = true }
-
 # System keyring (optional)
 keyring = { workspace = true, optional = true }
 
@@ -105,7 +102,7 @@ contracts = ["dep:near-kit-macros"]
 # and inject a custom transport to run on such hosts.
 wasi-http = ["rpc", "dep:wasi"]
 keyring = ["dep:keyring"]
-file-signer = ["dep:dirs"]
+file-signer = []
 # Emit `tracing` spans and events for RPC calls, transactions, and token
 # operations. Disable (via `default-features = false`) to drop the dependency.
 tracing = ["dep:tracing", "near-kit-primitives/tracing"]

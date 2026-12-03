@@ -62,8 +62,10 @@ struct CredentialFile {
     public_key: Option<String>,
 }
 
-/// Load the key for `account_id` from `~/.near-credentials/{network}/`, where
-/// near-cli and near-cli-rs save keys.
+/// Load the key for `account_id` from `{credentials_dir}/{network}/`, laid
+/// out as near-cli and near-cli-rs save keys. They use
+/// `~/.near-credentials`, so pass
+/// `std::env::home_dir()?.join(".near-credentials")` for their keys.
 ///
 /// Both write `{account_id}.json`. near-cli-rs also writes every key it
 /// saves to `{account_id}/{public_key}.json` (with the `:` of the key
@@ -79,18 +81,7 @@ struct CredentialFile {
 /// near-cli-rs picks among the keys in `{account_id}/` by asking the chain
 /// which of them are full-access keys; this function makes no network
 /// call. To sign with a key other than the first, load its file with
-/// [`from_credentials_file`]:
-///
-/// ```rust,no_run
-/// use near_kit::{account, signer};
-///
-/// let home = std::env::home_dir().expect("a home directory");
-/// let signer = signer::from_credentials_file(
-///     home.join(".near-credentials/testnet/alice.testnet/ed25519_<public key>.json"),
-///     account!("alice.testnet"),
-/// )?;
-/// # Ok::<(), near_kit::Error>(())
-/// ```
+/// [`from_credentials_file`].
 ///
 /// Requires the opt-in `file-signer` feature and is not usable on
 /// `wasm32-unknown-unknown`, which has no filesystem.
@@ -101,48 +92,22 @@ struct CredentialFile {
 /// use near_kit::{account, signer};
 ///
 /// // Load from ~/.near-credentials/testnet/alice.testnet.json
-/// let signer = signer::from_credentials("testnet", account!("alice.testnet"))?;
+/// let home = std::env::home_dir().expect("a home directory");
+/// let signer = signer::from_credentials(
+///     home.join(".near-credentials"),
+///     "testnet",
+///     account!("alice.testnet"),
+/// )?;
 /// # Ok::<(), near_kit::Error>(())
 /// ```
 ///
 /// # Errors
 ///
-/// [`Error::Config`] if the home directory can't be determined, no key file
-/// is found, `{account_id}.json` is missing and `{account_id}/` holds
-/// several keys, or the file can't be read or parsed; a parse error for an
-/// invalid key.
+/// [`Error::Config`] if no key file is found, `{account_id}.json` is missing
+/// and `{account_id}/` holds several keys, or the file can't be read or
+/// parsed; a parse error for an invalid key.
 #[cfg(feature = "file-signer")]
 pub fn from_credentials(
-    network: &str,
-    account_id: impl Into<AccountId>,
-) -> Result<InMemorySigner, Error> {
-    let home = dirs::home_dir()
-        .ok_or_else(|| Error::Config("Could not determine home directory".to_string()))?;
-    from_credentials_dir(home.join(".near-credentials"), network, account_id)
-}
-
-/// [`from_credentials`] reading `{credentials_dir}/{network}/` instead of
-/// `~/.near-credentials/{network}/`: for a CLI with its own credentials
-/// directory, a test fixture, or a machine without a home directory. The
-/// files and the rules for picking one are the same.
-///
-/// Requires the opt-in `file-signer` feature.
-///
-/// # Example
-///
-/// ```rust,no_run
-/// use near_kit::{account, signer};
-///
-/// // Load from /srv/keys/testnet/alice.testnet.json
-/// let signer = signer::from_credentials_dir("/srv/keys", "testnet", account!("alice.testnet"))?;
-/// # Ok::<(), near_kit::Error>(())
-/// ```
-///
-/// # Errors
-///
-/// As [`from_credentials`], except that no home directory is needed.
-#[cfg(feature = "file-signer")]
-pub fn from_credentials_dir(
     credentials_dir: impl AsRef<Path>,
     network: &str,
     account_id: impl Into<AccountId>,
@@ -333,7 +298,7 @@ mod tests {
         }
 
         fn load(&self) -> Result<InMemorySigner, Error> {
-            from_credentials_dir(&self.0, "testnet", crate::account!("alice.testnet"))
+            from_credentials(&self.0, "testnet", crate::account!("alice.testnet"))
         }
     }
 

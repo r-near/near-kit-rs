@@ -529,7 +529,7 @@ impl RotatingSigner {
     /// Create a rotating signer from [`InMemorySigner`] instances.
     ///
     /// This accepts signers loaded from any source (near-kit's
-    /// `signer::from_credentials_file`, `from_keyring`, `from_env`, ...). All
+    /// `signer::from_credentials_file`, `read_keyring`, `from_env`, ...). All
     /// signers must share the same account ID.
     ///
     /// # Example
