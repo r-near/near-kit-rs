@@ -1,22 +1,19 @@
 //! Fungible token client (NEP-141).
 
-use std::sync::Arc;
-
-use crate::trace::{self, Instrument};
+use crate::trace;
 // The constructor `#[contract]` clients build their calls with.
 use near_kit_primitives::__private::call as call_through;
 use serde_json::json;
-use tokio::sync::OnceCell;
 
 use crate::Near;
 use crate::json_types::U128;
 use crate::transaction::FunctionCall;
 use crate::types::{AccountId, Gas, NearToken};
-use crate::{Call, ContractError};
+use crate::{Call, View};
 use crate::{Contract, TxSender, Viewer};
 
-use super::read;
 use super::types::{FtMetadata, StorageBalance, StorageBalanceBounds};
+use super::{json, view, view_mapped};
 
 /// A NEP-141 fungible token contract.
 ///
@@ -49,22 +46,19 @@ pub struct FungibleToken;
 
 /// Client for a NEP-141 fungible token contract, over a backend `C`.
 ///
-/// Views need `C: Viewer` and read at optimistic finality; calls need
-/// `C: TxSender + Clone` and return a [`Call`] that sends one transaction
-/// when awaited. `near.contract::<FungibleToken>(id)` gives a read-only
-/// client and `alice.contract::<FungibleToken>(id)` one that can also
-/// send.
+/// Views need `C: Viewer + Clone` and return a [`View`], as a `#[contract]`
+/// client's do: it reads at the final block unless
+/// [`at`](View::at) says otherwise. Calls need `C: TxSender + Clone` and
+/// return a [`Call`] that sends one transaction when awaited.
+/// `near.contract::<FungibleToken>(id)` gives a read-only client and
+/// `alice.contract::<FungibleToken>(id)` one that can also send.
 ///
-/// # Caching
-///
-/// Token metadata and storage bounds are fetched on first use and cached.
-/// Clones share the cache.
+/// Every view reads the contract; nothing is cached. Keep the
+/// [`metadata`](Self::metadata) around if you need it more than once.
 #[derive(Clone)]
 pub struct FungibleTokenClient<C = Near> {
     backend: C,
     contract_id: AccountId,
-    metadata: Arc<OnceCell<FtMetadata>>,
-    storage_bounds: Arc<OnceCell<StorageBalanceBounds>>,
 }
 
 impl Contract for FungibleToken {
@@ -74,8 +68,6 @@ impl Contract for FungibleToken {
         FungibleTokenClient {
             backend,
             contract_id,
-            metadata: Arc::new(OnceCell::new()),
-            storage_bounds: Arc::new(OnceCell::new()),
         }
     }
 }
@@ -114,9 +106,8 @@ impl<C> FungibleTokenClient<C> {
     }
 
     /// The backend and contract account this client was built from, for
-    /// code that needs them owned. The cached metadata and storage bounds
-    /// are dropped; [`Contract::client`] builds a fresh client from the
-    /// parts.
+    /// code that needs them owned; [`Contract::client`] builds the client
+    /// again from the parts.
     ///
     /// # Example
     ///
@@ -136,14 +127,10 @@ impl<C> FungibleTokenClient<C> {
     }
 }
 
-impl<C: Viewer> FungibleTokenClient<C> {
+impl<C: Viewer + Clone> FungibleTokenClient<C> {
     /// Get token metadata (ft_metadata).
-    ///
-    /// Metadata is cached after the first call.
-    pub async fn metadata(&self) -> Result<&FtMetadata, ContractError<C::ViewError>> {
-        self.metadata
-            .get_or_try_init(|| read(&self.backend, &self.contract_id, "ft_metadata", None))
-            .await
+    pub fn metadata(&self) -> View<'static, C, FtMetadata> {
+        view(&self.backend, &self.contract_id, "ft_metadata", None)
     }
 
     /// Get token balance for an account (ft_balance_of).
@@ -156,6 +143,7 @@ impl<C: Viewer> FungibleTokenClient<C> {
     ///
     /// ```rust,no_run
     /// # use near_kit::*;
+    /// # use near_kit::rpc::Finality;
     /// # use near_kit::standards::FungibleToken;
     /// # async fn example(near: Near) -> Result<(), near_kit::Error> {
     /// let token = near.contract::<FungibleToken>(account!("wrap.near"));
@@ -166,80 +154,82 @@ impl<C: Viewer> FungibleTokenClient<C> {
     /// let (whole, fraction) = (balance / scale, balance % scale);
     /// let width = usize::from(meta.decimals);
     /// println!("{whole}.{fraction:0width$} {} ({balance} raw)", meta.symbol);
+    ///
+    /// // At a block other than the final one
+    /// let optimistic = token
+    ///     .balance_of(account!("alice.near"))
+    ///     .at(Finality::Optimistic)
+    ///     .await?;
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn balance_of(
-        &self,
-        account_id: impl Into<AccountId>,
-    ) -> Result<u128, ContractError<C::ViewError>> {
+    pub fn balance_of(&self, account_id: impl Into<AccountId>) -> View<'static, C, u128> {
         let account_id = account_id.into();
-        let span = trace::debug_span!("ft_balance_of", contract = %self.contract_id, %account_id);
-
-        read(
+        view_mapped(
             &self.backend,
             &self.contract_id,
             "ft_balance_of",
             Some(json!({ "account_id": account_id })),
+            |bytes| json(bytes).map(|U128(raw)| raw),
         )
-        .instrument(span)
-        .await
-        .map(|U128(raw)| raw)
     }
 
     /// Get total token supply (ft_total_supply), in the token's smallest unit.
-    pub async fn total_supply(&self) -> Result<u128, ContractError<C::ViewError>> {
-        read(&self.backend, &self.contract_id, "ft_total_supply", None)
-            .await
-            .map(|U128(raw)| raw)
+    pub fn total_supply(&self) -> View<'static, C, u128> {
+        view_mapped(
+            &self.backend,
+            &self.contract_id,
+            "ft_total_supply",
+            None,
+            |bytes| json(bytes).map(|U128(raw)| raw),
+        )
     }
 
-    /// Check if an account is registered on this token contract.
+    /// Check if an account is registered on this token contract: whether
+    /// [`storage_balance_of`](Self::storage_balance_of) is `Some`.
     ///
     /// An account must be registered (via `storage_deposit`) before it can
     /// receive tokens.
-    pub async fn is_registered(
-        &self,
-        account_id: impl Into<AccountId>,
-    ) -> Result<bool, ContractError<C::ViewError>> {
-        Ok(self.storage_balance_of(account_id).await?.is_some())
+    pub fn is_registered(&self, account_id: impl Into<AccountId>) -> View<'static, C, bool> {
+        let account_id = account_id.into();
+        view_mapped(
+            &self.backend,
+            &self.contract_id,
+            "storage_balance_of",
+            Some(json!({ "account_id": account_id })),
+            |bytes| json(bytes).map(|balance: Option<StorageBalance>| balance.is_some()),
+        )
     }
 
     /// Get storage balance for an account (storage_balance_of).
     ///
     /// Returns `None` if the account is not registered.
-    pub async fn storage_balance_of(
+    pub fn storage_balance_of(
         &self,
         account_id: impl Into<AccountId>,
-    ) -> Result<Option<StorageBalance>, ContractError<C::ViewError>> {
+    ) -> View<'static, C, Option<StorageBalance>> {
         let account_id = account_id.into();
-        read(
+        view(
             &self.backend,
             &self.contract_id,
             "storage_balance_of",
             Some(json!({ "account_id": account_id })),
         )
-        .await
     }
 
-    /// Get storage balance bounds for this token contract.
+    /// Get storage balance bounds for this token contract
+    /// (storage_balance_bounds).
     ///
     /// Returns the minimum and maximum storage deposit amounts.
-    /// The minimum is typically needed for [`storage_deposit`](Self::storage_deposit).
-    /// Cached after the first call.
-    pub async fn storage_balance_bounds(
-        &self,
-    ) -> Result<&StorageBalanceBounds, ContractError<C::ViewError>> {
-        self.storage_bounds
-            .get_or_try_init(|| {
-                read(
-                    &self.backend,
-                    &self.contract_id,
-                    "storage_balance_bounds",
-                    None,
-                )
-            })
-            .await
+    /// The minimum is what [`storage_deposit`](Self::storage_deposit) needs to
+    /// register an account.
+    pub fn storage_balance_bounds(&self) -> View<'static, C, StorageBalanceBounds> {
+        view(
+            &self.backend,
+            &self.contract_id,
+            "storage_balance_bounds",
+            None,
+        )
     }
 }
 
@@ -252,7 +242,16 @@ impl<C: TxSender + Clone> FungibleTokenClient<C> {
         )
     }
 
-    /// Register an account on this token contract (storage_deposit).
+    /// Pay for an account's storage on this token contract
+    /// (storage_deposit, NEP-145).
+    ///
+    /// With `registration_only` true, the contract keeps what registering
+    /// the account costs and refunds the rest, and refunds all of it if the
+    /// account is already registered. With false, it keeps the whole
+    /// deposit, up to the maximum in
+    /// [`storage_balance_bounds`](Self::storage_balance_bounds), so an
+    /// account can top up. Leaving the field out of the call, as some
+    /// clients do, means false.
     ///
     /// # Example
     ///
@@ -264,11 +263,13 @@ impl<C: TxSender + Clone> FungibleTokenClient<C> {
     ///
     /// // Register bob with the contract's minimum deposit
     /// let bounds = token.storage_balance_bounds().await?;
-    /// token.storage_deposit(account!("bob.near"), bounds.min).await?.result()?;
-    ///
-    /// // Or with a known amount
     /// token
-    ///     .storage_deposit(account!("bob.near"), NearToken::from_millinear(50))
+    ///     .storage_deposit(account!("bob.near"), bounds.min, true)
+    ///     .await?.result()?;
+    ///
+    /// // Or top up bob's storage balance
+    /// token
+    ///     .storage_deposit(account!("bob.near"), NearToken::from_millinear(50), false)
     ///     .await?.result()?;
     /// # Ok(())
     /// # }
@@ -277,11 +278,15 @@ impl<C: TxSender + Clone> FungibleTokenClient<C> {
         &self,
         account_id: impl Into<AccountId>,
         deposit: NearToken,
+        registration_only: bool,
     ) -> Call<'static, C> {
         let account_id = account_id.into();
         self.call(
             FunctionCall::new("storage_deposit")
-                .args(json!({ "account_id": account_id, "registration_only": true }))
+                .args(json!({
+                    "account_id": account_id,
+                    "registration_only": registration_only,
+                }))
                 .deposit(deposit)
                 .gas(Gas::from_tgas(30)),
         )
@@ -407,7 +412,6 @@ impl<C> std::fmt::Debug for FungibleTokenClient<C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FungibleTokenClient")
             .field("contract_id", &self.contract_id)
-            .field("metadata_cached", &self.metadata.initialized())
             .finish_non_exhaustive()
     }
 }
@@ -415,7 +419,11 @@ impl<C> std::fmt::Debug for FungibleTokenClient<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::future::IntoFuture;
+
+    use crate::ContractError;
     use crate::account;
+    use crate::rpc::{BlockReference, Finality};
     use crate::tokens::mock::{Mock, sent_call};
     use crate::transaction::CodecError;
 
@@ -429,54 +437,20 @@ mod tests {
     }
 
     #[test]
-    fn clones_share_metadata_and_storage_caches() {
-        let token = FungibleToken::client(Mock::default(), account!("token.near"));
-        token
-            .metadata
-            .set(FtMetadata {
-                spec: "ft-1.0.0".to_string(),
-                name: "Test Token".to_string(),
-                symbol: "TEST".to_string(),
-                decimals: 6,
-                icon: None,
-                reference: None,
-                reference_hash: None,
-            })
-            .unwrap();
-        token
-            .storage_bounds
-            .set(StorageBalanceBounds {
-                min: NearToken::from_yoctonear(1),
-                max: None,
-            })
-            .unwrap();
-
-        let cloned = token.clone();
-
-        assert!(Arc::ptr_eq(&token.metadata, &cloned.metadata));
-        assert!(Arc::ptr_eq(&token.storage_bounds, &cloned.storage_bounds));
-        assert_eq!(cloned.metadata.get().unwrap().symbol, "TEST");
-        assert_eq!(
-            cloned.storage_bounds.get().unwrap().min,
-            NearToken::from_yoctonear(1)
-        );
-    }
-
-    #[test]
     fn view_futures_are_send_for_sync_backends() {
         fn assert_send<T: Send>(_: T) {}
         let token = FungibleToken::client(Mock::default(), account!("token.near"));
-        assert_send(token.metadata());
-        assert_send(token.balance_of(account!("alice.near")));
-        assert_send(token.storage_balance_bounds());
+        assert_send(token.metadata().into_future());
+        assert_send(token.balance_of(account!("alice.near")).into_future());
+        assert_send(token.storage_balance_bounds().into_future());
         let near_token = crate::Near::custom("http://127.0.0.1:1", "test")
             .build()
             .contract::<FungibleToken>(account!("token.near"));
-        assert_send(near_token.balance_of(account!("alice.near")));
+        assert_send(near_token.balance_of(account!("alice.near")).into_future());
     }
 
     #[tokio::test]
-    async fn views_decode_string_amounts_and_cache_metadata() {
+    async fn views_decode_string_amounts_and_read_metadata_each_time() {
         let mock = Mock::default()
             .answer("ft_metadata", metadata())
             .answer("ft_balance_of", json!("1500000"))
@@ -501,9 +475,68 @@ mod tests {
                 ),
                 ("ft_total_supply".to_owned(), json!({})),
                 ("ft_metadata".to_owned(), json!({})),
+                ("ft_metadata".to_owned(), json!({})),
             ],
-            "amounts don't read metadata, metadata is read once, and \
+            "amounts don't read metadata, metadata is read every time, and \
              no-argument views send `{{}}`"
+        );
+    }
+
+    /// Views read the final block, as `near.view(..)` and `#[contract]`
+    /// clients do, and `.at(..)` picks another.
+    #[tokio::test]
+    async fn views_read_final_unless_told_otherwise() {
+        let mock = Mock::default()
+            .answer("ft_balance_of", json!("1"))
+            .answer("storage_balance_of", serde_json::Value::Null);
+        let token = FungibleToken::client(mock.clone(), account!("token.near"));
+
+        token.balance_of(account!("alice.near")).await.unwrap();
+        token
+            .balance_of(account!("alice.near"))
+            .at(Finality::Optimistic)
+            .await
+            .unwrap();
+        assert!(
+            !token
+                .is_registered(account!("alice.near"))
+                .at(7_u64)
+                .await
+                .unwrap()
+        );
+
+        assert_eq!(
+            *mock.blocks.lock().unwrap(),
+            [
+                BlockReference::Finality(Finality::Final),
+                BlockReference::Finality(Finality::Optimistic),
+                BlockReference::Height(7),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn is_registered_reads_storage_balance_of() {
+        let balance = json!({ "total": "1250000000000000000000", "available": "0" });
+        let mock = Mock::default().answer("storage_balance_of", balance);
+        let token = FungibleToken::client(mock.clone(), account!("token.near"));
+
+        assert!(token.is_registered(account!("bob.near")).await.unwrap());
+        assert_eq!(
+            token
+                .storage_balance_of(account!("bob.near"))
+                .await
+                .unwrap()
+                .unwrap()
+                .total,
+            NearToken::from_yoctonear(1_250_000_000_000_000_000_000)
+        );
+        assert_eq!(
+            mock.seen.lock().unwrap()[0],
+            (
+                "storage_balance_of".to_owned(),
+                json!({ "account_id": "bob.near" })
+            )
         );
     }
 
@@ -612,7 +645,7 @@ mod tests {
         assert_eq!(
             sent_call(
                 token
-                    .storage_deposit(account!("bob.near"), NearToken::from_millinear(5))
+                    .storage_deposit(account!("bob.near"), NearToken::from_millinear(5), true)
                     .await
                     .unwrap()
             ),
@@ -622,6 +655,16 @@ mod tests {
                 NearToken::from_millinear(5).as_yoctonear(),
                 30 * tgas
             )
+        );
+        assert_eq!(
+            sent_call(
+                token
+                    .storage_deposit(account!("bob.near"), NearToken::from_millinear(5), false)
+                    .await
+                    .unwrap()
+            )
+            .1,
+            json!({"account_id": "bob.near", "registration_only": false})
         );
     }
 }

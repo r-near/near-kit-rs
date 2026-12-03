@@ -84,7 +84,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
 
-    // Alice's client sends as alice. Metadata is fetched once and cached.
+    // Alice's client sends as alice. Views read the final block; keep the
+    // metadata, since each call reads it again.
     let token = alice.contract::<FungibleToken>(account!("ft.sandbox"));
     let metadata = token.metadata().await?;
     let decimals = metadata.decimals;
@@ -98,7 +99,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !token.is_registered(account!("bob.sandbox")).await? {
         let bounds = token.storage_balance_bounds().await?;
         token
-            .storage_deposit(account!("bob.sandbox"), bounds.min)
+            .storage_deposit(account!("bob.sandbox"), bounds.min, true)
             .await?
             .result()?;
         println!("registered bob for {}", bounds.min);

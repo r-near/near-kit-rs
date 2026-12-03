@@ -161,9 +161,10 @@ pub mod __private {
     // One definition of the boxed future for both crates.
     pub use crate::platform::BoxFuture;
 
-    // What `#[contract]` expansions call to build views and calls.
+    // What `#[contract]` expansions (and near-kit's token clients) call to
+    // build views and calls.
     pub use crate::backend::expansion::{
-        borsh_args, borsh_param, call, json_args, json_param, view_borsh, view_json,
+        borsh_args, borsh_param, call, json_args, json_param, view_borsh, view_decoded, view_json,
     };
 
     // Methods whose parameters are sent by name implement these for the

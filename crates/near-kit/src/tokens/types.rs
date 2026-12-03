@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::types::NearToken;
+use crate::types::{AccountId, NearToken};
 
 /// NEP-141 Fungible Token metadata.
 ///
@@ -135,11 +135,11 @@ pub struct NftToken {
     pub token_id: String,
 
     /// Current owner of the token
-    pub owner_id: String,
+    pub owner_id: AccountId,
 
     /// Optional token metadata
     pub metadata: Option<NftTokenMetadata>,
 
     /// Optional approved accounts with their approval IDs (NEP-178)
-    pub approved_account_ids: Option<HashMap<String, u64>>,
+    pub approved_account_ids: Option<HashMap<AccountId, u64>>,
 }

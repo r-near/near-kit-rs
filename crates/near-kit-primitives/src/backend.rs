@@ -823,6 +823,25 @@ pub(crate) mod expansion {
         }
     }
 
+    /// A view whose result `decode` turns into `T`, for clients that map
+    /// what the contract returns (near-kit's token clients decode near-sdk's
+    /// `U128` string as a `u128`).
+    pub fn view_decoded<'a, C, T>(
+        backend: C,
+        contract_id: AccountId,
+        method: &'static str,
+        args: Result<Vec<u8>, CodecError>,
+        decode: fn(&[u8]) -> Result<T, CodecError>,
+    ) -> View<'a, C, T>
+    where
+        C: Viewer,
+    {
+        View {
+            args,
+            ..View::new(backend, contract_id, method.into(), Vec::new(), decode)
+        }
+    }
+
     /// A call through `backend`.
     pub fn call<'a, C>(backend: C, contract_id: AccountId, call: FunctionCall) -> Call<'a, C>
     where
