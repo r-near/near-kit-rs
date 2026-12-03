@@ -81,6 +81,23 @@ rather than an `Error` (`?` still converts it). From a `SigningNear`, call
 | `near.account_exists(&id).await?` | `match near.rpc().view_account(&id, Finality::Final).await { Ok(_) => true, Err(RpcError::AccountNotFound { .. }) => false, Err(e) => return Err(e.into()) }` |
 | `Err(Error::Rpc(e))` with `RpcError::AccountNotFound` inside, from `near.balance(..)` | `Err(RpcError::AccountNotFound { .. })`, unboxed |
 
+**A client is configured on `NearBuilder` only.** `RpcClient`'s
+constructors and setters are gone, and so is `SigningNear::max_nonce_retries`;
+`Near::mainnet()`, `testnet()` and `custom(..)` take every setting, and
+`near.rpc()` is the configured `RpcClient`. `RpcTransport` has one method,
+`post_json`, which now takes the endpoint's headers.
+
+| 0.34 | 0.35 |
+|---|---|
+| `RpcClient::new(endpoint)` | `Near::custom(endpoint, chain_id).build()`, then `near.rpc()` |
+| `RpcClient::with_transport_and_retry_config(endpoint, transport, retry_config)` | `Near::custom(endpoint, chain_id).transport(transport).retry_config(retry_config).build()` |
+| `rpc.fallback(endpoint)`, `rpc.retry_config(config)` | `.fallback(endpoint)`, `.retry_config(config)` on the `NearBuilder` |
+| `rpc.url()` | `rpc.endpoints()[0].url()` |
+| `alice.max_nonce_retries(n)` | `Near::custom(endpoint, chain_id).max_nonce_retries(n).build().with_signer(alice.signer().clone())`, or the same on `Near::mainnet()` / `testnet()`. It opens its own connection; cached nonces are shared per chain, so its sends and `alice`'s don't collide |
+| `fn post_json(&self, url: &str, body: Vec<u8>)` in an `impl RpcTransport` | `fn post_json(&self, url: &str, headers: &[(String, String)], body: Vec<u8>)`; send `headers` with the request, or return a non-retryable `RpcError::Network` when it isn't empty and the transport can't |
+| `fn post_json_with_headers(&self, url, headers, body)` | Rename it `post_json` and delete the old `post_json` |
+| `transport.post_json(url, body)`, `transport.post_json_with_headers(url, headers, body)` | `transport.post_json(url, &[], body)`, `transport.post_json(url, headers, body)` |
+
 # Upgrading from near-kit 0.33 to 0.34
 
 **One `Tx` builder for every sender, and one error type per layer.**

@@ -120,7 +120,8 @@ impl TransportResponse {
 
 /// The HTTP layer under [`RpcClient`](super::rpc::RpcClient).
 ///
-/// One method: POST a JSON body, return the status and body — even for non-2xx
+/// One method: POST a JSON body with the endpoint's headers, return the
+/// status and body — even for non-2xx
 /// statuses. The RPC layer interprets the response (including nearcore's
 /// convention of well-formed JSON-RPC error bodies on 4xx/5xx), so a transport
 /// should only return `Err` when no HTTP response was obtained at all.
@@ -138,7 +139,7 @@ impl TransportResponse {
 ///
 /// The trait is object-safe, so the future comes back boxed ([`BoxFuture`]);
 /// wrap an async block in `Box::pin`. The future may borrow `self` but not
-/// `url` or `body` — copy what you need up front. On native targets
+/// `url`, `headers` or `body` — copy what you need up front. On native targets
 /// implementations (and their futures) must be `Send + Sync`; on
 /// `wasm32-unknown-unknown` those bounds disappear so browser APIs can be used
 /// directly.
@@ -154,6 +155,7 @@ impl TransportResponse {
 ///     fn post_json(
 ///         &self,
 ///         _url: &str,
+///         _headers: &[(String, String)],
 ///         _body: Vec<u8>,
 ///     ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
 ///         // Copy what the future needs; it may borrow `self` only.
@@ -169,21 +171,13 @@ impl TransportResponse {
 ///
 /// # Headers
 ///
-/// [`RpcClient`](super::rpc::RpcClient) sends every request through
-/// [`post_json_with_headers`](Self::post_json_with_headers), with the
-/// headers of the [`RpcEndpoint`](super::RpcEndpoint) it is talking to. Its
-/// default calls `post_json` when there are none and otherwise fails the
-/// request, so a transport that only implements `post_json` never drops an
-/// API key silently. Implement it too if your endpoints set headers.
+/// [`RpcClient`](super::rpc::RpcClient) passes the headers of the
+/// [`RpcEndpoint`](super::RpcEndpoint) it is talking to, none for a bare
+/// URL. A transport that can't send headers should fail a request that has
+/// some with a non-retryable [`RpcError::Network`] rather than drop an API
+/// key silently.
 pub trait RpcTransport: MaybeSend + MaybeSync {
-    /// POST `body` to `url` with `Content-Type: application/json`.
-    fn post_json(
-        &self,
-        url: &str,
-        body: Vec<u8>,
-    ) -> BoxFuture<'_, Result<TransportResponse, RpcError>>;
-
-    /// POST `body` to `url` like [`post_json`](Self::post_json), adding the
+    /// POST `body` to `url` with `Content-Type: application/json`, adding the
     /// `(name, value)` pairs in `headers`.
     ///
     /// The headers come from the endpoint's
@@ -192,32 +186,12 @@ pub trait RpcTransport: MaybeSend + MaybeSync {
     /// should replace any header of the same name the transport would send
     /// otherwise. A name or value the HTTP stack rejects is a deterministic
     /// failure: return a non-retryable [`RpcError::Network`].
-    ///
-    /// The default calls `post_json` when `headers` is empty. Otherwise it
-    /// returns a non-retryable [`RpcError::Network`] naming the headers,
-    /// rather than sending the request without them. The built-in transports
-    /// send the headers.
-    fn post_json_with_headers(
+    fn post_json(
         &self,
         url: &str,
         headers: &[(String, String)],
         body: Vec<u8>,
-    ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-        if headers.is_empty() {
-            return self.post_json(url, body);
-        }
-        let names: Vec<&str> = headers.iter().map(|(name, _)| name.as_str()).collect();
-        let error = RpcError::network(
-            format!(
-                "the RPC endpoint sets headers ({}), but this RpcTransport doesn't send \
-                 headers; implement RpcTransport::post_json_with_headers",
-                names.join(", ")
-            ),
-            None,
-            false,
-        );
-        Box::pin(async move { Err(error) })
-    }
+    ) -> BoxFuture<'_, Result<TransportResponse, RpcError>>;
 }
 
 /// Implement `RpcTransport` for `Arc<T>` where `T: RpcTransport`.
@@ -230,18 +204,10 @@ impl<T: RpcTransport + ?Sized> RpcTransport for Arc<T> {
     fn post_json(
         &self,
         url: &str,
-        body: Vec<u8>,
-    ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-        (**self).post_json(url, body)
-    }
-
-    fn post_json_with_headers(
-        &self,
-        url: &str,
         headers: &[(String, String)],
         body: Vec<u8>,
     ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-        (**self).post_json_with_headers(url, headers, body)
+        (**self).post_json(url, headers, body)
     }
 }
 
@@ -264,6 +230,7 @@ mod missing_wasi_http {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             _body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             Box::pin(async {
@@ -275,16 +242,6 @@ mod missing_wasi_http {
                 ))
             })
         }
-
-        // Report the missing transport, not the missing header support.
-        fn post_json_with_headers(
-            &self,
-            url: &str,
-            _headers: &[(String, String)],
-            body: Vec<u8>,
-        ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-            self.post_json(url, body)
-        }
     }
 
     #[cfg(test)]
@@ -293,9 +250,11 @@ mod missing_wasi_http {
 
         #[test]
         fn missing_wasi_http_transport_returns_typed_non_retryable_error() {
-            let error = futures::executor::block_on(
-                MissingWasiHttpTransport.post_json("https://rpc.testnet.near.org", Vec::new()),
-            )
+            let error = futures::executor::block_on(MissingWasiHttpTransport.post_json(
+                "https://rpc.testnet.near.org",
+                &[],
+                Vec::new(),
+            ))
             .unwrap_err();
 
             assert!(matches!(
@@ -308,13 +267,12 @@ mod missing_wasi_http {
             ));
 
             let headers = [("authorization".to_string(), "Bearer key".to_string())];
-            let error =
-                futures::executor::block_on(MissingWasiHttpTransport.post_json_with_headers(
-                    "https://rpc.testnet.near.org",
-                    &headers,
-                    Vec::new(),
-                ))
-                .unwrap_err();
+            let error = futures::executor::block_on(MissingWasiHttpTransport.post_json(
+                "https://rpc.testnet.near.org",
+                &headers,
+                Vec::new(),
+            ))
+            .unwrap_err();
             assert!(error.to_string().contains("wasi-http"), "{error}");
         }
     }
@@ -475,18 +433,10 @@ mod reqwest_backend {
     }
 
     impl RpcTransport for ReqwestTransport {
-        fn post_json(
-            &self,
-            url: &str,
-            body: Vec<u8>,
-        ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-            self.post_json_with_headers(url, &[], body)
-        }
-
         /// Sends `headers` marked sensitive, so reqwest and hyper leave their
         /// values out of their own logs. They replace a header of the same
         /// name set on the wrapped client with `default_headers`.
-        fn post_json_with_headers(
+        fn post_json(
             &self,
             url: &str,
             headers: &[(String, String)],
@@ -593,17 +543,9 @@ mod wasi_http {
     }
 
     impl RpcTransport for WasiHttpTransport {
-        fn post_json(
-            &self,
-            url: &str,
-            body: Vec<u8>,
-        ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-            self.post_json_with_headers(url, &[], body)
-        }
-
         /// An `Authorization` header in `headers` replaces the one built
         /// from the URL's `user:pass@` userinfo.
-        fn post_json_with_headers(
+        fn post_json(
             &self,
             url: &str,
             headers: &[(String, String)],

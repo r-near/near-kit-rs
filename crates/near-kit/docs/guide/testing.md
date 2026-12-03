@@ -432,7 +432,7 @@ struct Canned {
 }
 
 impl RpcTransport for Canned {
-    fn post_json(&self, _url: &str, body: Vec<u8>) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
+    fn post_json(&self, _url: &str, _headers: &[(String, String)], body: Vec<u8>) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
         let request: Value = serde_json::from_slice(&body).unwrap();
         let mut reply = (self.handler)(request["method"].as_str().unwrap(), &request["params"]);
         reply["jsonrpc"] = json!("2.0");

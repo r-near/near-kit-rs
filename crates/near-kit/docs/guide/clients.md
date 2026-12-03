@@ -158,7 +158,7 @@ use near_kit::Near;
 
 let near = Near::custom("https://rpc.mainnet.example.com", "mainnet").build();
 assert!(near.chain_id().is_mainnet());
-assert_eq!(near.rpc().url(), "https://rpc.mainnet.example.com");
+assert_eq!(near.rpc().endpoints()[0].url(), "https://rpc.mainnet.example.com");
 ```
 
 Use the network's real chain ID (`mainnet`, `testnet`, or your network's);
@@ -253,17 +253,14 @@ every call through a client:
 The [errors chapter](crate::guide::errors#retries) explains what each kind
 of retry covers.
 
-Two settings belong to the sender rather than the connection, and are set
-on a `SigningNear`, returning a new one for the same account:
-
-- [`wait_until::<W>()`](crate::SigningNear::wait_until) picks how long sends
-  wait, and with it the response type. The default is `Final`; see the
-  [finality chapter](crate::guide::finality).
-- [`max_nonce_retries(n)`](crate::SigningNear::max_nonce_retries) overrides
-  the builder's value for this sender.
+One setting belongs to the sender rather than the connection:
+[`wait_until::<W>()`](crate::SigningNear::wait_until) on a `SigningNear`
+returns one for the same account that waits for `W`, with `W`'s response
+type. The default is `Final`; see the
+[finality chapter](crate::guide::finality).
 
 [`with_signer(signer)`](crate::SigningNear::with_signer) on a `SigningNear`
-keeps both and changes only the account: a relayer set to `Included` signs
+keeps it and changes only the account: a relayer set to `Included` signs
 as another account at `Included`. Through the read-only client,
 `alice.near().with_signer(signer)`, the wait level starts over at `Final`.
 

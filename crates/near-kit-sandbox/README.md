@@ -20,7 +20,7 @@ export DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}
 
 For code that is configured with an RPC URL and chain ID (such as
 `SigningNear::from_env`, through `NEAR_NETWORK` and `NEAR_CHAIN_ID`), the
-sandbox's are `sandbox.root_account().near().rpc().url()` and
+sandbox's are `sandbox.root_account().near().rpc().endpoints()[0].url()` and
 `sandbox.root_account().near().chain_id()`.
 
 The API docs cover starting a sandbox, creating accounts, changing chain

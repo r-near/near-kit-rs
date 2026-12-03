@@ -295,10 +295,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // The user needs an account and a key, but spends nothing.
     let alice = create_account(&root, account!("alice.sandbox"), NearToken::from_near(1)).await?;
-    // Sender policy is per client: retry nonce clashes harder than the default 3.
-    let relayer = create_account(&root, account!("relayer.sandbox"), NearToken::from_near(10))
-        .await?
-        .max_nonce_retries(10);
+    let relayer =
+        create_account(&root, account!("relayer.sandbox"), NearToken::from_near(10)).await?;
 
     let policy = Policy {
         users: vec![alice.account_id().clone()],

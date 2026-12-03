@@ -276,57 +276,11 @@ impl<W: WaitLevel> SigningNear<W> {
         SigningNear::new(self.near.clone(), self.signer.clone())
     }
 
-    /// Set how many times a transaction is re-signed and re-sent after an
-    /// `InvalidNonce`, `NonceTooLarge` or `Expired` error. `0` sends once.
-    ///
-    /// Like the wait level, this is sender policy: it applies to every
-    /// transaction this client sends, and doesn't change the [`Near`] it was
-    /// created from. The default is that `Near`'s setting (`3` unless
-    /// configured).
-    ///
-    /// # Example
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::transaction::Included;
-    /// # fn example(relayer: SigningNear) {
-    /// // A relayer that keeps retrying and returns once included.
-    /// let relayer = relayer.max_nonce_retries(u32::MAX).wait_until::<Included>();
-    /// # }
-    /// ```
-    ///
-    /// # One transaction with its own limit
-    ///
-    /// Set it on a clone and start the transaction from that. Cloning a
-    /// `SigningNear` is cheap: it copies three `Arc`s (the RPC connection,
-    /// the node's genesis hash and the signer), the chain ID and the retry
-    /// limit. The clone sends over the same connection and draws from the
-    /// same nonce sequence, and `alice` keeps its own limit:
-    ///
-    /// ```rust,no_run
-    /// # use near_kit::*;
-    /// # use near_kit::protocol::Action;
-    /// # async fn example(alice: SigningNear) -> Result<(), Error> {
-    /// alice
-    ///     .clone()
-    ///     .max_nonce_retries(10)
-    ///     .transaction(account!("bob.testnet"))
-    ///     .add_action(Action::transfer(NearToken::from_near(1)))
-    ///     .await?
-    ///     .result()?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn max_nonce_retries(mut self, retries: u32) -> Self {
-        self.near.max_nonce_retries = retries;
-        self
-    }
-
     /// The same sender settings, signing as another account.
     ///
     /// The result keeps this client's connection, wait level `W` and
-    /// [`max_nonce_retries`](Self::max_nonce_retries); only the signer
-    /// changes. [`near()`](Self::near)`.with_signer(signer)` signs as
+    /// [`max_nonce_retries`](crate::NearBuilder::max_nonce_retries); only the
+    /// signer changes. [`near()`](Self::near)`.with_signer(signer)` signs as
     /// `signer` too, but starts from the read-only client, so it waits for
     /// the default [`Final`].
     ///
@@ -335,9 +289,9 @@ impl<W: WaitLevel> SigningNear<W> {
     /// # use near_kit::signer::{InMemorySigner, SecretKey};
     /// # use near_kit::transaction::Included;
     /// # fn example(relayer: SigningNear, bob_key: SecretKey) {
-    /// let relayer = relayer.max_nonce_retries(10).wait_until::<Included>();
+    /// let relayer = relayer.wait_until::<Included>();
     ///
-    /// // Signs as bob, still waits for `Included` and retries up to 10 times.
+    /// // Signs as bob and still waits for `Included`.
     /// let bob: SigningNear<Included> =
     ///     relayer.with_signer(InMemorySigner::new(account!("bob.testnet"), bob_key));
     /// # }
@@ -351,7 +305,7 @@ impl<W: WaitLevel> SigningNear<W> {
     /// Add actions with [`Tx::add_action`] and `.await` the result. Awaiting
     /// checks the transaction, signs it with a fresh nonce, sends it, retries
     /// `InvalidNonce` / `NonceTooLarge` / `Expired` rejections up to
-    /// [`max_nonce_retries`](Self::max_nonce_retries), and waits for this
+    /// [`max_nonce_retries`](crate::NearBuilder::max_nonce_retries), and waits for this
     /// client's level `W`, so it resolves to `W::Response`. Pick another
     /// level for one transaction with [`Tx::wait_until`]. An action whose
     /// arguments fail to encode is kept and returned from `.await` as
@@ -710,19 +664,16 @@ mod tests {
     }
 
     #[test]
-    fn max_nonce_retries_is_per_sender() {
-        let alice = alice();
-        let relayer = alice.clone().max_nonce_retries(u32::MAX);
-        assert_eq!(relayer.near().max_nonce_retries, u32::MAX);
-        assert_eq!(alice.near().max_nonce_retries, 3);
-        let included = relayer.wait_until::<Included>();
-        assert_eq!(included.near().max_nonce_retries, u32::MAX);
-    }
-
-    #[test]
     fn with_signer_keeps_the_wait_level_and_nonce_retries() {
         let bob = InMemorySigner::new(account!("bob.testnet"), ALICE_KEY.parse().unwrap());
-        let relayer = alice().max_nonce_retries(7).wait_until::<Included>();
+        let relayer = Near::testnet()
+            .max_nonce_retries(7)
+            .build()
+            .with_signer(InMemorySigner::new(
+                account!("alice.testnet"),
+                ALICE_KEY.parse().unwrap(),
+            ))
+            .wait_until::<Included>();
 
         let swapped: SigningNear<Included> = relayer.with_signer(bob);
         assert_eq!(swapped.account_id().as_str(), "bob.testnet");

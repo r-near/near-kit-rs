@@ -7,10 +7,8 @@ use super::transport::redact_url;
 /// One JSON-RPC endpoint: a URL and the HTTP headers sent only to it, such as
 /// a provider's API key.
 ///
-/// [`RpcClient::new`](super::RpcClient::new) and
-/// [`Near::custom`](crate::Near::custom) take one, and
-/// [`RpcClient::fallback`](super::RpcClient::fallback) and
-/// [`NearBuilder::fallback`](crate::NearBuilder::fallback) add more. A `&str`
+/// [`Near::custom`](crate::Near::custom) takes one, and
+/// [`NearBuilder::fallback`](crate::NearBuilder::fallback) adds more. A `&str`
 /// or `String` converts into an endpoint without headers, so a URL can be
 /// passed directly.
 ///
@@ -36,7 +34,7 @@ use super::transport::redact_url;
 /// .fallback("https://free.rpc.fastnear.com")
 /// .build();
 ///
-/// assert_eq!(near.rpc().url(), "https://rpc.mainnet.example.com");
+/// assert_eq!(near.rpc().endpoints()[0].url(), "https://rpc.mainnet.example.com");
 /// assert_eq!(near.rpc().endpoints().len(), 3);
 /// ```
 #[derive(Clone)]

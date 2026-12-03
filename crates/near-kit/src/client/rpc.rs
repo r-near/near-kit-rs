@@ -20,6 +20,7 @@ use super::transport::redact_url;
     not(all(target_arch = "wasm32", target_os = "wasi")),
     all(feature = "wasi-http", target_env = "p2")
 ))]
+#[cfg(test)]
 use super::transport;
 use crate::error::{ReceiptToTxError, RpcError, TimeoutCause};
 use crate::trace;
@@ -68,7 +69,7 @@ pub(crate) async fn async_sleep(duration: Duration) {
 /// [`RpcError::is_retryable`] is `true`). Delays grow exponentially from
 /// `initial_delay_ms`, capped at `max_delay_ms`.
 ///
-/// A client with [fallback endpoints](RpcClient::fallback) tries each
+/// A client with [fallback endpoints](crate::NearBuilder::fallback) tries each
 /// endpoint in turn without waiting, and waits only once all of them have
 /// failed; `max_retries` counts those rounds, so every endpoint gets
 /// `max_retries + 1` attempts.
@@ -767,8 +768,10 @@ struct CallFunctionResponse {
 /// Low-level JSON-RPC client for NEAR.
 ///
 /// A client talks to one [`RpcEndpoint`] and, optionally, to
-/// [fallbacks](Self::fallback) it tries when that one fails with a
-/// retryable error; see [`request`](Self::request).
+/// [fallbacks](crate::NearBuilder::fallback) it tries when that one fails
+/// with a retryable error; see [`request`](Self::request). Configure it on a
+/// [`NearBuilder`](crate::NearBuilder) and reach it through
+/// [`Near::rpc`](crate::Near::rpc).
 pub struct RpcClient {
     /// The primary endpoint, then the fallbacks in the order they were added.
     /// Never empty.
@@ -804,26 +807,10 @@ impl RpcClient {
     /// [`RpcError::TooManyAccessKeys`] instead of returning the list.
     pub(crate) const DEFAULT_VIEW_ACCESS_KEYS_PAGE_SIZE: NonZeroU32 = NonZeroU32::new(100).unwrap();
 
-    /// Create a new RPC client for `endpoint`: a URL, or an [`RpcEndpoint`]
-    /// with headers such as an API key.
-    ///
-    /// Only exists where a built-in transport does (every target except WASI
-    /// without the `wasi-http` feature) — otherwise construct via
-    /// [`with_transport_and_retry_config`](Self::with_transport_and_retry_config).
-    ///
-    /// # Example
-    ///
-    /// ```rust
-    /// use near_kit::rpc::{RpcClient, RpcEndpoint};
-    ///
-    /// let rpc = RpcClient::new("https://rpc.testnet.near.org");
-    /// let keyed = RpcClient::new(RpcEndpoint::new("https://rpc.example.com").bearer("my-api-key"));
-    /// ```
-    #[cfg(any(
-        not(all(target_arch = "wasm32", target_os = "wasi")),
-        all(feature = "wasi-http", target_env = "p2")
-    ))]
-    pub fn new(endpoint: impl Into<RpcEndpoint>) -> Self {
+    /// A client for `endpoint` over the target's default transport, with the
+    /// default retries.
+    #[cfg(test)]
+    pub(crate) fn new(endpoint: impl Into<RpcEndpoint>) -> Self {
         Self::with_transport_and_retry_config(
             endpoint,
             transport::default_transport(),
@@ -831,15 +818,11 @@ impl RpcClient {
         )
     }
 
-    /// Create a new RPC client with a custom [`RpcTransport`] and retry
-    /// configuration.
+    /// A client for `endpoint` over `transport`. [`NearBuilder::build`]
+    /// builds every public client through this.
     ///
-    /// This is the low-level injection point for platforms whose HTTP stack
-    /// near-kit doesn't know about. Most callers should use
-    /// [`NearBuilder::transport`](super::NearBuilder::transport) instead.
-    /// An endpoint with headers needs a transport that implements
-    /// [`RpcTransport::post_json_with_headers`].
-    pub fn with_transport_and_retry_config(
+    /// [`NearBuilder::build`]: super::NearBuilder::build
+    pub(crate) fn with_transport_and_retry_config(
         endpoint: impl Into<RpcEndpoint>,
         transport: Arc<dyn RpcTransport>,
         retry_config: RetryConfig,
@@ -852,69 +835,39 @@ impl RpcClient {
         }
     }
 
-    /// Add `endpoint` as a fallback, tried after the endpoints added before
-    /// it when they fail with a retryable error.
-    ///
-    /// Every call starts at the primary endpoint. A retryable error
-    /// ([`RpcError::is_retryable`]) moves on to the next endpoint at once; once
-    /// every endpoint has failed, the client waits the [`RetryConfig`] delay
-    /// and starts another round from the primary, for `max_retries + 1`
-    /// rounds. Any other error is returned at once, without trying another
-    /// endpoint. Methods that aren't safe to repeat (`sandbox_fast_forward`)
-    /// are sent once, to the primary.
-    ///
-    /// All endpoints share the client's transport. Give each its own key with
-    /// [`RpcEndpoint::bearer`] or [`RpcEndpoint::header`] rather than with a
-    /// shared HTTP client's default headers, which every endpoint would
-    /// receive. This is the `RpcClient` counterpart of
+    /// Add `endpoint` as a fallback; see
     /// [`NearBuilder::fallback`](super::NearBuilder::fallback).
-    ///
-    /// # Example
-    ///
-    /// ```rust
-    /// use near_kit::rpc::{RpcClient, RpcEndpoint};
-    ///
-    /// let rpc = RpcClient::new(RpcEndpoint::new("https://rpc.example.com").bearer("my-api-key"))
-    ///     .fallback("https://free.rpc.fastnear.com");
-    /// assert_eq!(rpc.url(), "https://rpc.example.com");
-    /// assert_eq!(rpc.endpoints()[1].url(), "https://free.rpc.fastnear.com");
-    /// ```
     #[must_use]
-    pub fn fallback(mut self, endpoint: impl Into<RpcEndpoint>) -> Self {
+    pub(crate) fn fallback(mut self, endpoint: impl Into<RpcEndpoint>) -> Self {
         self.endpoints.push(endpoint.into());
         self
     }
 
-    /// Set how this client retries transient failures, keeping its endpoints
-    /// and transport.
-    ///
-    /// Replaces the [`RetryConfig`] the client was built with (for
-    /// [`RpcClient::new`], [`RetryConfig::default()`]), so the default
-    /// transport can be kept while only the retries change. Pass
-    /// [`RetryConfig::none()`] when the caller runs its own retry loop. This
-    /// is the `RpcClient` counterpart of
-    /// [`NearBuilder::retry_config`](super::NearBuilder::retry_config).
-    ///
-    /// # Example
-    ///
-    /// ```rust
-    /// use near_kit::rpc::{RetryConfig, RpcClient};
-    ///
-    /// let rpc = RpcClient::new("https://rpc.testnet.near.org").retry_config(RetryConfig::none());
-    /// ```
+    /// Replace the retry configuration.
+    #[cfg(test)]
     #[must_use]
-    pub fn retry_config(mut self, retry_config: RetryConfig) -> Self {
+    pub(crate) fn retry_config(mut self, retry_config: RetryConfig) -> Self {
         self.retry_config = retry_config;
         self
     }
 
     /// The primary endpoint's URL.
-    pub fn url(&self) -> &str {
+    #[cfg(test)]
+    pub(crate) fn url(&self) -> &str {
         &self.endpoints[0].url
     }
 
     /// The endpoints this client sends to: the primary first, then the
-    /// [fallbacks](Self::fallback) in the order they were added. Never empty.
+    /// [fallbacks](super::NearBuilder::fallback) in the order they were
+    /// added. Never empty.
+    ///
+    /// ```rust
+    /// use near_kit::Near;
+    ///
+    /// let near = Near::testnet().fallback("https://rpc.testnet.near.org").build();
+    /// assert_eq!(near.rpc().endpoints()[0].url(), "https://test.rpc.fastnear.com");
+    /// assert_eq!(near.rpc().endpoints().len(), 2);
+    /// ```
     pub fn endpoints(&self) -> &[RpcEndpoint] {
         &self.endpoints
     }
@@ -923,7 +876,7 @@ impl RpcClient {
     ///
     /// Transient failures ([`RpcError::is_retryable`]) are retried according
     /// to the client's [`RetryConfig`], moving through the
-    /// [fallback endpoints](Self::fallback) first: each call starts at the
+    /// [fallback endpoints](super::NearBuilder::fallback) first: each call starts at the
     /// primary, a retryable error moves on to the next endpoint at once, and
     /// the backoff delay comes only after every endpoint has failed. When
     /// every round has failed, the last error is returned. Any other error is
@@ -941,7 +894,7 @@ impl RpcClient {
 
     /// [`request`](Self::request), sent once to the primary endpoint when
     /// `repeatable` is false.
-    #[cfg_attr(feature = "tracing", tracing::instrument(name = "request", skip(self, params), fields(rpc.method = method, rpc.url = %redact_url(self.url()))))]
+    #[cfg_attr(feature = "tracing", tracing::instrument(name = "request", skip(self, params), fields(rpc.method = method, rpc.url = %redact_url(&self.endpoints[0].url))))]
     async fn request_with<P: Serialize, R: DeserializeOwned>(
         &self,
         method: &str,
@@ -1039,7 +992,7 @@ impl RpcClient {
         let request_body = serde_json::to_vec(request).map_err(RpcError::Json)?;
         let response = self
             .transport
-            .post_json_with_headers(&endpoint.url, &endpoint.headers, request_body)
+            .post_json(&endpoint.url, &endpoint.headers, request_body)
             .await?;
 
         let status = response.status;
@@ -2094,6 +2047,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             self.requests.lock().unwrap().push(body);
@@ -3009,14 +2963,6 @@ mod tests {
         fn post_json(
             &self,
             url: &str,
-            body: Vec<u8>,
-        ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-            self.post_json_with_headers(url, &[], body)
-        }
-
-        fn post_json_with_headers(
-            &self,
-            url: &str,
             headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
@@ -3370,47 +3316,6 @@ mod tests {
             );
             assert!(!error.to_string().contains("SECRET"), "{error}");
         }
-    }
-
-    /// A transport that only implements `post_json` fails a request to an
-    /// endpoint with headers rather than dropping them, without retrying or
-    /// failing over, and names the headers but not their values.
-    #[tokio::test]
-    async fn test_a_transport_without_header_support_refuses_endpoint_headers() {
-        let transport = CountingTransport::new(200, rpc_result(serde_json::json!({ "ok": true })));
-        let client = RpcClient::with_transport_and_retry_config(
-            RpcEndpoint::new(PRIMARY).bearer("SECRET-TOKEN"),
-            transport.clone(),
-            fast_retries(2),
-        )
-        .fallback(SECOND);
-
-        let error = status_request(&client).await.unwrap_err();
-        assert!(
-            matches!(
-                error,
-                RpcError::Network {
-                    status_code: None,
-                    retryable: false,
-                    ..
-                }
-            ),
-            "{error:?}"
-        );
-        let message = error.to_string();
-        assert!(message.contains("Authorization"), "{message}");
-        assert!(message.contains("post_json_with_headers"), "{message}");
-        assert!(!message.contains("SECRET-TOKEN"), "{message}");
-        assert_eq!(transport.calls(), 0);
-
-        // Without headers the same transport works.
-        let client = RpcClient::with_transport_and_retry_config(
-            PRIMARY,
-            transport.clone(),
-            RetryConfig::none(),
-        );
-        status_request(&client).await.unwrap();
-        assert_eq!(transport.calls(), 1);
     }
 
     /// `Debug` shows each endpoint's host and header names, never the keys.

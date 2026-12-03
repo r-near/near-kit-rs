@@ -484,11 +484,14 @@ impl NearBuilder {
     /// they fail with a retryable error.
     ///
     /// Every call starts at the primary endpoint (the preset's, or the one
-    /// passed to [`Near::custom`]). A retryable error moves on to the next
-    /// endpoint at once; once every endpoint has failed, the client waits the
+    /// passed to [`Near::custom`]). A retryable error
+    /// ([`RpcError::is_retryable`]) moves on to the next endpoint at once;
+    /// once every endpoint has failed, the client waits the
     /// [`retry_config`](Self::retry_config) delay and starts another round
-    /// from the primary. Any other error is returned at once. See
-    /// [`RpcClient::fallback`].
+    /// from the primary, for `max_retries + 1` rounds. Any other error is
+    /// returned at once, without trying another endpoint. Methods that aren't
+    /// safe to repeat (`sandbox_fast_forward`, an external call's send) are
+    /// sent once, to the primary.
     ///
     /// Give each endpoint its own key with [`RpcEndpoint::bearer`] or
     /// [`RpcEndpoint::header`]; default headers on a shared `reqwest::Client`

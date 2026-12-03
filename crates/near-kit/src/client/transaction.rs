@@ -927,6 +927,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -1368,6 +1369,7 @@ mod tests {
         fn post_json(
             &self,
             _url: &str,
+            _headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -1590,11 +1592,12 @@ mod tests {
         fn post_json(
             &self,
             url: &str,
+            headers: &[(String, String)],
             body: Vec<u8>,
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
             if request["method"] != "send_tx" {
-                return self.node.post_json(url, body);
+                return self.node.post_json(url, headers, body);
             }
             let signed = request["params"]["signed_tx_base64"].as_str().unwrap();
             self.sends
@@ -2163,6 +2166,7 @@ mod tests {
             fn post_json(
                 &self,
                 _url: &str,
+                _headers: &[(String, String)],
                 body: Vec<u8>,
             ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
                 let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -2336,6 +2340,7 @@ mod tests {
             fn post_json(
                 &self,
                 _url: &str,
+                _headers: &[(String, String)],
                 body: Vec<u8>,
             ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
                 let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
