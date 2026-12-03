@@ -732,6 +732,9 @@ impl SecretKey {
     /// Panics if the key is Secp256k1 and `message` is not exactly 32 bytes,
     /// mirroring nearcore. To sign arbitrary bytes with a Secp256k1 key, hash
     /// them first (e.g. with SHA-256) and sign the digest.
+    ///
+    /// Panics if the key is ML-DSA-65 and the OS CSPRNG fails, or on wasm
+    /// built with `getrandom_backend="unsupported"`.
     pub fn sign(&self, message: &[u8]) -> Signature {
         match &self.0 {
             SecretKeyRepr::Ed25519(bytes) => {
