@@ -74,8 +74,9 @@ pub enum ParseHashError {
 }
 
 /// Error converting an RPC view back into a wire type
-/// (`TryFrom<ActionView> for Action`): the few views that can't become an
-/// action the chain would accept.
+/// (`TryFrom<ActionView> for Action`, and the access key views into
+/// `AccessKey` and `AccessKeyPermission`): the few views that can't become
+/// what the chain would accept.
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ActionViewConversionError {
@@ -93,6 +94,14 @@ pub enum ActionViewConversionError {
     /// which the protocol forbids.
     #[error("A delegate action must not contain a nested delegate action")]
     NestedDelegate,
+
+    /// An access key permission of a kind this version of near-kit doesn't
+    /// know (`AccessKeyPermissionView::Unknown`), from a newer node.
+    #[error("Unknown access key permission {name}: upgrade near-kit to convert it")]
+    UnknownPermission {
+        /// The permission kind's name, as the node sent it.
+        name: String,
+    },
 }
 
 /// Why bytes are not a valid universal account state init, re-exported from

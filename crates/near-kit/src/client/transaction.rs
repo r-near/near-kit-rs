@@ -27,6 +27,22 @@ fn nonce_manager() -> &'static NonceManager {
     NONCE_MANAGER.get_or_init(NonceManager::new)
 }
 
+/// Refuse to sign with a key whose permission kind came from a node newer
+/// than near-kit ([`AccessKeyPermissionView::Unknown`]): near-kit can't tell
+/// what that key may do or which nonce it uses.
+fn refuse_unknown_permission(
+    public_key: &PublicKey,
+    permission: &AccessKeyPermissionView,
+) -> Result<(), Error> {
+    match permission {
+        AccessKeyPermissionView::Unknown { name, .. } => Err(Error::Validation(format!(
+            "{public_key} has an access key permission this version of near-kit doesn't \
+             know ({name}); upgrade near-kit to sign with it"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// Produce a comma-separated summary of action types for tracing spans.
 ///
 /// Function calls include the method name, e.g. `"create_account,transfer,function_call(init)"`.
@@ -226,7 +242,10 @@ impl PreparedTransaction {
             )
             .await
         {
-            Ok(access_key) => (access_key.nonce, access_key.block_hash),
+            Ok(access_key) => {
+                refuse_unknown_permission(public_key, &access_key.permission)?;
+                (access_key.nonce, access_key.block_hash)
+            }
             // A self-signed universal state init installs its own signing key,
             // so the key isn't on chain yet: the nonce comes from the
             // uninitialized account's `bootstrap_nonce` instead. Nodes after
@@ -524,6 +543,7 @@ impl PreparedTransaction {
                         BlockReference::Finality(Finality::Optimistic),
                     )
                     .await?;
+                refuse_unknown_permission(&public_key, &access_key.permission)?;
                 // nearcore fails a delegate action signed with a gas key
                 // (`DelegateActionRequiresNonGasKey`), and only after the
                 // relayer has paid for its transaction.
@@ -2136,7 +2156,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sign_delegate_refuses_a_gas_key_before_signing() {
+    async fn refuses_gas_and_unknown_keys_before_signing() {
         /// A node whose only access key is a gas key with `permission`.
         struct GasKeyNode(serde_json::Value);
         impl RpcTransport for GasKeyNode {
@@ -2194,6 +2214,39 @@ mod tests {
             );
             assert!(seen.lock().unwrap().is_empty(), "{permission}: signed");
         }
+
+        // A permission kind from a newer node is refused by the delegate path
+        // and the send path alike, before anything is signed.
+        let secret = SecretKey::generate_ed25519();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let signer = BackendSigner {
+            account_id: account!("alice.testnet"),
+            key: SigningKey::from_backend(
+                secret.public_key(),
+                PayloadRecorder {
+                    secret: secret.clone(),
+                    seen: seen.clone(),
+                },
+            ),
+        };
+        let alice = crate::Near::custom("http://unknown-permission.invalid", "unknown-permission")
+            .transport(GasKeyNode(serde_json::json!({ "SomeNewKind": { "x": 1 } })))
+            .build()
+            .with_signer(signer);
+        let unknown = |error: &Error| matches!(error, Error::Validation(message) if message.contains("SomeNewKind"));
+        let error = alice
+            .sign_delegate(account!("bob.testnet"), transfer(), delegate_options())
+            .await
+            .unwrap_err();
+        assert!(unknown(&error), "{error:?}");
+        let error = alice
+            .wait_until::<Submitted>()
+            .transaction(account!("bob.testnet"))
+            .add_action(Action::transfer(NearToken::from_yoctonear(1)))
+            .await
+            .unwrap_err();
+        assert!(unknown(&error), "{error:?}");
+        assert!(seen.lock().unwrap().is_empty(), "signed");
     }
 
     fn delegate_options() -> DelegateOptions {

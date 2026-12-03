@@ -128,7 +128,9 @@ pub async fn verify(
     if !options.require_full_access {
         return Ok(true);
     }
-    // A missing key or an RPC error fails verification.
+    // A missing key, an RPC error, or any other permission (including a
+    // kind from a newer node, `AccessKeyPermissionView::Unknown`) fails
+    // verification.
     Ok(near
         .rpc()
         .view_access_key(
@@ -228,6 +230,8 @@ mod tests {
                 "method_names": []
             }
         }));
+        // A permission kind from a newer node is not full access.
+        let unknown = access_key(serde_json::json!({ "SomeNewKind": { "x": 1 } }));
         let missing = rpc_error(
             Some("UNKNOWN_ACCESS_KEY"),
             serde_json::json!({ "public_key": signed.public_key.to_string() }),
@@ -245,6 +249,10 @@ mod tests {
         );
         assert_eq!(
             verify_with(&signed, &params, function_call, default()).await,
+            (false, 1)
+        );
+        assert_eq!(
+            verify_with(&signed, &params, unknown, default()).await,
             (false, 1)
         );
         assert_eq!(
