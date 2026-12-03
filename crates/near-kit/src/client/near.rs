@@ -294,17 +294,20 @@ impl Near {
     /// the recovery, and what to check before sending it again.
     ///
     /// Dry-run the call first with
-    /// [`view_external_call`](Self::view_external_call): a call the contract
+    /// [`RpcClient::view_external_call`](crate::rpc::RpcClient::view_external_call),
+    /// at [`Finality::Optimistic`](crate::rpc::Finality::Optimistic) to come
+    /// closest to what the next chunk producer sees: a call the contract
     /// refuses is usually never included, so its send only times out.
     ///
     #[cfg_attr(feature = "contracts", doc = "```rust,no_run")]
     #[cfg_attr(not(feature = "contracts"), doc = "```rust,ignore")]
     /// use near_kit::*;
     /// use near_kit::protocol::ExternalCall;
+    /// use near_kit::rpc::Finality;
     ///
     /// # async fn example(near: Near, payload: Vec<u8>, expiry: u64) -> Result<(), Error> {
     /// let call = ExternalCall::new(account!("wallet.near"), payload);
-    /// near.view_external_call(&call).await?;
+    /// near.rpc().view_external_call(&call, Finality::Final).await?;
     /// let outcome = near.send_external_call(&call).search_until(expiry).await?;
     /// println!("copy {} logged {:?}", outcome.transaction_hash(), outcome.logs().collect::<Vec<_>>());
     /// # Ok(())
@@ -317,16 +320,6 @@ impl Near {
         call: &'a crate::types::ExternalCall,
     ) -> crate::transaction::ExternalCallSend<'a> {
         crate::transaction::ExternalCallSend::new(self.rpc.clone(), call)
-    }
-
-    /// Dry-run an external call: run the contract's `__external_call` as a
-    /// chunk producer would, without writing anything. See
-    /// [`ExternalCallDryRun`](crate::rpc::ExternalCallDryRun).
-    pub fn view_external_call<'a>(
-        &self,
-        call: &'a crate::types::ExternalCall,
-    ) -> crate::rpc::ExternalCallDryRun<'a> {
-        crate::rpc::ExternalCallDryRun::new(self.rpc.clone(), call)
     }
 
     /// Find a copy of an external call included at one of `heights`.

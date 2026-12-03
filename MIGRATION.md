@@ -17,7 +17,7 @@ and `ActionReceiptData::new` takes `impl Into<Option<PublicKey>>`, so
 calls that pass a `TransactionView` or a `PublicKey` compile unchanged.
 
 To send an external call, build an `ExternalCall`, dry-run it with
-`near.view_external_call(&call)` and send it with
+`near.rpc().view_external_call(&call, Finality::Final)` and send it with
 `near.send_external_call(&call)`; `near.find_external_call(&call, heights)`
 finds a copy after a send that failed.
 

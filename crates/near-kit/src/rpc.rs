@@ -144,6 +144,6 @@ pub use crate::client::ReqwestTransport;
 pub use crate::client::WasiHttpTransport;
 #[cfg(feature = "rpc")]
 pub use crate::client::{
-    AccountExistsQuery, BalanceQuery, BoxFuture, ExternalCallDryRun, RetryConfig, RpcClient,
-    RpcEndpoint, RpcTransport, TransactionStatusQuery, TransportResponse,
+    AccountExistsQuery, BalanceQuery, BoxFuture, RetryConfig, RpcClient, RpcEndpoint, RpcTransport,
+    TransactionStatusQuery, TransportResponse,
 };

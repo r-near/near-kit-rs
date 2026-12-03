@@ -30,7 +30,7 @@ mod keyring;
 #[cfg(feature = "rpc")]
 pub use endpoint::RpcEndpoint;
 #[cfg(feature = "rpc")]
-pub use external_call::{ExternalCallDryRun, ExternalCallSend};
+pub use external_call::ExternalCallSend;
 #[cfg(feature = "rpc")]
 pub use near::{Near, NearBuilder};
 #[cfg(feature = "rpc")]

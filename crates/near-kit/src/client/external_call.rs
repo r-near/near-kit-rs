@@ -1,4 +1,4 @@
-//! Sending, dry-running and finding external calls.
+//! Sending and finding external calls.
 
 use std::future::IntoFuture;
 use std::marker::PhantomData;
@@ -9,8 +9,7 @@ use std::time::Duration;
 use crate::error::{Error, RpcError, TimeoutCause};
 use crate::types::{
     BlockReference, CryptoHash, ExecutionStatus, ExternalCall, ExternalCallResponse, Final,
-    FinalExecutionOutcome, Finality, RpcTransactionResponse, TxExecutionStatus, ViewFunctionResult,
-    WaitLevel,
+    FinalExecutionOutcome, Finality, RpcTransactionResponse, TxExecutionStatus, WaitLevel,
 };
 
 use super::rpc::{RpcClient, async_sleep};
@@ -114,50 +113,6 @@ impl<'a, W: WaitLevel<Response = FinalExecutionOutcome>> IntoFuture for External
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move { send::<W>(&self.rpc, self.call, self.search_until).await })
-    }
-}
-
-/// Dry-runs an [`ExternalCall`]: runs the contract's `__external_call` as a
-/// chunk producer would before including the call, with its state init, and
-/// writes nothing.
-///
-/// Created by [`Near::view_external_call`](crate::Near::view_external_call).
-/// Awaiting it returns the bytes the contract returned and its logs; a
-/// refusal is [`RpcError::ExternalCallRefused`], with the reason and the
-/// logs. It runs at the final block unless [`at`](Self::at) says otherwise;
-/// [`Finality::Optimistic`] is closest to what the next chunk producer
-/// sees.
-///
-/// Only a nearcore 2.15+ node (protocol 89) runs it as an external call; an
-/// older node runs `__external_call` as an ordinary view function.
-pub struct ExternalCallDryRun<'a> {
-    rpc: Arc<RpcClient>,
-    call: &'a ExternalCall,
-    block: BlockReference,
-}
-
-impl<'a> ExternalCallDryRun<'a> {
-    pub(crate) fn new(rpc: Arc<RpcClient>, call: &'a ExternalCall) -> Self {
-        Self {
-            rpc,
-            call,
-            block: BlockReference::default(),
-        }
-    }
-
-    /// Run at a block height, hash or finality.
-    pub fn at(mut self, block: impl Into<BlockReference>) -> Self {
-        self.block = block.into();
-        self
-    }
-}
-
-impl<'a> IntoFuture for ExternalCallDryRun<'a> {
-    type Output = Result<ViewFunctionResult, Error>;
-    type IntoFuture = super::transport::BoxFuture<'a, Self::Output>;
-
-    fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move { Ok(self.rpc.view_external_call(self.call, self.block).await?) })
     }
 }
 
@@ -1160,11 +1115,15 @@ mod tests {
             })),
         );
         let near = node.near(no_retries());
-        let result = near.view_external_call(&call).await.unwrap();
+        let result = near
+            .rpc()
+            .view_external_call(&call, Finality::Final)
+            .await
+            .unwrap();
         assert_eq!(result.json::<String>().unwrap(), "ok");
         assert_eq!(result.logs, ["checking", "accepted"]);
-        near.view_external_call(&call)
-            .at(Finality::Optimistic)
+        near.rpc()
+            .view_external_call(&call, Finality::Optimistic)
             .await
             .unwrap();
         let params = node.params("EXPERIMENTAL_call_function");
