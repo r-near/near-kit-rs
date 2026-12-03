@@ -41,12 +41,14 @@ base64 = "0.23"
 # These versions are chosen together so the crypto graph agrees on one
 # `rand_core` (0.10) and therefore one `getrandom` (0.4): `k256` 0.14 brings
 # `elliptic-curve` 0.14 / `ecdsa` 0.17 / `signature` 3, which is what
-# `ed25519-dalek` 3 and `ml-dsa` 0.1 already sit on. Bumping any of these back
+# `ed25519-dalek` 3 already sits on. Bumping any of these back
 # splits `rand_core` again — see `SecretKey::generate_ed25519`.
 ed25519-dalek = { version = "3", features = ["rand_core"] }
 sha2 = "0.11"
 sha3 = "0.12"
-ml-dsa = { version = "0.1", default-features = false, features = ["alloc"] }
+# ML-DSA-65 (FIPS 204), proved in Lean to never panic and to match the standard;
+# no_std, no alloc, no unsafe.
+ml-dsa-lean = "0.2.1"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 bip39 = "3"
 hmac = "0.13"

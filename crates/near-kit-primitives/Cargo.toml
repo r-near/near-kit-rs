@@ -39,7 +39,7 @@ base64.workspace = true
 ed25519-dalek.workspace = true
 sha2.workspace = true
 sha3.workspace = true
-ml-dsa.workspace = true
+ml-dsa-lean.workspace = true
 getrandom.workspace = true
 bip39 = { workspace = true, optional = true }
 hmac = { workspace = true, optional = true }

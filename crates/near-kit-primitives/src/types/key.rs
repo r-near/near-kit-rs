@@ -9,9 +9,6 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use ed25519_dalek::{Signer as _, SigningKey, VerifyingKey};
 use k256::elliptic_curve::Generate as _;
 use k256::elliptic_curve::sec1::ToSec1Point;
-// `Signer` comes from `ed25519_dalek` above: the same `signature` 3 trait.
-use ml_dsa::MlDsa65;
-use ml_dsa::signature::Verifier as _;
 use serde_with::{DeserializeFromStr, SerializeDisplay};
 
 use super::csprng::{fill_random, os_csprng};
@@ -569,10 +566,6 @@ enum SecretKeyRepr {
     MlDsa65Expanded(Box<[u8; ML_DSA_65_SECRET_KEY_LENGTH]>),
 }
 
-/// Bytes `128..1536` of an ML-DSA-65 expanded key hold s1 and s2: after ρ (32),
-/// K (32) and tr (64) come 5 + 6 polynomials of 256 four-bit coefficients.
-const ML_DSA_65_S1_S2: core::ops::Range<usize> = 128..128 + (5 + 6) * 128;
-
 /// A NEAR secret key.
 ///
 /// ML-DSA-65 keys are normally held as the canonical 32-byte FIPS-204 seed
@@ -665,61 +658,27 @@ impl SecretKey {
     pub fn to_ml_dsa65_expanded_bytes(&self) -> Option<Box<[u8; ML_DSA_65_SECRET_KEY_LENGTH]>> {
         match &self.0 {
             SecretKeyRepr::MlDsa65Expanded(bytes) => Some(bytes.clone()),
-            SecretKeyRepr::MlDsa65(_) => {
-                // `to_expanded` is deprecated upstream in favor of seed keygen,
-                // but the expanded encoding is what nearcore interoperates on.
-                #[allow(deprecated)]
-                let enc = self.ml_dsa65_key().to_expanded();
-                Some(Box::new(enc.into()))
-            }
+            SecretKeyRepr::MlDsa65(seed) => Some(Box::new(ml_dsa_lean::api::keygen_65(seed).1)),
             SecretKeyRepr::Ed25519(_) | SecretKeyRepr::Secp256k1(_) => None,
         }
     }
 
-    /// The ML-DSA-65 signing key, from the seed or the expanded encoding.
-    ///
-    /// Panics for Ed25519 and Secp256k1 keys; callers match on the repr first.
-    fn ml_dsa65_key(&self) -> ml_dsa::ExpandedSigningKey<MlDsa65> {
-        match &self.0 {
-            SecretKeyRepr::MlDsa65(seed) => {
-                ml_dsa::ExpandedSigningKey::<MlDsa65>::from_seed(&(**seed).into())
-            }
-            // `from_expanded` is deprecated upstream in favor of seeds, but
-            // nearcore-based tooling only exports the expanded encoding. It
-            // panics on out-of-range s1/s2 coefficients, which
-            // `ml_dsa65_from_expanded` rejects first.
-            #[allow(deprecated)]
-            SecretKeyRepr::MlDsa65Expanded(bytes) => {
-                ml_dsa::ExpandedSigningKey::<MlDsa65>::from_expanded((&**bytes).into())
-            }
-            SecretKeyRepr::Ed25519(_) | SecretKeyRepr::Secp256k1(_) => {
-                unreachable!("not an ML-DSA-65 key")
-            }
-        }
-    }
-
     /// Build an ML-DSA-65 key from a 4032-byte expanded encoding, rejecting
-    /// encodings that would panic or don't form a consistent key.
+    /// encodings whose parts don't form one key.
     fn ml_dsa65_from_expanded(
         bytes: Box<[u8; ML_DSA_65_SECRET_KEY_LENGTH]>,
     ) -> Result<Self, ParseKeyError> {
-        // s1 and s2 coefficients are stored as η − c with η = 4, so every
-        // four-bit value must be at most 8.
-        if bytes[ML_DSA_65_S1_S2]
-            .iter()
-            .any(|byte| byte & 0x0F > 8 || byte >> 4 > 8)
-        {
+        // s1 and s2 must lie in [−η, η]; FIPS 204 leaves signing undefined
+        // otherwise.
+        if !ml_dsa_lean::api::sk_is_well_formed_65(&bytes) {
             return Err(ParseKeyError::InvalidFormat);
         }
-        let key = Self(SecretKeyRepr::MlDsa65Expanded(bytes));
-        // The signer hashes the message with the stored tr; the verifier with
-        // H(public key derived from ρ, s1, s2). They agree only if the parts
-        // belong together.
-        let probe = b"near-kit ml-dsa-65 expanded key check";
-        if !key.sign(probe).verify(probe, &key.public_key()) {
+        // Recomputes t0 and tr from (ρ, s1, s2) and compares them with the
+        // stored ones.
+        if ml_dsa_lean::api::pk_from_sk_65(&bytes).is_none() {
             return Err(ParseKeyError::KeyPairMismatch);
         }
-        Ok(key)
+        Ok(Self(SecretKeyRepr::MlDsa65Expanded(bytes)))
     }
 
     /// Derive the public key.
@@ -740,9 +699,13 @@ impl SecretKey {
                         .expect("65-byte point"),
                 )
             }
-            SecretKeyRepr::MlDsa65(_) | SecretKeyRepr::MlDsa65Expanded(_) => PublicKey::MlDsa65(
-                Box::new(self.ml_dsa65_key().verifying_key().encode().into()),
-            ),
+            SecretKeyRepr::MlDsa65(seed) => {
+                PublicKey::MlDsa65(Box::new(ml_dsa_lean::api::keygen_65(seed).0))
+            }
+            SecretKeyRepr::MlDsa65Expanded(bytes) => PublicKey::MlDsa65(Box::new(
+                ml_dsa_lean::api::pk_from_sk_65(bytes)
+                    .expect("expanded ML-DSA-65 keys are checked when parsed"),
+            )),
         }
     }
 
@@ -752,6 +715,12 @@ impl SecretKey {
     /// in `near_crypto::SecretKey::sign`:
     ///
     /// - Ed25519 and ML-DSA-65 sign `message` as-is (any length).
+    ///
+    /// Ed25519 signatures are deterministic (RFC 8032) and Secp256k1 nonces
+    /// are derived per RFC 6979, as in nearcore. ML-DSA-65 signs in FIPS 204's
+    /// hedged mode, with 32 fresh bytes from the OS CSPRNG per signature, so
+    /// two signatures of one message differ (both verify).
+    ///
     /// - Secp256k1 treats `message` as an already-computed 32-byte digest and
     ///   signs it directly, without hashing it again. Every NEAR signing
     ///   payload (transaction hash, NEP-366/461 delegate-action hash, NEP-413
@@ -788,11 +757,18 @@ impl SecretKey {
                 Signature::Secp256k1(sig_bytes)
             }
             SecretKeyRepr::MlDsa65(_) | SecretKeyRepr::MlDsa65Expanded(_) => {
-                // FIPS-204 ML-DSA.Sign with empty context. The `ml-dsa` crate's
-                // `Signer` is the deterministic variant; nearcore verifies with a
-                // FIPS-204 verifier, which accepts any conformant signature.
-                let sig: ml_dsa::Signature<MlDsa65> = self.ml_dsa65_key().sign(message);
-                Signature::MlDsa65(Box::new(sig.encode().into()))
+                let sk = self.to_ml_dsa65_expanded_bytes().expect("an ML-DSA-65 key");
+                // FIPS-204 ML-DSA.Sign with empty context, hedged: 32 fresh
+                // bytes from the OS CSPRNG per signature (the standard's
+                // default; the deterministic variant would use zeros).
+                // `None` only for a context over 255 bytes or an exhausted
+                // rejection-sampling budget, which a well-formed key doesn't
+                // reach.
+                let mut rnd = [0u8; 32];
+                fill_random(&mut rnd);
+                let sig = ml_dsa_lean::api::sign_65(&sk, message, &[], &rnd)
+                    .expect("ML-DSA-65 signing with an empty context");
+                Signature::MlDsa65(Box::new(sig))
             }
         }
     }
@@ -1070,12 +1046,7 @@ impl Signature {
                     return false;
                 };
                 // FIPS-204 ML-DSA.Verify with empty context.
-                let verifying_key = ml_dsa::VerifyingKey::<MlDsa65>::decode(pk_bytes.into());
-                let Some(signature) = ml_dsa::Signature::<MlDsa65>::decode((&**sig_bytes).into())
-                else {
-                    return false;
-                };
-                verifying_key.verify(message, &signature).is_ok()
+                ml_dsa_lean::api::verify_65(pk_bytes, message, &[], sig_bytes)
             }
         }
     }
@@ -1771,11 +1742,12 @@ mod tests {
             NEAR_CRYPTO_ML_DSA_65_SEED_3_PUBLIC_SHA256
         );
 
-        // Same key material and a deterministic signer: identical signatures.
+        // Same key material: each key's signatures verify under the other's
+        // public key.
         let message = b"expanded import";
         let signature = loaded.sign(message);
-        assert_eq!(signature, seed_key.sign(message));
         assert!(signature.verify(message, &seed_key.public_key()));
+        assert!(seed_key.sign(message).verify(message, &loaded.public_key()));
 
         // There is no seed to recover, so the key keeps the expanded form.
         assert_eq!(loaded.as_bytes(), expanded.as_slice());
@@ -1812,6 +1784,10 @@ mod tests {
         let mut bad_tr = good.to_vec();
         bad_tr[64] ^= 1;
         mismatched.push(bad_tr);
+        // Corrupted t0 (after ρ, K, tr, s1 and s2, at byte 1536).
+        let mut bad_t0 = good.to_vec();
+        bad_t0[1536 + 10] ^= 1;
+        mismatched.push(bad_t0);
         // One s1 coefficient changed, still in range.
         let mut bad_s1 = good.to_vec();
         let low = bad_s1[128] & 0x0F;
@@ -1827,7 +1803,7 @@ mod tests {
 
         // Malformed encodings.
         let mut cases: Vec<Vec<u8>> = vec![
-            // s1/s2 coefficients out of range: the upstream decoder asserts on these.
+            // s1/s2 coefficients out of range.
             vec![0xFF; ML_DSA_65_SECRET_KEY_LENGTH],
         ];
         // One s1 coefficient out of range.
@@ -1854,6 +1830,20 @@ mod tests {
                 "malformed expanded key accepted"
             );
         }
+    }
+
+    #[test]
+    fn test_ml_dsa65_signing_is_hedged() {
+        let key = SecretKey::ml_dsa65_from_seed([9u8; ML_DSA_65_SEED_LENGTH]);
+        let message = b"hedged";
+        let (a, b) = (key.sign(message), key.sign(message));
+        assert_ne!(
+            a, b,
+            "two signatures of one message drew the same randomness"
+        );
+        assert!(a.verify(message, &key.public_key()));
+        assert!(b.verify(message, &key.public_key()));
+        assert!(!a.verify(b"other", &key.public_key()));
     }
 
     #[test]
