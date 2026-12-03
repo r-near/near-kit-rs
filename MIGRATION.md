@@ -188,6 +188,8 @@ same thing, or no users, are gone.
 | `Err(Error::DecodeDelegate(e))` | `Err(Error::Decode(e))`, for a delegate action as for a transaction |
 | Matching `e.to_string()` on `"Failed to deserialize signed transaction: "` or `"base64 decode error: "` | `"Invalid borsh: "`, `"Invalid base64: "`; better, match the variant |
 | `KeyStoreError`, `Error::KeyStore(_)` without the `keyring` feature | Only `read_keyring` returned them, so they exist with `keyring` only; drop the match arm, or enable `keyring` |
+| `near_kit_sandbox::patch_state(&rpc, records)` | `sandbox.patch_state(records)` on a `Sandbox`; for a node you started yourself, `rpc.request::<_, serde_json::Value>("sandbox_patch_state", serde_json::json!({ "records": records })).await?`, sent twice as near-kit-sandbox does. It fails with an `RpcError` |
+| `near_kit_sandbox::fast_forward(&rpc, n)` | `sandbox.fast_forward(n)` on a `Sandbox`; for a node you started yourself, `rpc.request::<_, serde_json::Value>("sandbox_fast_forward", serde_json::json!({ "delta_height": n })).await?`, which is never retried |
 
 # Upgrading from near-kit 0.33 to 0.34
 
