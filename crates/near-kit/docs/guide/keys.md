@@ -209,6 +209,22 @@ let alice = Near::testnet()
 A missing keyring service, a missing entry, an entry in an unknown format
 or an entry holding a different key is `Error::KeyStore`.
 
+[`read_keyring`](crate::signer::read_keyring) reads the same entry and
+returns the whole [`KeyringCredential`](crate::signer::KeyringCredential)
+(the secret key, and the seed phrase and HD path when near-cli-rs stored
+them), for exporting a key:
+
+```rust,no_run
+use near_kit::signer::{self, PublicKey};
+use near_kit::*;
+
+# fn example(public_key: PublicKey) -> Result<(), Error> {
+let stored = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
+println!("{}", stored.secret_key);
+# Ok(())
+# }
+```
+
 ### From a seed phrase
 
 With the `mnemonic` feature,

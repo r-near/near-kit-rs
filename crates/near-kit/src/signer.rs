@@ -3,7 +3,9 @@
 //! Keys, [`Signer`], [`InMemorySigner`], and [`RotatingSigner`] are re-exported
 //! from `near-kit-primitives`. [`from_env`], `from_credentials` (feature
 //! `file-signer`), and `from_keyring` (feature `keyring`) load a key once
-//! from the environment or the OS into an [`InMemorySigner`].
+//! from the environment or the OS into an [`InMemorySigner`];
+//! `read_keyring` returns a whole keyring entry, seed phrase included, for
+//! exporting a key.
 //!
 //! # Example
 //!
@@ -41,6 +43,6 @@ pub use near_kit_primitives::signer::{
 pub use near_kit_primitives::signer::{KeyType, PublicKey, PublicKeyHandle, SecretKey, Signature};
 
 #[cfg(feature = "keyring")]
-pub use crate::client::from_keyring;
+pub use crate::client::{KeyringCredential, from_keyring, read_keyring};
 #[cfg(feature = "file-signer")]
 pub use crate::client::{from_credentials, from_credentials_file};

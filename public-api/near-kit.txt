@@ -483,11 +483,20 @@ impl core::fmt::Debug for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for near_kit::signer::KeyStoreError
 pub fn near_kit::signer::KeyStoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct near_kit::signer::KeyringCredential
+pub near_kit::signer::KeyringCredential::hd_path: core::option::Option<alloc::string::String>
+pub near_kit::signer::KeyringCredential::secret_key: near_kit_primitives::types::key::SecretKey
+pub near_kit::signer::KeyringCredential::seed_phrase: core::option::Option<alloc::string::String>
+impl core::clone::Clone for near_kit::signer::KeyringCredential
+pub fn near_kit::signer::KeyringCredential::clone(&self) -> near_kit::signer::KeyringCredential
+impl core::fmt::Debug for near_kit::signer::KeyringCredential
+pub fn near_kit::signer::KeyringCredential::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn near_kit::signer::from_credentials(&str, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_credentials_file(impl core::convert::AsRef<std::path::Path>, impl core::convert::Into<near_account_id::account_id::AccountId>) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_env() -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_env_vars(&str, &str) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
 pub fn near_kit::signer::from_keyring(&str, impl core::convert::Into<near_account_id::account_id::AccountId>, &near_kit_primitives::types::key::PublicKey) -> core::result::Result<near_kit_primitives::types::signer::InMemorySigner, near_kit::Error>
+pub fn near_kit::signer::read_keyring(&str, &near_account_id::account_id::AccountId, &near_kit_primitives::types::key::PublicKey) -> core::result::Result<near_kit::signer::KeyringCredential, near_kit::Error>
 pub mod near_kit::standards
 pub mod near_kit::standards::nep413
 pub use near_kit::standards::nep413::AuthPayload

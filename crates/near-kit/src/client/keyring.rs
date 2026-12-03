@@ -1,7 +1,42 @@
-//! Load an [`InMemorySigner`] from the system keyring, where `near-cli-rs` stores keys.
+//! Keys in the system keyring, where `near-cli-rs` stores them: load an
+//! [`InMemorySigner`], or read the whole stored credential.
+
+use std::fmt;
 
 use crate::error::{Error, KeyStoreError};
 use crate::types::{AccountId, InMemorySigner, PublicKey, SecretKey};
+
+/// A key as `near-cli-rs` stores it in the system keyring: the secret key,
+/// and the seed phrase and HD path it was derived from, when it was.
+///
+/// [`read_keyring`] returns one, for exporting a key. `Debug` doesn't print
+/// the secret key or the seed phrase. Requires the opt-in `keyring`
+/// feature.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct KeyringCredential {
+    /// The secret key.
+    pub secret_key: SecretKey,
+    /// The BIP-39 seed phrase the key was derived from (near-cli-rs's
+    /// `master_seed_phrase`), if it was.
+    pub seed_phrase: Option<String>,
+    /// The HD path the key was derived at (near-cli-rs's
+    /// `seed_phrase_hd_path`), such as `m/44'/397'/0'`.
+    pub hd_path: Option<String>,
+}
+
+impl fmt::Debug for KeyringCredential {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyringCredential")
+            .field("public_key", &self.secret_key.public_key())
+            .field(
+                "seed_phrase",
+                &self.seed_phrase.as_ref().map(|_| "<redacted>"),
+            )
+            .field("hd_path", &self.hd_path)
+            .finish()
+    }
+}
 
 /// Load the key `public_key` of `account_id` on `network` from the system
 /// keyring, where `near-cli-rs` stores it.
@@ -11,7 +46,9 @@ use crate::types::{AccountId, InMemorySigner, PublicKey, SecretKey};
 /// near-cli-rs 0.31+ uses the key's `ml-dsa-65-hash:` handle instead; both
 /// are tried, the handle first), so unlike
 /// [`from_credentials`](crate::signer::from_credentials) this needs the
-/// public key. Requires the opt-in `keyring` feature.
+/// public key. Requires the opt-in `keyring` feature. [`read_keyring`]
+/// reads the same entry and returns the whole credential instead, secret
+/// key and seed phrase included.
 ///
 /// To import a key into the keyring with `near-cli-rs`:
 ///
@@ -52,7 +89,40 @@ pub fn from_keyring(
     public_key: &PublicKey,
 ) -> Result<InMemorySigner, Error> {
     let account_id: AccountId = account_id.into();
+    let credential = read_keyring(network, &account_id, public_key)?;
+    Ok(InMemorySigner::new(account_id, credential.secret_key))
+}
 
+/// Read the credential of `account_id`'s key `public_key` on `network` from
+/// the system keyring: the secret key, and the seed phrase and HD path when
+/// `near-cli-rs` stored them. For exporting a key; to sign, use
+/// [`from_keyring`]. Requires the opt-in `keyring` feature.
+///
+/// # Example
+///
+/// ```rust,no_run
+/// use near_kit::account;
+/// use near_kit::signer::{self, PublicKey};
+///
+/// # fn example() -> Result<(), near_kit::Error> {
+/// let public_key: PublicKey = "ed25519:6fWy...".parse()?;
+/// let credential = signer::read_keyring("testnet", &account!("alice.testnet"), &public_key)?;
+/// println!("{}", credential.secret_key);
+/// if let Some(phrase) = &credential.seed_phrase {
+///     println!("{phrase} at {}", credential.hd_path.as_deref().unwrap_or("?"));
+/// }
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # Errors
+///
+/// As [`from_keyring`].
+pub fn read_keyring(
+    network: &str,
+    account_id: &AccountId,
+    public_key: &PublicKey,
+) -> Result<KeyringCredential, Error> {
     // near-cli-rs entry format. Service: "near-{network}-{account_id}",
     // username: "{account_id}:{key id}". The key id is the full public key,
     // except that near-cli-rs 0.31+ names ML-DSA-65 entries after the
@@ -92,24 +162,23 @@ pub fn from_keyring(
     let password =
         password.ok_or_else(|| Error::KeyStore(KeyStoreError::KeyNotFound(account_id.clone())))?;
 
-    let secret_key = parse_keyring_credential(&password, &account_id)?;
-    if &secret_key.public_key() != public_key {
+    let credential = parse_keyring_credential(&password, account_id)?;
+    let stored = credential.secret_key.public_key();
+    if &stored != public_key {
         return Err(Error::KeyStore(KeyStoreError::InvalidFormat(format!(
             "Public key mismatch: stored key has {}, but requested {}",
-            secret_key.public_key(),
-            public_key
+            stored, public_key
         ))));
     }
-
-    Ok(InMemorySigner::new(account_id, secret_key))
+    Ok(credential)
 }
 
-/// Parse the `private_key` of a near-cli-rs keyring credential (the other
-/// fields vary by how the key was imported and are ignored).
+/// Parse a near-cli-rs keyring credential: `private_key`, and the seed
+/// phrase fields when present (other fields are ignored).
 fn parse_keyring_credential(
     json_str: &str,
     account_id: &AccountId,
-) -> Result<SecretKey, KeyStoreError> {
+) -> Result<KeyringCredential, KeyStoreError> {
     let value: serde_json::Value = serde_json::from_str(json_str).map_err(|e| {
         KeyStoreError::InvalidFormat(format!(
             "Invalid JSON in keyring credential for {account_id}: {e}"
@@ -120,7 +189,12 @@ fn parse_keyring_credential(
             "Missing 'private_key' field in keyring credential for {account_id}"
         ))
     })?;
-    Ok(private_key.parse()?)
+    let text = |field: &str| value[field].as_str().map(str::to_owned);
+    Ok(KeyringCredential {
+        secret_key: private_key.parse()?,
+        seed_phrase: text("master_seed_phrase"),
+        hd_path: text("seed_phrase_hd_path"),
+    })
 }
 
 #[cfg(test)]
@@ -144,8 +218,8 @@ mod tests {
         }"#;
         let account_id: AccountId = "alice.testnet".parse().unwrap();
         for json in [full, simple] {
-            let secret_key = parse_keyring_credential(json, &account_id).unwrap();
-            assert!(secret_key.to_string().starts_with("ed25519:"));
+            let credential = parse_keyring_credential(json, &account_id).unwrap();
+            assert!(credential.secret_key.to_string().starts_with("ed25519:"));
         }
     }
 
@@ -406,5 +480,68 @@ mod tests {
 
         let error = from_keyring("kitnet-mismatch", account_id, &public_key).unwrap_err();
         assert!(error.to_string().contains("Public key mismatch"), "{error}");
+    }
+
+    #[test]
+    fn read_keyring_returns_the_seed_phrase_and_hd_path() {
+        // The entry near-cli-rs writes for a key imported from a seed phrase.
+        let account_id: AccountId = "erin.testnet".parse().unwrap();
+        let secret_key = SecretKey::ed25519_from_bytes([21; 32]);
+        let public_key = secret_key.public_key();
+        let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let implicit: String = public_key
+            .as_ed25519_bytes()
+            .unwrap()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        memory_store::put(
+            "near-kitnet-seed-erin.testnet",
+            &format!("{account_id}:{public_key}"),
+            &serde_json::json!({
+                "seed_phrase_hd_path": "m/44'/397'/0'",
+                "master_seed_phrase": phrase,
+                "implicit_account_id": implicit,
+                "public_key": public_key.to_string(),
+                "private_key": secret_key.to_string(),
+            })
+            .to_string(),
+        );
+
+        let credential = read_keyring("kitnet-seed", &account_id, &public_key).unwrap();
+        assert_eq!(credential.secret_key.to_string(), secret_key.to_string());
+        assert_eq!(credential.seed_phrase.as_deref(), Some(phrase));
+        assert_eq!(credential.hd_path.as_deref(), Some("m/44'/397'/0'"));
+        assert!(
+            !format!("{credential:?}").contains("abandon"),
+            "Debug hides the phrase"
+        );
+        assert!(
+            !format!("{credential:?}").contains(&secret_key.to_string()),
+            "Debug hides the secret key"
+        );
+    }
+
+    #[test]
+    fn read_keyring_without_a_seed_phrase() {
+        let account_id: AccountId = "frank.testnet".parse().unwrap();
+        let secret_key = SecretKey::ml_dsa65_from_seed([22; 32]);
+        let public_key = secret_key.public_key();
+        memory_store::put(
+            "near-kitnet-plain-frank.testnet",
+            &format!("{account_id}:{}", public_key.to_ml_dsa65_hash().unwrap()),
+            &credential_json(&expanded_ml_dsa65_string(&secret_key), &public_key),
+        );
+
+        let credential = read_keyring("kitnet-plain", &account_id, &public_key).unwrap();
+        assert_eq!(credential.secret_key.public_key(), public_key);
+        assert_eq!(credential.seed_phrase, None);
+        assert_eq!(credential.hd_path, None);
+
+        let other = SecretKey::ed25519_from_bytes([23; 32]).public_key();
+        assert!(matches!(
+            read_keyring("kitnet-plain", &account_id, &other),
+            Err(Error::KeyStore(KeyStoreError::KeyNotFound(_)))
+        ));
     }
 }

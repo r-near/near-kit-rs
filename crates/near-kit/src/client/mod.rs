@@ -61,4 +61,4 @@ pub use transport::ReqwestTransport;
 pub use transport::WasiHttpTransport;
 
 #[cfg(feature = "keyring")]
-pub use keyring::from_keyring;
+pub use keyring::{KeyringCredential, from_keyring, read_keyring};
