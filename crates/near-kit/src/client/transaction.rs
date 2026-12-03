@@ -8,9 +8,9 @@ use crate::trace::{self, Instrument};
 
 use crate::error::{Error, RpcError};
 use crate::types::{
-    AccountId, Action, BlockReference, ChainId, CryptoHash, DelegateAction, Finality,
-    NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction, SignedTransactionV1,
-    Transaction, VersionedDelegateActionPayload, WaitLevel,
+    AccessKeyPermissionView, AccountId, Action, BlockReference, ChainId, CryptoHash,
+    DelegateAction, Finality, NonDelegateAction, PublicKey, SignedDelegateAction,
+    SignedTransaction, SignedTransactionV1, Transaction, VersionedDelegateActionPayload, WaitLevel,
 };
 
 use super::near::Near;
@@ -524,6 +524,19 @@ impl PreparedTransaction {
                         BlockReference::Finality(Finality::Optimistic),
                     )
                     .await?;
+                // nearcore fails a delegate action signed with a gas key
+                // (`DelegateActionRequiresNonGasKey`), and only after the
+                // relayer has paid for its transaction.
+                if matches!(
+                    access_key.permission,
+                    AccessKeyPermissionView::GasKeyFullAccess { .. }
+                        | AccessKeyPermissionView::GasKeyFunctionCall { .. }
+                ) {
+                    return Err(Error::Validation(format!(
+                        "{public_key} is a gas key, and gas keys can't sign delegate actions; \
+                         sign with a full-access or function-call key"
+                    )));
+                }
                 nonce_manager().next(
                     &self.chain().await?,
                     &sender_id,
@@ -2120,6 +2133,67 @@ mod tests {
         assert_eq!(response.transaction_hash, signed.get_hash());
         assert_eq!(response.sender_id, account!("alice.testnet"));
         assert_eq!(transport.sent.lock().unwrap()[..], [signed.to_base64()]);
+    }
+
+    #[tokio::test]
+    async fn sign_delegate_refuses_a_gas_key_before_signing() {
+        /// A node whose only access key is a gas key with `permission`.
+        struct GasKeyNode(serde_json::Value);
+        impl RpcTransport for GasKeyNode {
+            fn post_json(
+                &self,
+                _url: &str,
+                body: Vec<u8>,
+            ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
+                let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let body = match request["method"].as_str().unwrap() {
+                    "EXPERIMENTAL_view_access_key" => rpc_result(serde_json::json!({
+                        "nonce": 5,
+                        "permission": self.0,
+                        "block_height": 100,
+                        "block_hash": "11111111111111111111111111111111",
+                    })),
+                    other => panic!("unexpected RPC method {other}"),
+                };
+                Box::pin(async move { Ok(TransportResponse::new(200, body)) })
+            }
+        }
+
+        let permissions = [
+            serde_json::json!({ "GasKeyFullAccess": { "balance": "5", "num_nonces": 2 } }),
+            serde_json::json!({ "GasKeyFunctionCall": {
+                "balance": "0", "num_nonces": 4, "allowance": null,
+                "receiver_id": "bob.testnet", "method_names": []
+            } }),
+        ];
+        for permission in permissions {
+            let secret = SecretKey::generate_ed25519();
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let signer = BackendSigner {
+                account_id: account!("alice.testnet"),
+                key: SigningKey::from_backend(
+                    secret.public_key(),
+                    PayloadRecorder {
+                        secret: secret.clone(),
+                        seen: seen.clone(),
+                    },
+                ),
+            };
+            let alice = crate::Near::custom("http://gas-key-delegate.invalid", "gas-key-delegate")
+                .transport(GasKeyNode(permission.clone()))
+                .build()
+                .with_signer(signer);
+
+            let error = alice
+                .sign_delegate(account!("bob.testnet"), transfer(), delegate_options())
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&error, Error::Validation(message) if message.contains("gas key")),
+                "{permission}: {error:?}"
+            );
+            assert!(seen.lock().unwrap().is_empty(), "{permission}: signed");
+        }
     }
 
     fn delegate_options() -> DelegateOptions {

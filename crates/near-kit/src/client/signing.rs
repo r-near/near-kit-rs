@@ -526,7 +526,10 @@ impl<W: WaitLevel> SigningNear<W> {
     /// # Errors
     ///
     /// [`Error::Validation`] if `actions` is empty or contains a
-    /// delegate action, otherwise RPC and signing errors.
+    /// delegate action, or if the signer's key is a gas key (nearcore
+    /// rejects a delegate action a gas key signs), otherwise RPC and signing
+    /// errors. The key is read for its nonce, so with an explicit
+    /// [`DelegateOptions::nonce`] it isn't read and a gas key isn't caught.
     pub async fn sign_delegate(
         &self,
         receiver_id: impl Into<AccountId>,
