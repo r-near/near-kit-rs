@@ -65,8 +65,6 @@ pub(crate) const NEP413_TAG: u32 = (1 << 31) + 413;
 /// The usual maximum age of a nonce from [`generate_nonce()`]: 5 minutes.
 pub const DEFAULT_MAX_AGE: Duration = Duration::from_secs(5 * 60);
 
-/// How far in the future a nonce's timestamp may be, for a client clock that
-/// runs fast.
 const MAX_CLOCK_SKEW: Duration = Duration::from_secs(30);
 
 /// Parameters for signing a NEP-413 message.
@@ -179,11 +177,8 @@ fn nonce_timestamp(nonce: &[u8; 32]) -> u64 {
     u64::from_be_bytes(timestamp)
 }
 
-/// Whether a nonce's timestamp is at most `max_age` old and at most
-/// [`MAX_CLOCK_SKEW`] ahead of `now_ms`.
 fn nonce_is_fresh(nonce: &[u8; 32], max_age: Duration, now_ms: u64) -> bool {
     let timestamp_ms = nonce_timestamp(nonce);
-    // The nonce comes from the request: compare without overflowing.
     let latest_ms = u128::from(now_ms) + MAX_CLOCK_SKEW.as_millis();
     let age_ms = now_ms.saturating_sub(timestamp_ms);
     u128::from(timestamp_ms) <= latest_ms && u128::from(age_ms) <= max_age.as_millis()
@@ -266,7 +261,6 @@ where
 
     let s: String = String::deserialize(deserializer)?;
 
-    // Base64 and base58 never contain ':', so a colon means a key-type prefix.
     if s.contains(':') {
         return s
             .parse::<Signature>()
@@ -290,7 +284,6 @@ where
     ))
 }
 
-/// Build a signature from raw bytes, choosing the key type by length.
 fn signature_from_unprefixed_bytes(bytes: &[u8]) -> Option<Signature> {
     use crate::types::key::ML_DSA_65_SIGNATURE_LENGTH;
 
@@ -329,7 +322,6 @@ mod tests {
         }
     }
 
-    /// A nonce in `generate_nonce`'s layout, timestamped `offset_ms` from now.
     fn nonce_at(offset_ms: i64) -> [u8; 32] {
         let mut nonce = generate_nonce();
         let timestamp = clock_millis().saturating_add_signed(offset_ms);
@@ -337,8 +329,6 @@ mod tests {
         nonce
     }
 
-    /// Whether a signature over a nonce timestamped `offset_ms` from now
-    /// verifies with `max_age`.
     fn verifies_at(offset_ms: i64, max_age: Duration) -> bool {
         let secret = SecretKey::generate_ed25519();
         let params = params_with_nonce(nonce_at(offset_ms));
@@ -388,7 +378,6 @@ mod tests {
         assert!(!nonce_is_fresh(&at(now + 30_001), DEFAULT_MAX_AGE, now));
         assert!(nonce_is_fresh(&at(now - 300_000), DEFAULT_MAX_AGE, now));
         assert!(!nonce_is_fresh(&at(now - 300_001), DEFAULT_MAX_AGE, now));
-        // Extreme values from a request neither overflow nor pass.
         assert!(!nonce_is_fresh(&at(u64::MAX), Duration::MAX, now));
         assert!(nonce_is_fresh(
             &at(u64::MAX),
@@ -401,7 +390,6 @@ mod tests {
 
     #[test]
     fn duration_max_skips_the_nonce() {
-        // Random bytes: as a timestamp, far from now.
         let secret = SecretKey::generate_ed25519();
         let mut nonce = [0; 32];
         super::super::csprng::fill_random(&mut nonce);
@@ -414,7 +402,6 @@ mod tests {
 
     #[test]
     fn without_a_clock_only_duration_max_passes() {
-        // `wasm32-unknown-unknown` without `js`: `now_millis()` is `None`.
         let now: u64 = 1_000_000;
         let mut nonce = [0; 32];
         nonce[..8].copy_from_slice(&now.to_be_bytes());
@@ -427,8 +414,6 @@ mod tests {
 
     #[test]
     fn a_zero_max_age_rejects_every_signature() {
-        // `Duration::default()`, which an old `Default::default()` argument
-        // now produces: fail closed rather than skip expiry.
         assert!(!verifies_at(0, Duration::default()));
         assert!(verifies_at(0, DEFAULT_MAX_AGE));
     }
@@ -508,7 +493,6 @@ mod tests {
         }
     }
 
-    /// One key of each type, with a signed message for fixed params.
     fn signed_by_every_key_type() -> Vec<(SignedMessage, SignMessageParams)> {
         let params = SignMessageParams {
             message: "Login".to_string(),
@@ -580,8 +564,6 @@ mod tests {
 
     #[test]
     fn signature_of_unknown_length_is_rejected() {
-        // 0xFF bytes base64-encode to '/', which is not base58, so neither
-        // encoding can be misread as the other.
         for bytes in [vec![0xFF; 63], vec![0xFF; 66], vec![0xFF; 3308]] {
             for encoded in [
                 BASE64_STANDARD.encode(&bytes),

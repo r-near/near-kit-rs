@@ -283,8 +283,6 @@ pub struct View<'a, C, T> {
     backend: C,
     contract_id: AccountId,
     method: String,
-    // Arguments are encoded when the view is created, so borrowed argument
-    // types never end up inside the future.
     args: Result<Vec<u8>, CodecError>,
     block: BlockReference,
     decode: fn(&[u8]) -> Result<T, CodecError>,
@@ -532,7 +530,6 @@ impl<C> Call<'_, C> {
         self
     }
 
-    /// What `.await` does.
     async fn send(self) -> Result<C::Output, C::SendError>
     where
         C: TxSender,
@@ -784,8 +781,6 @@ macro_rules! forward {
 
 forward!(&T, Box<T>, Arc<T>);
 
-/// Constructors and encoders used by `#[contract]` expansions (and by
-/// near-kit's token clients). Not public API.
 pub(crate) mod expansion {
     use super::*;
 
@@ -890,18 +885,14 @@ mod tests {
     use crate::rpc::SendTxResponse;
     use crate::types::{CryptoHash, Finality, FunctionCallAction};
 
-    /// A view request as the backend saw it.
     type Seen = (AccountId, String, Vec<u8>, BlockReference);
 
-    /// Records the last view request and answers with fixed bytes.
     struct MockViewer {
         answer: Vec<u8>,
         seen: Mutex<Option<Seen>>,
     }
 
     impl MockViewer {
-        /// Shared, so a test can hand a clone to the view and still read
-        /// what the backend saw.
         fn new(answer: &[u8]) -> Arc<Self> {
             Arc::new(Self {
                 answer: answer.to_vec(),
@@ -936,13 +927,11 @@ mod tests {
         }
     }
 
-    /// Records sent transactions and returns how many actions it got.
     #[derive(Default)]
     struct MockSender {
         sent: Mutex<Vec<(AccountId, Vec<Action>)>>,
     }
 
-    /// A sender-specific output, which a `Call` hands back unchanged.
     #[derive(Debug, PartialEq)]
     struct ActionCount(usize);
 
@@ -1104,7 +1093,6 @@ mod tests {
 
     #[test]
     fn public_constructors_send_default_args_until_set() {
-        // JSON sends the empty object, as a `#[contract]` view does.
         let viewer = MockViewer::new(b"");
         let value: Option<u64> =
             run(View::json(viewer.clone(), contract(), String::from("get"))).unwrap();
@@ -1112,7 +1100,6 @@ mod tests {
         let (_, method, args, _) = viewer.seen.lock().unwrap().take().unwrap();
         assert_eq!((method.as_str(), args), ("get", b"{}".to_vec()));
 
-        // Borsh sends nothing, the encoding of `()`.
         let viewer = MockViewer::new(&borsh::to_vec(&9_u16).unwrap());
         let value: u16 = run(View::borsh(viewer.clone(), contract(), "get")).unwrap();
         assert_eq!(value, 9);
@@ -1195,7 +1182,6 @@ mod tests {
         );
         assert!(matches!(view.decode(b"nope"), Err(CodecError::Json(_))));
 
-        // JSON decoding reads empty bytes as `null`, as `.await` does.
         let optional = View::<_, Option<u64>>::json(viewer.clone(), contract(), "get");
         assert_eq!(optional.decode(b"").unwrap(), None);
         let borsh = View::<_, u32>::borsh(viewer.clone(), contract(), "get");
@@ -1217,7 +1203,6 @@ mod tests {
             run(View::<_, u64>::json(viewer.clone(), contract(), "fail").fetch_raw()).unwrap_err();
         assert!(matches!(&error, ContractError::Backend(e) if e == "backend down"));
 
-        // An undecodable result is not an error until it is decoded.
         let raw = run(View::<_, u64>::json(viewer, contract(), "get").fetch_raw()).unwrap();
         assert_eq!(raw.result, b"1");
     }
@@ -1272,7 +1257,6 @@ mod tests {
             deposit: NearToken::from_yoctonear(1),
         });
 
-        // Converting into the function call sends nothing.
         assert_eq!(FunctionCall::from(typed()).into_action().unwrap(), expected);
         assert!(sender.sent.lock().unwrap().is_empty());
 
@@ -1297,7 +1281,6 @@ mod tests {
 
     #[test]
     fn contract_error_is_an_error_for_display_only_backend_errors() {
-        /// Like `anyhow::Error`: `Debug + Display`, but not an `Error`.
         #[derive(Debug)]
         struct DisplayOnly;
 
@@ -1338,7 +1321,6 @@ mod tests {
         generic(MockViewer::new(b"1"), Arc::new(MockSender::default()));
     }
 
-    /// A `!Send` backend error doesn't make the view futures `!Send`.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     #[test]
     fn futures_are_send_with_a_non_send_view_error() {
@@ -1384,7 +1366,6 @@ mod tests {
         assert_eq!(recorded.len(), 1);
         assert_eq!(recorded[0].0, contract());
 
-        // An argument encoding error still surfaces as `Codec`.
         let failing = call(
             &sender,
             contract(),

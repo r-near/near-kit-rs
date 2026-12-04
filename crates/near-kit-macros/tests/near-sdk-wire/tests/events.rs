@@ -1,17 +1,9 @@
-//! A NEP-297 event built with near-kit's `events::Event` (the recipe in
-//! near-kit's testing guide), or with near-sdk-core alone through a
-//! hand-written `AsNep297Event`, logs the same line as near-sdk's
-//! `#[near(event_json)]` for the same enum, and near-kit parses near-sdk's
-//! line back to an equal value.
-
 use near_kit::events::{Event, RawEvent};
 use near_sdk::test_utils::get_logs;
 use near_sdk_core::events::{AsNep297Event, Nep297Event};
 use near_sdk_core::json_types::U128;
 use serde::{Deserialize, Serialize};
 
-/// The client side: a plain serde enum, with the NEP-297 standard and each
-/// variant's version written by hand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum ClientEvent {
@@ -38,8 +30,6 @@ impl AsNep297Event for ClientEvent {
 }
 
 impl ClientEvent {
-    /// The event as near-kit builds it: the standard and the variant's
-    /// version, with the enum as the payload.
     fn into_event(self) -> Event<Self> {
         let version = match self {
             Self::PublicKeyAdded { .. } => "0.4.3",
@@ -50,7 +40,6 @@ impl ClientEvent {
     }
 }
 
-/// The contract side: the same enum through near-sdk's derive.
 mod contract {
     use near_sdk::json_types::U128;
     use near_sdk::near;
@@ -71,7 +60,6 @@ mod contract {
 
 use contract::ContractEvent;
 
-/// The line `event.emit()` logs in a near-sdk contract.
 fn emitted(event: ContractEvent) -> String {
     near_sdk::testing_env!(near_sdk::test_utils::VMContextBuilder::new().build());
     event.emit();
@@ -101,8 +89,6 @@ fn a_struct_payload_loses_event_and_data() {
     );
 }
 
-/// Each variant on both sides: a struct variant, one with `U128` fields
-/// (including `u128::MAX`) and a unit variant.
 fn both_sides() -> Vec<(ClientEvent, ContractEvent)> {
     let key = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp";
     vec![
@@ -137,7 +123,6 @@ fn near_kit_event_logs_what_near_sdk_emits() {
         let to_event_log = near_sdk::AsNep297Event::to_nep297_event(&sdk).to_event_log();
         assert_eq!(expected.to_log(), to_event_log);
         assert_eq!(expected.to_log(), emitted(sdk));
-        // near-sdk-core's envelope on the client enum agrees too.
         assert_eq!(expected.to_log(), client.to_nep297_event().to_event_log());
     }
     assert_eq!(

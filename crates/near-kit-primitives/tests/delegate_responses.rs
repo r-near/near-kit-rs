@@ -47,7 +47,6 @@ fn relayed_transactions_resolve_at_final() {
     }
 }
 
-/// The inner actions of the single delegate action in `body`'s transaction.
 fn inner_actions(body: &str) -> Vec<Action> {
     let outcome: FinalExecutionOutcome = serde_json::from_str(body).unwrap();
     match &outcome.transaction.as_signed().unwrap().actions[..] {
@@ -131,8 +130,6 @@ fn relayed_transfer_inner_action() {
     );
 }
 
-/// `EXPERIMENTAL_tx_status` also returns the receipts, whose delegate action
-/// carries the same protocol-shaped inner actions.
 #[test]
 fn tx_status_receipt_delegate_inner_actions() {
     let outcome: FinalExecutionOutcome = serde_json::from_str(CREATE_ACCOUNT_TX_STATUS).unwrap();
@@ -162,7 +159,6 @@ fn tx_status_receipt_delegate_inner_actions() {
         ]
     );
 
-    // The view converts back into the signed protocol action.
     let action = DelegateAction::try_from(delegate.clone()).unwrap();
     assert_eq!(action.receiver_id.as_str(), "sub2.alice.sandbox");
     assert_eq!(action.actions.len(), 2);
@@ -172,8 +168,6 @@ fn decode_response(body: serde_json::Value) -> Result<RpcTransactionResponse, se
     serde_json::from_value(body)
 }
 
-/// An outcome that is present but does not decode is an error, never a
-/// response without an outcome.
 #[test]
 fn undecodable_outcome_is_an_error() {
     let mut body: serde_json::Value = serde_json::from_str(TRANSFER).unwrap();
@@ -205,9 +199,6 @@ fn response_without_outcome_has_none() {
     assert!(response.outcome.is_some());
 }
 
-/// A transaction rejected at apply time: nearcore stores an outcome whose
-/// status is `Failure(InvalidTxError)` and derives the top-level status from
-/// it, with no receipts.
 fn apply_time_rejection() -> serde_json::Value {
     let invalid = serde_json::json!({"Failure": {"InvalidTxError": {
         "InvalidNonce": {"ak_nonce": 28_000_000u64, "tx_nonce": 28_000_000u64}

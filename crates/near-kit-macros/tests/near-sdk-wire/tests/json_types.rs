@@ -1,7 +1,3 @@
-//! `near_kit::json_types` are `near_sdk::json_types`: the same Rust types,
-//! so a value from a struct written against near-sdk passes into near-kit
-//! code with no conversion. They also keep near-sdk's JSON and Borsh.
-
 use std::any::TypeId;
 
 use near_kit::json_types as kit;
@@ -21,8 +17,6 @@ fn json_types_are_near_sdks_types() {
     );
 }
 
-/// A type from a crate that a contract and a client both depend on,
-/// written with near-sdk's `json_types`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Deposits {
     pub amounts: Vec<sdk::U128>,
@@ -31,7 +25,6 @@ pub struct Deposits {
     pub memo: sdk::Base64VecU8,
 }
 
-/// The client side, written with near-kit's `json_types`.
 #[near_kit::contract]
 pub trait Vault {
     #[call]
@@ -57,7 +50,6 @@ fn values_pass_between_near_sdk_and_near_kit_with_no_conversion() {
         memo: sdk::Base64VecU8(vec![1, 2, 3]),
     };
 
-    // near-sdk values into near-kit parameters...
     let call = Vault::deposit_many(
         deposits.amounts.clone(),
         deposits.limit,
@@ -71,7 +63,6 @@ fn values_pass_between_near_sdk_and_near_kit_with_no_conversion() {
         br#"{"amounts":["10","340282366920938463463374607431768211445"],"limit":"5","deadline":"7","memo":"AQID"}"#
     );
 
-    // ...and near-kit values into the near-sdk struct.
     let sum: sdk::U128 = total(&deposits.amounts);
     assert_eq!(sum, sdk::U128(u128::MAX));
     let rebuilt = Deposits {

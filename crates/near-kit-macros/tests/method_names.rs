@@ -1,12 +1,9 @@
-//! The method name a generated client sends on the wire.
-
 use std::sync::{Arc, Mutex};
 
 use near_kit::protocol::{Action, FunctionCallAction};
 use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult};
 use near_kit::*;
 
-/// Methods named after Rust keywords, declared with raw identifiers.
 #[near_kit::contract]
 pub trait Keywords {
     fn r#type(&self) -> u64;
@@ -19,7 +16,6 @@ pub trait Keywords {
     fn r#match(&mut self, value: u64);
 }
 
-/// Records the method names a client sends.
 #[derive(Clone, Default)]
 struct Recorder {
     methods: Arc<Mutex<Vec<String>>>,

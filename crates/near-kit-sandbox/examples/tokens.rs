@@ -1,25 +1,3 @@
-//! Fungible (NEP-141) and non-fungible (NEP-171) tokens, on a local sandbox.
-//!
-//! `near_kit::standards` has clients for both standards. Get one with
-//! `contract::<FungibleToken>(id)` or `contract::<NonFungibleToken>(id)`: on a
-//! read-only `Near` it can only view, on a `SigningNear` it can also send.
-//!
-//! What it shows:
-//!
-//! - Fungible tokens: `metadata()` (and its `decimals`), `storage_balance_bounds`
-//!   and `storage_deposit` to register a receiver, `transfer`, `balance_of`.
-//! - Non-fungible tokens: minting through a plain `FunctionCall` (minting isn't
-//!   part of the standard), then `token`, `transfer` and `tokens_for_owner`.
-//!
-//! Token amounts are integers in the token's smallest unit; `decimals` says
-//! where the point goes when you display one.
-//!
-//! Run it (needs Docker; starts a fresh sandbox and stops it on exit):
-//!
-//! ```text
-//! cargo run -p near-kit-sandbox --example tokens --features integration-tests
-//! ```
-
 mod common;
 
 use common::create_account;
@@ -29,8 +7,6 @@ use near_kit::transaction::FunctionCall;
 use near_kit::{Gas, NearToken, SigningNear, account};
 use near_kit_sandbox::Sandbox;
 
-/// Deploy `wasm` to `contract` and call its `new` initializer, in one
-/// transaction.
 async fn deploy(
     contract: &SigningNear,
     wasm: &[u8],
@@ -49,7 +25,6 @@ async fn deploy(
     Ok(())
 }
 
-/// `amount` in the token's smallest unit, written with `decimals` places.
 fn display_amount(amount: u128, decimals: u8) -> String {
     let scale = 10u128.pow(decimals.into());
     let fraction = format!("{:0width$}", amount % scale, width = decimals.into());
@@ -70,7 +45,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let alice = create_account(&root, account!("alice.sandbox"), NearToken::from_near(10)).await?;
     let bob = create_account(&root, account!("bob.sandbox"), NearToken::from_near(10)).await?;
 
-    // --- Fungible token ---
     let ft_contract =
         create_account(&root, account!("ft.sandbox"), NearToken::from_near(10)).await?;
     deploy(
@@ -78,14 +52,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         include_bytes!("../tests/contracts/fungible_token.wasm"),
         serde_json::json!({
             "owner_id": alice.account_id(),
-            "total_supply": "1000000000", // 1,000.000000 with 6 decimals
+            "total_supply": "1000000000",
             "metadata": { "spec": "ft-1.0.0", "name": "Example Token", "symbol": "EXT", "decimals": 6 },
         }),
     )
     .await?;
 
-    // Alice's client sends as alice. Views read the final block; keep the
-    // metadata, since each call reads it again.
     let token = alice.contract::<FungibleToken>(account!("ft.sandbox"));
     let metadata = token.metadata().await?;
     let decimals = metadata.decimals;
@@ -105,7 +77,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("registered bob for {}", bounds.min);
     }
 
-    // 12.5 tokens: 12_500_000 in the smallest unit.
     token
         .transfer(
             account!("bob.sandbox"),
@@ -115,7 +86,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .result()?;
 
-    // A read-only client is enough for balances.
     let token_view = near.contract::<FungibleToken>(account!("ft.sandbox"));
     let alice_balance = token_view.balance_of(alice.account_id()).await?;
     let bob_balance = token_view.balance_of(bob.account_id()).await?;
@@ -130,7 +100,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         token_view.total_supply().await?
     );
 
-    // --- Non-fungible token ---
     let nft_contract =
         create_account(&root, account!("nft.sandbox"), NearToken::from_near(10)).await?;
     deploy(

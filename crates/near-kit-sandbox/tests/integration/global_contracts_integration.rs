@@ -1,9 +1,3 @@
-//! Integration tests for global contracts and all action types.
-//!
-//! These tests exercise the global contract actions (DeployGlobalContract, UseGlobalContract)
-//! and NEP-616 deterministic account creation, as well as all other action types
-//! built from `Action::*` constructors.
-
 use near_kit::protocol::Action;
 use near_kit::transaction::FunctionCall;
 use near_kit::*;
@@ -35,8 +29,6 @@ async fn wait_for_global_contract(near: &SigningNear, id: impl Into<GlobalContra
     panic!("global contract not visible at final after {ATTEMPTS} polls");
 }
 
-/// Whether anything is published under `id`: "not found" (and, for a
-/// publisher account, "no such account") reads as `false`.
 async fn global_contract_exists(near: &Near, id: &GlobalContractId) -> bool {
     match near
         .rpc()
@@ -49,7 +41,6 @@ async fn global_contract_exists(near: &Near, id: &GlobalContractId) -> bool {
     }
 }
 
-/// The account as the node reports it at the final block.
 async fn view_account(near: &SigningNear, account_id: &AccountId) -> rpc::AccountView {
     near.near()
         .rpc()
@@ -58,7 +49,6 @@ async fn view_account(near: &SigningNear, account_id: &AccountId) -> rpc::Accoun
         .unwrap()
 }
 
-/// End-to-end test: publish → deploy_from → call the deployed contract.
 #[tokio::test]
 async fn test_publish_deploy_from_call_end_to_end() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -89,7 +79,6 @@ async fn test_publish_deploy_from_call_end_to_end() {
         .result()
         .unwrap();
 
-    // The node reports a zero `code_hash` for an account on a global contract.
     let account = view_account(&root_near, &user_id).await;
     assert!(account.code_hash.is_zero());
     assert_eq!(
@@ -122,8 +111,6 @@ async fn test_publish_deploy_from_call_end_to_end() {
     assert_eq!(messages[0]["text"], "Hello from global contract!");
 }
 
-/// A relayed `UseGlobalContract` resolves at `Final`, and `tx_status` reads
-/// the delegate's inner action back as the protocol action that was signed.
 #[tokio::test]
 async fn test_relayed_deploy_from_publisher() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -189,7 +176,6 @@ async fn test_relayed_deploy_from_publisher() {
     assert!(messages.is_empty());
 }
 
-/// Test deploying a contract from a code hash.
 #[tokio::test]
 async fn test_deploy_from_hash() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -236,7 +222,6 @@ async fn test_deploy_from_hash() {
     assert!(messages.is_empty());
 }
 
-/// Test NEP-616 deterministic state init with code hash.
 #[tokio::test]
 async fn test_state_init_by_hash() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -273,7 +258,6 @@ async fn test_state_init_by_hash() {
         .unwrap();
 }
 
-/// Test NEP-616 deterministic state init with publisher account.
 #[tokio::test]
 async fn test_state_init_by_publisher() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -310,7 +294,6 @@ async fn test_state_init_by_publisher() {
         .unwrap();
 }
 
-/// Test AddKey action with function call access
 #[tokio::test]
 async fn test_action_add_function_call_key() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -342,7 +325,6 @@ async fn test_action_add_function_call_key() {
     assert_eq!(keys.keys.len(), 2);
 }
 
-/// Test DeleteAccount action
 #[tokio::test]
 async fn test_action_delete_account() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -350,7 +332,6 @@ async fn test_action_delete_account() {
     let (beneficiary_near, beneficiary_id, _) =
         funded_account(&root_near, sandbox, "gc", NearToken::from_near(10)).await;
 
-    // Create an account to delete
     let to_delete_key = SecretKey::generate_ed25519();
     let to_delete_id: AccountId = format!("todelete.{}", beneficiary_id).parse().unwrap();
 
@@ -397,16 +378,13 @@ async fn test_action_delete_account() {
     );
 }
 
-/// Test Stake action
 #[tokio::test]
 async fn test_action_stake() {
     let (sandbox, root_near) = super::support::shared_client().await;
 
-    // Create a validator account with small initial balance
     let (staker_near, staker_id, staker_key) =
         funded_account(&root_near, sandbox, "gc", NearToken::from_near(100)).await;
 
-    // Patch the balance to 2M NEAR (enough to meet sandbox minimum stake of ~800K)
     let staking_balance = NearToken::from_near(2_000_000);
     sandbox
         .set_balance(&staker_id, staking_balance)
@@ -440,7 +418,6 @@ async fn test_action_stake() {
     assert!(account.locked >= stake_amount);
 }
 
-/// Query a published (updatable) global contract by publisher account.
 #[tokio::test]
 async fn test_global_contract_query_by_account() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -472,7 +449,6 @@ async fn test_global_contract_query_by_account() {
     assert!(global_contract_exists(root_near.near(), &id).await);
 }
 
-/// Query a published (immutable) global contract by code hash.
 #[tokio::test]
 async fn test_global_contract_query_by_hash() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -505,13 +481,10 @@ async fn test_global_contract_query_by_hash() {
     assert!(global_contract_exists(root_near.near(), &id).await);
 }
 
-/// Missing global contracts surface a typed error, which reads as "not
-/// published".
 #[tokio::test]
 async fn test_global_contract_query_not_found() {
     let (_, root_near) = super::support::shared_client().await;
 
-    // An account that never published anything
     let unpublished = GlobalContractId::from(unique_account("gc"));
     let err = root_near
         .near()
@@ -525,7 +498,6 @@ async fn test_global_contract_query_not_found() {
     );
     assert!(!global_contract_exists(root_near.near(), &unpublished).await);
 
-    // A hash nothing was published under
     let bogus_hash = CryptoHash::hash(b"no contract with this hash");
     assert!(
         !global_contract_exists(
@@ -536,8 +508,6 @@ async fn test_global_contract_query_not_found() {
     );
 }
 
-/// `RpcClient::view_code` returns the code deployed on a regular account,
-/// and a typed error before anything is deployed.
 #[tokio::test]
 async fn test_contract_code_query() {
     let (sandbox, root_near) = super::support::shared_client().await;
@@ -546,7 +516,6 @@ async fn test_contract_code_query() {
         funded_account(&root_near, sandbox, "gc", NearToken::from_near(50)).await;
     let rpc = root_near.near().rpc();
 
-    // No contract deployed yet
     let err = rpc
         .view_code(&account_id, near_kit::rpc::Finality::Final)
         .await

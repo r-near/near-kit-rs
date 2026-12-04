@@ -41,21 +41,12 @@ use near_kit::transaction::{DelegateOptions, FunctionCall};
 use near_kit::{AccountId, Error, Gas, NearToken, SigningNear, account};
 use near_kit_sandbox::Sandbox;
 
-/// What this relayer agrees to pay for.
 struct Policy {
-    /// Accounts the relayer serves (its signed-up users).
     users: Vec<AccountId>,
-    /// The one contract it pays calls to.
     receiver: AccountId,
-    /// Methods on that contract it pays for.
     methods: &'static [&'static str],
-    /// Gas cap across all of a request's function calls.
     max_gas: Gas,
-    /// A request must stay valid at least this many blocks from now, so it
-    /// doesn't expire before the relayer's transaction lands.
     min_blocks_left: u64,
-    /// ...and expire within this many, so an old signature can't be
-    /// replayed into the relayer much later.
     max_blocks_left: u64,
 }
 
@@ -69,7 +60,6 @@ struct Policy {
 struct InFlight(Mutex<HashSet<(AccountId, PublicKey, u64)>>);
 
 impl InFlight {
-    /// Reserve `signed`, or `false` if it already is.
     fn reserve(&self, signed: &SignedDelegateAction) -> bool {
         self.0.lock().unwrap().insert(Self::key(signed))
     }
@@ -88,10 +78,8 @@ impl InFlight {
     }
 }
 
-/// Why a relay request did not go through.
 #[derive(Debug, thiserror::Error)]
 enum RelayError {
-    /// The request broke the policy. Nothing was sent and nothing was paid.
     #[error("rejected: {0}")]
     Rejected(String),
     /// The send failed: the transaction was rejected (`InvalidTx`), or an
@@ -106,8 +94,6 @@ enum RelayError {
     UserActionFailed(#[source] OutcomeError),
 }
 
-/// Check a decoded request against the policy at block height `height`,
-/// where the user's key is at nonce `key_nonce`. Runs before anything is sent.
 fn check(
     policy: &Policy,
     signed: &SignedDelegateAction,
@@ -166,8 +152,6 @@ fn check(
         ));
     }
 
-    // A nonce the key has already used fails on chain, at the relayer's
-    // expense. This is also what turns down a replayed request.
     if delegate.nonce <= key_nonce {
         return Err(format!(
             "nonce {} is already used (the key is at {key_nonce})",
@@ -178,7 +162,6 @@ fn check(
     Ok(())
 }
 
-/// Handle one relay request: the body a user POSTs to the relayer.
 async fn relay(
     relayer: &SigningNear,
     policy: &Policy,
@@ -196,8 +179,6 @@ async fn relay(
         .map_err(Error::from)?
         .header
         .height;
-    // The key must be on the sender's account. Whether it may call the
-    // receiver is checked on chain.
     let key_nonce = match relayer
         .near()
         .rpc()
@@ -209,7 +190,6 @@ async fn relay(
         .await
     {
         Ok(key) => key.nonce,
-        // An uninitialized `0u` sender has no keys yet either.
         Err(
             RpcError::AccessKeyNotFound { .. }
             | RpcError::AccountNotFound { .. }
@@ -237,7 +217,7 @@ async fn relay(
         .await;
     // Once the transaction ran, the key's final nonce covers the request, so
     // the nonce check turns copies down. After an error the outcome may be
-    // unknown: the reservation stays until the relayer has looked it up.
+    // unknown.
     let outcome = sent?;
     in_flight.release(&signed);
 
@@ -253,7 +233,6 @@ async fn relay(
     Ok(outcome)
 }
 
-/// A signed `add_message` request from `user`, as the base64 a relayer receives.
 async fn add_message_request(
     user: &SigningNear,
     receiver: AccountId,
@@ -263,7 +242,6 @@ async fn add_message_request(
         .sign_delegate(
             receiver,
             vec![call.try_into()?],
-            // Valid for 100 blocks from now (the default is 200).
             DelegateOptions {
                 block_height_offset: Some(100),
                 ..Default::default()
@@ -293,7 +271,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .result()?;
 
-    // The user needs an account and a key, but spends nothing.
     let alice = create_account(&root, account!("alice.sandbox"), NearToken::from_near(1)).await?;
     let relayer =
         create_account(&root, account!("relayer.sandbox"), NearToken::from_near(10)).await?;
@@ -318,7 +295,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .amount;
 
-    // --- A request the relayer accepts ---
     let payload = add_message_request(
         &alice,
         account!("guestbook.sandbox"),
@@ -357,7 +333,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(alice_before, alice_after);
 
-    // --- Two copies of one request at once: one is relayed ---
     let twice = add_message_request(
         &alice,
         account!("guestbook.sandbox"),
@@ -376,7 +351,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         other => return Err(format!("copies: expected one relayed, got {other:?}").into()),
     }
 
-    // --- Requests the relayer turns down before sending anything ---
     let with_deposit = add_message_request(
         &alice,
         account!("guestbook.sandbox"),
@@ -406,7 +380,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         FunctionCall::new("add_message").gas(Gas::from_tgas(30)),
     )
     .await?;
-    // Valid for 1000 blocks, over the policy's 300.
     let long_lived = {
         let call = FunctionCall::new("add_message")
             .args(serde_json::json!({ "text": "hi" }))
@@ -424,7 +397,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await?
             .to_base64()
     };
-    // Edited after signing: the signature no longer matches.
     let tampered = {
         let mut signed = SignedDelegateAction::from_base64(&payload)?;
         signed.delegate_action.max_block_height += 1;
@@ -448,9 +420,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // --- A request that passes the policy but fails on chain ---
-    // `add_message` without its `text` argument panics in the contract. The
-    // relayer's transaction still succeeds and the gas is spent.
     let bad_args = add_message_request(
         &alice,
         account!("guestbook.sandbox"),

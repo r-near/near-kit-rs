@@ -1,6 +1,3 @@
-//! Integration tests for delegate actions (meta-transactions, NEP-366): a
-//! sender signs a delegate action, a relayer submits it, and it executes.
-
 use near_kit::protocol::Action;
 use near_kit::protocol::SignedDelegateAction;
 use near_kit::rpc::Finality;
@@ -13,7 +10,6 @@ use super::support::{funded_account, guestbook_wasm};
 async fn test_delegate_action_transfer() {
     let (sandbox, root_near) = super::support::shared_client().await;
 
-    // The sender transfers without paying gas; the relayer pays.
     let (sender_near, sender_id, _) =
         funded_account(&root_near, sandbox, "sender", NearToken::from_near(10)).await;
     let (relayer_near, _, _) =
@@ -40,7 +36,6 @@ async fn test_delegate_action_transfer() {
         .await
         .unwrap();
 
-    // Decode the payload (simulating receiving it via HTTP)
     let signed_delegate = SignedDelegateAction::from_base64(&delegate_result.to_base64()).unwrap();
     assert_eq!(signed_delegate.sender_id().as_str(), sender_id.as_str());
     assert_eq!(
@@ -103,7 +98,6 @@ async fn test_delegate_action_function_call() {
                 )
                 .await
                 .unwrap();
-            // The relayer receives the delegate action as base64 over HTTP.
             let signed = SignedDelegateAction::from_base64(&signed.to_base64()).unwrap();
             relayer_near
                 .wait_until::<Final>()
@@ -114,7 +108,6 @@ async fn test_delegate_action_function_call() {
         }
     };
 
-    // The inner call runs as the sender.
     let outcome = relay(
         FunctionCall::new("add_message")
             .args(serde_json::json!({ "text": "Hello from delegate!" })),

@@ -1,8 +1,3 @@
-//! Integration tests for RPC types against near-sandbox.
-//!
-//! These tests verify that all RPC response types correctly deserialize
-//! from real NEAR RPC responses.
-
 use near_kit::protocol::Action;
 use near_kit::*;
 use near_kit::{rpc::*, signer::SecretKey, transaction::*};
@@ -26,7 +21,6 @@ async fn test_block_view_full_fields() {
         "Block should have an author"
     );
 
-    // The genesis block may have height 0
     let header = &block.header;
     assert!(!header.hash.is_zero(), "Block hash should not be zero");
     assert!(
@@ -77,7 +71,6 @@ async fn test_status_response_full_fields() {
     assert!(!status.chain_id.is_empty(), "Chain ID should exist");
     assert!(!status.genesis_hash.is_zero(), "Genesis hash should exist");
 
-    // SyncInfo - note latest_block_height may be 0 for genesis
     assert!(
         !status.sync_info.latest_block_hash.is_zero(),
         "Latest block hash should exist"
@@ -108,7 +101,6 @@ async fn test_account_view_full_fields() {
         "Account should have balance"
     );
     assert!(account.storage_usage > 0, "Account should use some storage");
-    // block_height may be 0 for genesis block
     assert!(!account.block_hash.is_zero(), "Block hash should exist");
 }
 
@@ -128,7 +120,6 @@ async fn test_access_key_list_view() {
         !keys.keys.is_empty(),
         "Account should have at least one key"
     );
-    // block_height may be 0 for genesis block
     assert!(!keys.block_hash.is_zero(), "Block hash should exist");
 }
 
@@ -196,10 +187,6 @@ async fn test_final_execution_outcome_full_fields() {
     }
 }
 
-/// A status lookup of a hash the node has never seen is a typed,
-/// non-retryable error at the default (`Submitted`) level. That it is sent
-/// only once is checked against a counting transport, in near-kit's
-/// `test_deterministic_lookup_errors_are_not_retried`.
 #[tokio::test]
 async fn test_tx_status_unknown_transaction() {
     let (_, near) = super::support::shared_client().await;
@@ -236,7 +223,6 @@ async fn test_tx_status_early_wait_level_surfaces_receipts() {
 
     let root_account: AccountId = SANDBOX_ROOT_ACCOUNT.into();
 
-    // Execute a transaction and let it settle.
     let receiver_key = SecretKey::generate_ed25519();
     let receiver_id = unique_account("rpc");
 
@@ -251,8 +237,6 @@ async fn test_tx_status_early_wait_level_surfaces_receipts() {
 
     let tx_hash = outcome.transaction_hash();
 
-    // A bare status query defaults to Submitted: it returns the node's current
-    // progress immediately instead of waiting for a later milestone.
     let current: SendTxResponse = near.near().tx_status(tx_hash, &root_account).await.unwrap();
     assert_eq!(&current.transaction_hash, tx_hash);
     assert_eq!(&current.sender_id, &root_account);
@@ -261,9 +245,6 @@ async fn test_tx_status_early_wait_level_surfaces_receipts() {
         "default tx_status should surface the settled transaction's progress"
     );
 
-    // Poll at an early wait level (Included). Previously this dropped the
-    // outcome and returned only hash + sender; now it carries the partial
-    // outcome so the receipts are reachable.
     let response: SendTxResponse = near
         .near()
         .tx_status(tx_hash, &root_account)
@@ -282,15 +263,12 @@ async fn test_tx_status_early_wait_level_surfaces_receipts() {
         !partial.receipts_outcome.is_empty(),
         "early-level tx_status should expose receipts_outcome for progressive UI"
     );
-    // EXPERIMENTAL_tx_status also populates full receipt details.
     assert!(
         !partial.receipts.is_empty(),
         "early-level tx_status should expose receipts (receiver_id -> stage mapping)"
     );
 }
 
-/// `RpcClient::receipt` returns each receipt a function call spawned, the
-/// same receipt `EXPERIMENTAL_tx_status` lists in full for the transaction.
 #[tokio::test]
 async fn test_receipt_matches_the_transactions_receipts() {
     let (_, near) = super::support::shared_client().await;
@@ -330,7 +308,6 @@ async fn test_receipt_matches_the_transactions_receipts() {
         .expect("a final transaction has an outcome");
     assert!(!full.receipts.is_empty());
 
-    // The function call receipt (to the contract) and its gas refund.
     for listed in &full.receipts {
         let fetched = rpc.receipt(&listed.receipt_id).await.unwrap();
         assert_eq!(fetched.receipt_id, listed.receipt_id);
@@ -345,7 +322,6 @@ async fn test_receipt_matches_the_transactions_receipts() {
         );
     }
 
-    // The first receipt is the call itself, from the signer to the contract.
     let call_receipt_id = &outcome.transaction_outcome.outcome.receipt_ids[0];
     let call = rpc.receipt(call_receipt_id).await.unwrap();
     assert_eq!(&call.predecessor_id, near.account_id());

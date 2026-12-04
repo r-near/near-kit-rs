@@ -168,7 +168,6 @@ mod tests {
 
     #[test]
     fn test_parse_full_and_simple_formats() {
-        // From a seed phrase import, then from a private key import.
         let full = r#"{
             "seed_phrase_hd_path": "m/44'/397'/0'",
             "master_seed_phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
@@ -241,7 +240,6 @@ mod tests {
 
         type Store = Arc<Mutex<HashMap<(String, String), Slot>>>;
 
-        /// What an entry holds.
         #[derive(Debug, Clone)]
         enum Slot {
             Secret(Vec<u8>),
@@ -312,8 +310,6 @@ mod tests {
 
         static STORE: OnceLock<Store> = OnceLock::new();
 
-        /// The shared store, installed as the default credential store on
-        /// first use.
         fn store() -> &'static Store {
             STORE.get_or_init(|| {
                 let store = Store::default();
@@ -322,7 +318,6 @@ mod tests {
             })
         }
 
-        /// Store `password` under `service`/`user`.
         pub(super) fn put(service: &str, user: &str, password: &str) {
             store();
             keyring::Entry::new(service, user)
@@ -360,7 +355,6 @@ mod tests {
 
     #[test]
     fn ml_dsa65_key_stored_under_its_hash_handle_loads() {
-        // near-cli-rs 0.31 names the entry after the `ml-dsa-65-hash:` handle.
         let account_id: AccountId = "alice.testnet".parse().unwrap();
         let secret_key = SecretKey::ml_dsa65_from_seed([11; 32]);
         let public_key = secret_key.public_key();
@@ -397,7 +391,6 @@ mod tests {
 
     #[test]
     fn ml_dsa65_expanded_key_stored_under_the_full_key_loads() {
-        // Earlier near-cli-rs releases name the entry after the full key.
         let account_id: AccountId = "alice.testnet".parse().unwrap();
         let secret_key = SecretKey::ml_dsa65_from_seed([12; 32]);
         let public_key = secret_key.public_key();
@@ -448,7 +441,6 @@ mod tests {
 
     #[test]
     fn read_keyring_returns_the_seed_phrase_and_hd_path() {
-        // The entry near-cli-rs writes for a key imported from a seed phrase.
         let account_id: AccountId = "erin.testnet".parse().unwrap();
         let secret_key = SecretKey::ed25519_from_bytes([21; 32]);
         let public_key = secret_key.public_key();

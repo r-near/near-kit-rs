@@ -100,7 +100,6 @@
 #![warn(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-// Compiles the README's code blocks as doctests.
 #[cfg(all(doctest, feature = "rpc"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
@@ -126,7 +125,6 @@ pub mod signer;
 pub mod standards;
 pub mod transaction;
 
-// The root is intentionally small; advanced APIs live in explicit facades.
 pub use error::Error;
 #[doc(inline)]
 pub use near_kit_primitives::account;
@@ -145,8 +143,6 @@ pub use client::{Near, NearBuilder, SigningNear};
 #[cfg(all(feature = "rpc", not(all(target_arch = "wasm32", target_os = "wasi"))))]
 pub use reqwest;
 
-// The typed-contract macro. Its `#[call]` / `#[json]` / `#[borsh]` markers are
-// read by the macro itself and need no import.
 #[cfg(feature = "contracts")]
 pub use near_kit_macros::contract;
 

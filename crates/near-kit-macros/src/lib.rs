@@ -34,18 +34,10 @@ enum SerializationFormat {
     Borsh,
 }
 
-/// The generated client's backend type parameter. Spelled so it can't
-/// shadow a type the contract's methods name (a user type `C`, say).
 fn backend_param() -> Ident {
     format_ident!("__NearKitBackend")
 }
 
-/// The crate the expansion names for its runtime support.
-///
-/// near-kit when the caller depends on it, so the generated client can
-/// default its backend to `near_kit::Near`. Otherwise near-kit-primitives,
-/// which has every item the expansion names, so crates that can't take the
-/// RPC client, such as contracts built for wasm, can still use the macro.
 fn near_kit_path() -> TokenStream2 {
     let found = |name: &str, itself: TokenStream2| match crate_name(name) {
         Ok(FoundCrate::Itself) => Some(itself),
@@ -55,9 +47,6 @@ fn near_kit_path() -> TokenStream2 {
         }
         Err(_) => None,
     };
-    // near-kit declares `extern crate self as near_kit`, so `::near_kit` also
-    // resolves inside near-kit and in its own examples, tests and doctests
-    // (which are separate crates). The same goes for near-kit-primitives.
     found("near-kit", quote!(::near_kit))
         .or_else(|| found("near-kit-primitives", quote!(::near_kit_primitives)))
         .unwrap_or_else(|| quote!(::near_kit))
@@ -81,7 +70,6 @@ impl Parse for SerializationFormat {
     }
 }
 
-/// How a method's parameters become its arguments.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum ArgsShape {
     /// No parameters: JSON sends `{}`, Borsh nothing.
@@ -117,26 +105,14 @@ struct MethodInfo {
     deposit: Option<syn::Expr>,
 }
 
-/// Names the generated items take, so a contract method can't have them:
-/// the client's accessors and the marker's `Contract::client`.
 const CLIENT_RESERVED: [&str; 4] = ["client", "contract_id", "backend", "into_parts"];
 
-/// The method attributes `#[contract]` reads (`call`, `json`, `borsh`) or
-/// copies onto the generated items (`doc`, `cfg`, `cfg_attr`).
 const METHOD_ATTRIBUTES: [&str; 6] = ["doc", "cfg", "cfg_attr", "call", "json", "borsh"];
 
-/// near-kit's per-method format, for near-sdk's per-parameter
-/// `#[serializer(..)]`, on a method or a parameter.
 const SERIALIZER_HINT: &str = "near-kit picks the format per method, not per parameter: replace \
      #[serializer(..)] with #[borsh] on the method (JSON is the default); on a view, #[borsh] \
      also decodes the result as Borsh";
 
-/// Rejects a method attribute that isn't in [`METHOD_ATTRIBUTES`].
-///
-/// The trait is replaced by the generated items, so any other attribute
-/// would do nothing. near-sdk's own (copied with a contract's signature) get
-/// the near-kit way to do the same; giving one a meaning later must not
-/// change code that compiles today.
 fn check_method_attribute(attr: &syn::Attribute, method: &Ident) -> syn::Result<()> {
     let path = attr.path();
     if METHOD_ATTRIBUTES
@@ -189,17 +165,10 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
     let name = method.sig.ident.clone();
     let unraw_name = name.unraw().to_string();
 
-    // First, so a method copied from a near-sdk contract (`#[init] fn
-    // new(..) -> Self`, `#[payable]` without `#[call]`) is told about the
-    // attribute rather than about its signature.
     for attr in &method.attrs {
         check_method_attribute(attr, &name)?;
     }
 
-    // `contract_id`, `backend` and `into_parts` are the generated client's
-    // accessors and `client` is the `Contract` constructor on the marker
-    // type; a contract method with any of those names would collide with or
-    // shadow them.
     if CLIENT_RESERVED.contains(&unraw_name.as_str()) {
         return Err(syn::Error::new(
             name.span(),
@@ -210,7 +179,6 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
             ),
         ));
     }
-    // An inherent `clone` on the client would shadow its `Clone::clone`.
     if unraw_name == "clone" {
         return Err(syn::Error::new(
             name.span(),
@@ -219,8 +187,6 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
         ));
     }
 
-    // The generated methods return `View`/`Call`, which are awaited; they
-    // can't be `async` themselves.
     if let Some(asyncness) = &method.sig.asyncness {
         return Err(syn::Error::new(
             asyncness.span(),
@@ -389,8 +355,6 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
         ));
     }
 
-    // Each name becomes a parameter of the generated method, so it must be a
-    // plain identifier (`args`, `mut args`).
     let mut params: Vec<(Ident, Type)> = Vec::new();
     let mut args_attr = None;
     for arg in &method.sig.inputs {
@@ -398,9 +362,6 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
             continue;
         };
         for attr in &pat_type.attrs {
-            // The trait is replaced by the generated items, so any other
-            // attribute here would silently do nothing (`#[serde(..)]`
-            // included). near-sdk's `#[serializer(..)]` goes here.
             if attr.path().is_ident("serializer") {
                 return Err(syn::Error::new_spanned(attr, SERIALIZER_HINT));
             }
@@ -430,8 +391,6 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
         match pat_type.pat.as_ref() {
             Pat::Ident(pat_ident) if pat_ident.by_ref.is_none() && pat_ident.subpat.is_none() => {
                 let name = &pat_ident.ident;
-                // Also the argument object's keys, so rejected here rather
-                // than left to rustc's errors about the generated method.
                 if params.iter().any(|(seen, _)| seen.unraw() == name.unraw()) {
                     return Err(syn::Error::new(
                         name.span(),
@@ -462,9 +421,6 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
         (_, None) => ArgsShape::Named,
     };
 
-    // A `#[call]` resolves to the sender's `TxSender::Output`, so a declared
-    // return type would be silently ignored; reject it so it can be given a
-    // meaning later.
     let return_type = match &method.sig.output {
         ReturnType::Default => parse_quote!(()),
         ReturnType::Type(_, ty) if is_call => {
@@ -505,14 +461,10 @@ fn parse_method(method: &TraitItemFn) -> syn::Result<MethodInfo> {
     })
 }
 
-/// The first `#[contract]` marker (`call`, `json`, `borsh`) that a
-/// `cfg_attr(predicate, attrs..)` would apply, looking inside nested
-/// `cfg_attr`s too. Contents that don't parse are left for rustc to report.
 fn conditional_marker(cfg_attr: &syn::MetaList) -> Option<syn::Path> {
     let metas = cfg_attr
         .parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
         .ok()?;
-    // The first entry is the predicate.
     metas.into_iter().skip(1).find_map(|meta| match meta {
         syn::Meta::List(nested) if nested.path.is_ident("cfg_attr") => conditional_marker(&nested),
         meta if ["call", "json", "borsh"]
@@ -539,7 +491,6 @@ fn generate_view_method(
     backend: &Ident,
 ) -> TokenStream2 {
     let method_name = &method.name;
-    // `fn r#type` is the contract method `type`.
     let method_name_str = method_name.unraw().to_string();
     let docs = &method.docs;
     let cfgs = &method.cfgs;
@@ -551,8 +502,6 @@ fn generate_view_method(
         SerializationFormat::Borsh => quote! { #near_kit::__private::view_borsh },
     };
 
-    // Arguments are encoded now, so borrowed argument types never enter the
-    // future. Without arguments, JSON views send `{}` and Borsh views nothing.
     let hygienic = hygienic_params(method);
     let params = param_list(&hygienic);
     let names: Vec<Ident> = hygienic.iter().map(|(name, _)| name.clone()).collect();
@@ -573,7 +522,6 @@ fn generate_view_method(
     quote! {
         #(#cfgs)*
         #(#docs)*
-        // A method mirrors the contract's signature, however long it is.
         #[allow(clippy::too_many_arguments)]
         pub fn #method_name(&self, #params) -> #near_kit::View<'static, #backend, #return_type>
         where
@@ -591,7 +539,6 @@ fn generate_view_method(
     }
 }
 
-/// The parameters' names, in order.
 fn names(method: &MethodInfo) -> Vec<Ident> {
     method.params.iter().map(|(name, _)| name.clone()).collect()
 }
@@ -615,13 +562,11 @@ fn hygienic_params(method: &MethodInfo) -> Vec<(Ident, Type)> {
         .collect()
 }
 
-/// `name: Type, ..` for the generated method's parameters.
 fn param_list(params: &[(Ident, Type)]) -> TokenStream2 {
     let params = params.iter().map(|(name, ty)| quote! { #name: #ty });
     quote! { #(#params),* }
 }
 
-/// A method's arguments as [`args_value`] builds them.
 struct ArgsValue {
     /// Items and statements that go before `value` in the block that
     /// encodes it.
@@ -728,9 +673,6 @@ fn args_value(
     }
 }
 
-/// Generate the client method for a call function, on top of the static
-/// `FunctionCall` constructor. Bounded at the method for the same reason as
-/// views.
 fn generate_call_method(
     method: &MethodInfo,
     trait_name: &Ident,
@@ -764,10 +706,6 @@ fn generate_call_method(
     }
 }
 
-/// Generate a static associated function on the contract struct that returns `FunctionCall`.
-///
-/// Only generated for call methods (not view methods). This enables composable
-/// transactions where typed contract calls can be mixed with other actions.
 fn generate_function_call_method(
     method: &MethodInfo,
     contract_format: SerializationFormat,
@@ -795,14 +733,11 @@ fn generate_function_call_method(
         (None, SerializationFormat::Json) => {
             (TokenStream2::new(), quote! { .args_raw(b"{}".to_vec()) })
         }
-        // Borsh's encoding of no arguments is no bytes, not `FunctionCall`'s
-        // JSON default.
         (None, SerializationFormat::Borsh) => (
             TokenStream2::new(),
             quote! { .args_raw(::std::vec::Vec::new()) },
         ),
     };
-    // Evaluated each time the constructor runs.
     let gas = method.gas.as_ref().map(|gas| quote! { .gas(#gas) });
     let deposit = method
         .deposit
@@ -1024,7 +959,6 @@ fn contract_impl(format: SerializationFormat, input: ItemTrait) -> syn::Result<T
         }
     }
 
-    // Client methods: views return `View`, calls return `Call`.
     let client_methods: Vec<TokenStream2> = methods
         .iter()
         .map(|m| {
@@ -1186,7 +1120,6 @@ mod tests {
             );
         }
         assert!(error(parse_quote! { fn clone(&self) -> u64; }).starts_with("`clone` is reserved"));
-        // Names that merely contain a reserved one are fine.
         parse(parse_quote! { fn backend_version(&self) -> String; }).unwrap();
     }
 
@@ -1228,7 +1161,6 @@ mod tests {
         .unwrap();
         parse(parse_quote! { #[call(gas = A)] #[borsh] fn set(&mut self); }).unwrap();
 
-        // Each is checked before the signature, with or without options.
         let starts = |method, prefix: &str| {
             let message = error(method);
             assert!(message.starts_with(prefix), "{message}");

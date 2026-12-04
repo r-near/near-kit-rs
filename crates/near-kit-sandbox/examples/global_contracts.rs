@@ -1,24 +1,3 @@
-//! Global contracts: publish code once, deploy it to many accounts.
-//!
-//! A global contract is code stored on chain under a publisher account or its
-//! code hash. Other accounts then use it with `Action::deploy_from` instead of
-//! uploading the wasm themselves.
-//!
-//! What it shows:
-//!
-//! - `Action::publish(code, PublishMode::Updatable)`: identified by the
-//!   publisher's account, which can publish new code under it later.
-//! - `Action::publish(code, PublishMode::Immutable)`: identified by the code
-//!   hash, which never changes.
-//! - `Action::deploy_from(account_id)` and `Action::deploy_from(code_hash)`,
-//!   then a call and a view on each deployed account.
-//!
-//! Run it (needs Docker; starts a fresh sandbox and stops it on exit):
-//!
-//! ```text
-//! cargo run -p near-kit-sandbox --example global_contracts --features integration-tests
-//! ```
-
 mod common;
 
 use common::create_account;
@@ -29,7 +8,6 @@ use near_kit_sandbox::Sandbox;
 
 const GUESTBOOK_WASM: &[u8] = include_bytes!("../tests/contracts/guestbook.wasm");
 
-/// Add a message to the guestbook deployed on `app`, then read them back.
 async fn try_guestbook(app: &SigningNear) -> Result<usize, Box<dyn std::error::Error>> {
     app.transaction(app.account_id())
         .add_action(
@@ -61,7 +39,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
 
-    // --- By publisher account (updatable) ---
     publisher
         .transaction(publisher.account_id())
         .add_action(Action::publish(GUESTBOOK_WASM, PublishMode::Updatable))
@@ -84,7 +61,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{} has {count} message", app.account_id());
     assert_eq!(count, 1);
 
-    // --- By code hash (immutable) ---
     let code_hash = CryptoHash::hash(GUESTBOOK_WASM);
     publisher
         .transaction(publisher.account_id())
@@ -93,7 +69,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .result()?;
     println!("published the guestbook as {code_hash}");
 
-    // `deploy_from` takes an account id or a code hash.
     let app2 = create_account(&root, account!("app2.sandbox"), NearToken::from_near(10)).await?;
     app2.transaction(app2.account_id())
         .add_action(Action::deploy_from(code_hash))
@@ -101,7 +76,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .result()?;
     println!("deployed to {} from {code_hash}", app2.account_id());
 
-    // Each account has its own state; only the code is shared.
     let count = try_guestbook(&app2).await?;
     println!("{} has {count} message", app2.account_id());
     assert_eq!(count, 1);

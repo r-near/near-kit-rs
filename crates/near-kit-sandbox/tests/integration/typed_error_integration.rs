@@ -1,9 +1,3 @@
-//! Integration tests verifying typed error deserialization from sandbox.
-//!
-//! These tests trigger real transaction failures and verify that
-//! `ExecutionStatus::Failure(ActionError)` deserializes correctly in the
-//! outcome a send returns.
-
 use near_kit::protocol::Action;
 use near_kit::transaction::Final;
 use near_kit::*;
@@ -11,8 +5,6 @@ use near_kit::{protocol::*, rpc::*, signer::*};
 
 use super::support::{funded_account, guestbook_wasm, shared_client};
 
-/// Send `action` from `near`'s account to itself and return the outcome,
-/// which a failing action leaves as `Ok`.
 async fn send(near: &SigningNear, action: Action) -> FinalExecutionOutcome {
     near.wait_until::<Final>()
         .transaction(near.account_id())
@@ -51,7 +43,6 @@ async fn test_delete_nonexistent_key_deserializes_as_typed_error() {
         ae.kind
     );
 
-    // The failure message is human-readable, not raw JSON.
     let msg = outcome.failure_message().unwrap();
     assert!(
         !msg.contains("Object {"),
@@ -150,7 +141,6 @@ async fn test_call_nonexistent_method_deserializes_as_typed_error() {
     )
     .await;
 
-    // Function call errors appear in receipt outcomes, not the top-level status
     let failed = outcome
         .receipts_outcome
         .iter()

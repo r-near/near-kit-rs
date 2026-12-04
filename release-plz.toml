@@ -4,22 +4,16 @@
 # so a version bump merged outside the release PR would go out mid-change.
 release_always = false
 
-# Enable changelog updates
 changelog_update = true
 
-# Create git tags for releases
 git_tag_enable = true
 
-# Create GitHub releases
 git_release_enable = true
 
-# Mark GitHub releases of pre-release versions (e.g. 0.20.0-rc.1) as pre-releases
 git_release_type = "auto"
 
-# Labels for the release PR
 pr_labels = ["release"]
 
-# Run cargo-semver-checks to detect breaking changes
 semver_check = true
 
 # near-kit-sandbox exposes near-kit types (e.g. `Near`), so a near-kit release

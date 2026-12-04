@@ -1,8 +1,3 @@
-//! The bytes each way of making a view or call without arguments sends.
-//!
-//! JSON sends the empty object `{}` however the view or call is built, so a
-//! method whose parameters are all `Option` gets the object it needs. Borsh
-//! sends no bytes, the Borsh encoding of `()`.
 #![cfg(feature = "contracts")]
 
 use std::sync::{Arc, Mutex};
@@ -35,8 +30,6 @@ pub trait BorshContract {
     fn run_json(&mut self);
 }
 
-/// Records the arguments of every view and call, and answers views with an
-/// empty result.
 #[derive(Clone, Default)]
 struct Recorder {
     args: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -59,7 +52,6 @@ impl Viewer for Recorder {
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, Self::ViewError> {
         self.args.lock().unwrap().push(args.to_vec());
-        // A Borsh `None`, which JSON reads as `null` from an empty result.
         let result = if args.is_empty() { vec![0] } else { Vec::new() };
         Ok(ViewFunctionResult::new(result, 1, CryptoHash::ZERO))
     }

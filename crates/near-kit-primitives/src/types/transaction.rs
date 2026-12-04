@@ -672,8 +672,6 @@ mod tests {
         )
     }
 
-    /// V0 must serialize *tag-less* — byte-identical to the legacy bare
-    /// `Transaction`. This is the whole point of the backward-compatible scheme.
     #[test]
     fn test_versioned_v0_is_tagless_and_byte_identical() {
         let tx = sample_v0();
@@ -688,17 +686,14 @@ mod tests {
         );
     }
 
-    /// V1 must serialize as `[0x01] ++ borsh(TransactionV1)`.
     #[test]
     fn test_versioned_v1_has_tag_byte() {
         let v1 = sample_v0().into_v1(NonceMode::Monotonic);
         let bytes = borsh::to_vec(&VersionedTransaction::V1(v1.clone())).unwrap();
         assert_eq!(bytes[0], V1_TAG, "V1 must start with the 0x01 tag");
-        // Tail (after tag) is exactly borsh(TransactionV1).
         assert_eq!(&bytes[1..], borsh::to_vec(&v1).unwrap().as_slice());
     }
 
-    /// Both versions must round-trip through the discriminating codec.
     #[test]
     fn test_versioned_roundtrip_both() {
         let v0 = VersionedTransaction::V0(sample_v0());
@@ -710,8 +705,6 @@ mod tests {
         assert_eq!(v1, back);
     }
 
-    /// A legacy `SignedTransaction` and a V0 `SignedTransactionV1` carrying the
-    /// same transaction must encode byte-identically (node sees no difference).
     #[test]
     fn test_signed_v0_byte_identical_to_legacy() {
         let secret = SecretKey::generate_ed25519();
@@ -722,8 +715,6 @@ mod tests {
         assert_eq!(legacy.get_hash(), versioned.get_hash());
     }
 
-    /// The V1 hash is taken over the *tagged* encoding, so it differs from the
-    /// same-content V0 hash. (A signature is bound to a specific version.)
     #[test]
     fn test_v1_hash_differs_from_v0_hash() {
         let v0 = sample_v0();
@@ -731,8 +722,6 @@ mod tests {
         assert_ne!(v0.get_hash(), v1.get_hash());
     }
 
-    /// Signing a V1 and completing with the detached signature agree, and the
-    /// signature verifies against the V1 (tagged) hash.
     #[test]
     fn test_v1_sign_and_verify() {
         let secret = SecretKey::generate_ed25519();
@@ -752,18 +741,14 @@ mod tests {
         assert_eq!(signed.get_hash(), hash);
         assert!(signed.signature.verify(hash.as_bytes(), &public));
 
-        // into_signed() with a detached signature matches sign().
         let detached = secret.sign(hash.as_bytes());
         let completed = v1.into_signed(detached);
         assert_eq!(signed.to_bytes(), completed.to_bytes());
 
-        // Round-trips through bytes.
         let back = SignedTransactionV1::from_bytes(&signed.to_bytes()).unwrap();
         assert_eq!(signed, back);
     }
 
-    /// `TransactionNonce` borsh discriminants must match nearcore: 0 = plain,
-    /// 1 = gas-key.
     #[test]
     fn test_transaction_nonce_discriminants() {
         let plain = borsh::to_vec(&TransactionNonce::from_nonce(9)).unwrap();
@@ -780,8 +765,6 @@ mod tests {
         );
     }
 
-    /// `NonceMode` borsh discriminants must match nearcore: 0 = Monotonic
-    /// (default), 1 = Strict.
     #[test]
     fn test_nonce_mode_discriminants() {
         assert_eq!(borsh::to_vec(&NonceMode::Monotonic).unwrap(), vec![0]);
@@ -797,18 +780,15 @@ mod tests {
         }
     }
 
-    /// `into_gas_key_v1` moves the V0 nonce into a `GasKeyNonce` with the index.
     #[test]
     fn test_into_gas_key_v1() {
-        let v0 = sample_v0(); // nonce 7
+        let v0 = sample_v0();
         let v1 = v0.clone().into_gas_key_v1(4, NonceMode::Monotonic);
         assert_eq!(v1.nonce, TransactionNonce::from_nonce_and_index(7, 4));
         assert_eq!(v1.signer_id, v0.signer_id);
         assert_eq!(v1.actions, v0.actions);
     }
 
-    /// The accessors on `VersionedTransaction` report the right values for each
-    /// version, including `gas_keys_required` and `nonce_mode`.
     #[test]
     fn test_versioned_accessors() {
         let v0 = VersionedTransaction::V0(sample_v0());
@@ -823,8 +803,6 @@ mod tests {
         assert_eq!(v1.nonce_mode(), NonceMode::Strict);
     }
 
-    /// An invalid version tag (2nd byte non-zero, 1st byte not the V1 tag) must
-    /// be rejected, mirroring nearcore's deserializer.
     #[test]
     fn test_versioned_invalid_tag_rejected() {
         let bytes = vec![2u8, 5, 0, 0, 0, 0, 0, 0];

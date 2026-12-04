@@ -1,7 +1,6 @@
 //! Non-fungible token client (NEP-171).
 
 use crate::trace;
-// The constructor `#[contract]` clients build their calls with.
 use near_kit_primitives::__private::call as call_through;
 use serde_json::json;
 
@@ -440,8 +439,6 @@ mod tests {
         );
     }
 
-    /// Supplies are a decimal string up to `u128::MAX` (near-sdk's `U128`,
-    /// what NEP-181 and near-contract-standards return).
     #[tokio::test]
     async fn supplies_decode_as_near_sdk_u128_strings() {
         let above_u64 = u128::from(u64::MAX) + 1;
@@ -472,7 +469,6 @@ mod tests {
         }
     }
 
-    /// Views read the final block unless `.at(..)` picks another.
     #[tokio::test]
     async fn views_read_final_unless_told_otherwise() {
         let mock = Mock::default().answer("nft_token", serde_json::Value::Null);

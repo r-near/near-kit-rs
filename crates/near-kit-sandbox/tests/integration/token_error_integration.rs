@@ -1,7 +1,3 @@
-//! Integration tests for token helper error paths.
-//!
-//! These tests verify that FT and NFT helpers handle errors correctly.
-
 use near_kit::ContractError;
 use near_kit::protocol::Action;
 use near_kit::standards::{FungibleToken, NonFungibleToken};
@@ -71,7 +67,6 @@ async fn test_ft_metadata_on_nonexistent_account() {
 async fn test_token_metadata_on_wrong_contract_type() {
     let (_sandbox, near) = shared_client().await;
 
-    // Deploy the guestbook contract (not an FT)
     let key = SecretKey::generate_ed25519();
     let contract_id = unique_account("tokerr");
 

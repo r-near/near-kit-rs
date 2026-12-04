@@ -1,6 +1,3 @@
-//! near-kit against nearcore 2.15's `near-primitives`, for external calls
-//! and the views and errors 2.15 changed.
-
 use std::path::PathBuf;
 
 use borsh::BorshDeserialize;
@@ -57,7 +54,6 @@ fn kit_hash(hash: &CryptoHash) -> KitHash {
     KitHash::from_bytes(hash.0)
 }
 
-/// A universal account's own state init, holding one access key.
 fn universal_call() -> ExternalCall {
     let key = SecretKey::ed25519_from_bytes([7; 32]);
     let state_init: UniversalStateInit = UniversalStateInitV1::default()
@@ -110,7 +106,6 @@ fn calls() -> Vec<(&'static str, ExternalCall)> {
     ]
 }
 
-/// xorshift64*, so the sweep is the same on every run.
 struct Rng(u64);
 
 impl Rng {
@@ -206,8 +201,6 @@ fn near_kit_rejects_what_nearcore_rejects() {
     }
 }
 
-/// Decode `bytes` with both, and require the same verdict; when both
-/// accept, both must read the same call and write the same bytes back.
 fn assert_same_verdict(name: &str, bytes: &[u8]) -> bool {
     let nearcore = EccTransaction::try_from_slice(bytes);
     let kit = ExternalCall::from_bytes(bytes);
@@ -232,7 +225,6 @@ fn assert_same_verdict(name: &str, bytes: &[u8]) -> bool {
     false
 }
 
-/// An encoding with `account` written as the contract's bytes, valid or not.
 fn encoding_with_account(account: &[u8], payload: &[u8]) -> Vec<u8> {
     let mut bytes = vec![0xFF, 0x00];
     bytes.extend_from_slice(&(account.len() as u32).to_le_bytes());
@@ -253,7 +245,6 @@ fn near_kit_decodes_exactly_what_nearcore_decodes() {
         accepted += usize::from(assert_same_verdict(name, bytes));
     };
 
-    // Account ids at the edges of validity, valid and not.
     let long = |n: usize| "a".repeat(n);
     let mut accounts: Vec<Vec<u8>> = [
         "", "a", "ab", "a.b", "a-b", "a_b", "0", "00", ".a", "a.", "-a", "a-", "_a", "a_", "a..b",
@@ -284,7 +275,6 @@ fn near_kit_decodes_exactly_what_nearcore_decodes() {
         check("account id", &encoding_with_account(account, b"{}"));
     }
 
-    // Mutations of valid encodings.
     let mut seeds: Vec<Vec<u8>> = calls().iter().map(|(_, call)| call.to_bytes()).collect();
     for _ in 0..200 {
         let mut call = ExternalCall::new(
@@ -310,10 +300,7 @@ fn near_kit_decodes_exactly_what_nearcore_decodes() {
                 5 => {
                     bytes.remove(at);
                 }
-                // The option tag, which only 0 and 1 are.
                 6 => *bytes.last_mut().unwrap() = 2 + (rng.next() % 254) as u8,
-                // A length prefix running past the end, or shorter than the
-                // bytes that follow.
                 _ => {
                     let len = match rng.next() % 3 {
                         0 => u32::MAX,
@@ -326,7 +313,6 @@ fn near_kit_decodes_exactly_what_nearcore_decodes() {
             check("mutation", &bytes);
         }
     }
-    // A state init's tag past the end and with no length.
     let call = ExternalCall::new("wallet.near".parse::<KitAccountId>().unwrap(), vec![1]);
     for tail in [
         &[1u8][..],
@@ -341,7 +327,6 @@ fn near_kit_decodes_exactly_what_nearcore_decodes() {
         check("state init tag", &bytes);
     }
 
-    // Both kinds of verdict are well represented.
     eprintln!("{accepted} of {total} encodings decode");
     assert!(total > 10_000, "{total}");
     assert!(
@@ -431,7 +416,6 @@ fn to_json<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()
 }
 
-/// nearcore's JSON for every view and error 2.15 changed, by name.
 fn views() -> Vec<(&'static str, Value)> {
     let (_, signed) = signed_transaction();
     let signed_view = TransactionEnvelopeView::Signed(SignedTransactionView::from(signed));

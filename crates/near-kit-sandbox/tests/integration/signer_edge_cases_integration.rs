@@ -1,5 +1,3 @@
-//! Signer behaviors that need real access-key and nonce state.
-
 use std::future::IntoFuture;
 
 use near_kit::protocol::Action;
@@ -142,9 +140,6 @@ async fn deleted_key_is_rejected() {
     }
 }
 
-/// The same endpoint spelled two ways (`localhost` / `127.0.0.1`) is one
-/// chain: both clients draw from one nonce sequence, so identical concurrent
-/// transfers are two transactions, not one signed twice.
 #[tokio::test]
 async fn clients_on_two_url_spellings_share_one_nonce_sequence() {
     let (sandbox, root) = shared_client().await;
@@ -165,7 +160,6 @@ async fn clients_on_two_url_spellings_share_one_nonce_sequence() {
         .build()
         .with_signer(InMemorySigner::new(account_id.clone(), key));
 
-    // Signing alone already shows the shared sequence.
     let first = via_name
         .sign(
             &receiver,
@@ -182,7 +176,6 @@ async fn clients_on_two_url_spellings_share_one_nonce_sequence() {
         .expect("sign via the second spelling");
     assert_eq!(second.transaction.nonce, first.transaction.nonce + 1);
 
-    // Identical transfers through both at once both land.
     let before = root
         .near()
         .rpc()
@@ -216,8 +209,6 @@ async fn clients_on_two_url_spellings_share_one_nonce_sequence() {
     );
 }
 
-/// A client whose primary endpoint refuses connections reads, looks up the
-/// genesis hash and nonce, and sends through its fallback.
 #[tokio::test]
 async fn a_refusing_primary_fails_over_to_the_fallback() {
     let (sandbox, root) = shared_client().await;
@@ -260,13 +251,6 @@ async fn a_refusing_primary_fails_over_to_the_fallback() {
     assert_eq!(after.as_yoctonear() - before.as_yoctonear(), 1);
 }
 
-/// Two sandboxes share the chain id `sandbox` and the root key, but not a
-/// genesis, so their nonces stay apart: sends alternate between them, the
-/// shorter chain first, and every one lands on its first attempt.
-///
-/// The same account and key exist on both, added on the second chain at a
-/// height hundreds of blocks below the first's, so a nonce the first chain
-/// hands out is past what the second accepts.
 #[tokio::test]
 async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
     let (tall, short) = tokio::join!(Sandbox::builder().fresh(), Sandbox::builder().fresh());
@@ -284,7 +268,6 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
     );
     tall.fast_forward(500).await.expect("fast-forward");
 
-    // One account and key on both, created on the short chain first.
     let account_id = unique_account("twochains");
     let key = SecretKey::generate_ed25519();
     for root in [&short_root, &tall_root] {
@@ -298,7 +281,6 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
             .expect("account created");
     }
 
-    // No nonce retries: a nonce from the wrong chain fails the send.
     let strict = |root: &near_kit::SigningNear, signer: InMemorySigner| {
         Near::custom(
             root.near().rpc().endpoints()[0].clone(),
@@ -335,8 +317,6 @@ async fn two_sandboxes_with_one_chain_id_keep_separate_nonces() {
         }
     };
     for _ in 0..3 {
-        // Held on the short chain while the tall one draws: the second
-        // signature reads the same view as the first.
         let held = short_account
             .sign(&account_id, transfer(1))
             .await

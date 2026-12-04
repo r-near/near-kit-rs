@@ -74,7 +74,6 @@ pub fn from_credentials(
         |e: std::io::Error| Error::Config(format!("Failed to read {}: {e}", key_dir.display()));
     let mut key_files: Vec<std::path::PathBuf> = Vec::new();
     match std::fs::read_dir(&key_dir) {
-        // No per-key directory: only the account file could hold the key.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(unreadable(e)),
         Ok(entries) => {
@@ -88,7 +87,6 @@ pub fn from_credentials(
     }
     key_files.sort();
     match key_files.as_slice() {
-        // Report the file near-cli and near-cli-rs always write.
         [] => from_credentials_file(&account_file, account_id),
         [only] => from_credentials_file(only, account_id),
         several => {
@@ -187,8 +185,6 @@ mod tests {
         assert_eq!(signer.public_key(), key.public_key());
     }
 
-    /// Write `contents` to a fresh temp file, load it for `alice.testnet`,
-    /// and remove the file.
     fn load_credentials(name: &str, contents: &str) -> Result<InMemorySigner, Error> {
         let path = std::env::temp_dir().join(format!(
             "near-kit-credentials-{name}-{}.json",
@@ -200,7 +196,6 @@ mod tests {
         result
     }
 
-    /// A fresh `<dir>/testnet/` for one test, removed by [`TempCredentials::drop`].
     struct TempCredentials(std::path::PathBuf);
 
     impl TempCredentials {
@@ -214,7 +209,6 @@ mod tests {
             Self(dir)
         }
 
-        /// Write `key` to `testnet/<relative>`, in near-cli-rs's format.
         fn write(&self, relative: &str, key: &crate::signer::SecretKey) {
             let path = self.0.join("testnet").join(relative);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -245,8 +239,6 @@ mod tests {
         }
     }
 
-    /// near-cli-rs keeps the first key it saved in `<account>.json` and
-    /// every key in `<account>/`; `from_credentials` takes `<account>.json`.
     #[test]
     fn credentials_dir_prefers_the_account_file() {
         use crate::signer::{SecretKey, Signer};
@@ -261,7 +253,6 @@ mod tests {
         assert_eq!(dir.load().unwrap().public_key(), first.public_key());
     }
 
-    /// Without `<account>.json`, the one key in `<account>/` is used.
     #[test]
     fn credentials_dir_with_one_key_file_loads_it() {
         use crate::signer::{SecretKey, Signer};
@@ -275,8 +266,6 @@ mod tests {
         assert_eq!(signer.public_key(), key.public_key());
     }
 
-    /// Without `<account>.json`, several keys in `<account>/` are an error
-    /// that names each file.
     #[test]
     fn credentials_dir_with_several_key_files_is_an_error() {
         use crate::signer::SecretKey;
@@ -299,12 +288,9 @@ mod tests {
         assert!(message.contains("from_credentials_file"), "{message}");
     }
 
-    /// An `<account>/` that can't be read is reported as such, not as a
-    /// missing account file.
     #[test]
     fn credentials_dir_that_cant_be_read_is_reported() {
         let dir = TempCredentials::new("unreadable");
-        // A file where the directory should be: `read_dir` fails.
         std::fs::write(
             dir.0.join("testnet").join("alice.testnet"),
             "not a directory",
@@ -315,7 +301,6 @@ mod tests {
         assert!(!message.contains("alice.testnet.json"), "{message}");
     }
 
-    /// With neither, the error names the file it looked for.
     #[test]
     fn credentials_dir_without_keys_names_the_account_file() {
         let dir = TempCredentials::new("no-keys");
@@ -375,7 +360,6 @@ mod tests {
             "unexpected error: {error}"
         );
 
-        // The ML-DSA-65 hash handle of the right key is accepted.
         let key = SecretKey::ml_dsa65_from_seed([25; 32]);
         let contents = serde_json::json!({
             "public_key": key.public_key().to_ml_dsa65_hash().unwrap().to_string(),

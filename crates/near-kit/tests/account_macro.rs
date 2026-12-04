@@ -1,6 +1,3 @@
-//! `near_kit::account!` works for a crate that depends on near-kit only (the
-//! expansion names near-kit-primitives through `$crate`).
-
 use near_kit::{AccountId, account};
 
 #[test]

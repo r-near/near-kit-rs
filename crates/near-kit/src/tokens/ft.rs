@@ -1,7 +1,6 @@
 //! Fungible token client (NEP-141).
 
 use crate::trace;
-// The constructor `#[contract]` clients build their calls with.
 use near_kit_primitives::__private::call as call_through;
 use serde_json::json;
 
@@ -482,8 +481,6 @@ mod tests {
         );
     }
 
-    /// Views read the final block, as `near.view(..)` and `#[contract]`
-    /// clients do, and `.at(..)` picks another.
     #[tokio::test]
     async fn views_read_final_unless_told_otherwise() {
         let mock = Mock::default()
@@ -555,9 +552,6 @@ mod tests {
         ));
     }
 
-    /// Amounts are a decimal string up to `u128::MAX` (near-sdk's `U128`):
-    /// a JSON number, padding or an out-of-range value is a codec error
-    /// that names the text.
     #[tokio::test]
     async fn amounts_decode_as_near_sdk_u128_strings() {
         let cases = [

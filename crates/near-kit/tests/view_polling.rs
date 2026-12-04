@@ -1,6 +1,3 @@
-//! The polling loop from the finality guide ("Polling a view"): a cloned
-//! `View`, `fetch_raw` each poll, and `decode` only when the bytes change and
-//! the answer isn't from a block behind the highest one seen.
 #![cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 
 use std::cell::Cell;
@@ -12,8 +9,6 @@ use near_kit::{AccountIdRef, ContractError, CryptoHash, View, Viewer, account};
 use serde::{Deserialize, Deserializer};
 
 thread_local! {
-    /// How many `Counted` values this test's thread has decoded. Each test
-    /// runs on its own thread, and a current-thread runtime decodes there.
     static DECODES: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -21,7 +16,6 @@ fn decodes() -> usize {
     DECODES.with(Cell::get)
 }
 
-/// A `u64` that counts how often it is decoded.
 #[derive(Debug, PartialEq)]
 struct Counted(u64);
 
@@ -32,7 +26,6 @@ impl<'de> Deserialize<'de> for Counted {
     }
 }
 
-/// Answers each view with the next `(bytes, block height)` from a script.
 #[derive(Clone)]
 struct Scripted(Arc<Mutex<VecDeque<(&'static str, u64)>>>);
 
@@ -65,8 +58,6 @@ impl Viewer for Scripted {
     }
 }
 
-/// The guide's loop, `polls` times and without the sleep: returns each
-/// decoded value with the block it was first seen at.
 async fn poll(
     view: View<'_, Scripted, Counted>,
     polls: usize,
@@ -109,7 +100,6 @@ async fn decodes_once_per_distinct_result() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn ignores_an_answer_from_a_lower_block() {
-    // A node behind the others answers with the value from before block 13.
     let viewer = Scripted::new([("1", 10), ("2", 13), ("1", 12), ("2", 14), ("1", 11)]);
     let seen = poll(view(&viewer), 5).await.unwrap();
     assert_eq!(seen, [(1, 10), (2, 13)], "the stale 1 is not news");

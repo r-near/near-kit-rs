@@ -1,32 +1,3 @@
-//! Offline signing: build, sign and encode a transaction with no client, and
-//! sign and verify a NEP-413 message.
-//!
-//! Nothing here talks to the network. A signing service, a hardware-wallet
-//! bridge or a cold machine can do all of it and hand the result to something
-//! online. This example builds with no near-kit features (no RPC client).
-//!
-//! What it shows:
-//!
-//! - `Transaction::new(..)` with a nonce and block hash obtained elsewhere,
-//!   signed with `Transaction::sign(&secret_key)`.
-//! - `SignedTransaction::to_base64` / `from_base64`: the encoding to move a
-//!   signed transaction between machines, and how the receiving side checks
-//!   it before submitting.
-//! - NEP-413: signing an off-chain message (a login challenge) and verifying
-//!   it with `nep413::verify_signature`, including the `SignedMessage` JSON a
-//!   wallet returns and the server's check that the nonce is fresh and
-//!   unused.
-//!
-//! To submit the transaction from an online machine, decode it there and use
-//! `near.send_signed::<Final>(&signed)`. To sign with a nonce and block hash fetched
-//! for you, use `SigningNear::sign` instead.
-//!
-//! Run it:
-//!
-//! ```text
-//! cargo run -p near-kit --example offline_signing
-//! ```
-
 use std::collections::HashSet;
 
 use near_kit::protocol::{Action, SignedTransaction, Transaction};
@@ -37,11 +8,8 @@ use near_kit::{CryptoHash, Gas, NearToken, account};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // In practice the key comes from your key store; here it's generated.
     let secret_key = SecretKey::generate_ed25519();
     let public_key = secret_key.public_key();
-
-    // --- A transaction, built and signed offline ---
 
     // The two values that need the chain, fetched by whoever is online: the
     // access key's current nonce (`near.rpc().view_access_key(..)`) and a
@@ -68,16 +36,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signed = tx.sign(&secret_key);
     println!("transaction hash: {}", signed.get_hash());
 
-    // Borsh, then base64: what goes in a file, a QR code or an HTTP body.
     let encoded = signed.to_base64();
     println!("base64: {} chars", encoded.len());
 
-    // --- The receiving side ---
     let decoded = SignedTransaction::from_base64(&encoded)?;
     assert_eq!(decoded, signed);
 
-    // Check the signature against the transaction's own public key before
-    // submitting: an edited transaction no longer matches.
     let hash = decoded.transaction.get_hash();
     assert!(
         decoded
@@ -101,8 +65,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("edited copy: signature rejected");
 
-    // --- NEP-413: sign a message, not a transaction ---
-
     // The server issues a nonce: a millisecond timestamp, then random bytes,
     // so verification can reject old signatures. The message and recipient
     // are the server's own; it never takes them from the request. A NEP-413
@@ -116,14 +78,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let nonce = nep413::generate_nonce();
 
-    // The user's wallet signs it.
     let alice = InMemorySigner::new(account!("alice.testnet"), secret_key);
     let signed_message = alice
         .key()
         .sign_nep413(alice.account_id(), &challenge(nonce))
         .await?;
 
-    // What the wallet returns; the frontend posts it with the nonce.
     let body = serde_json::to_string(&signed_message)?;
     println!("signed message: {body}");
 
@@ -139,7 +99,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(!accepted.insert(nonce));
     println!("same signature again: rejected (nonce already used)");
 
-    // A signature for one recipient doesn't verify for another.
     let other_site = nep413::SignMessageParams {
         recipient: "other.example".into(),
         ..challenge(nonce)

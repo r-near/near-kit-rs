@@ -174,8 +174,6 @@ mod tests {
         assert_eq!(raw.payload.event, "fee_changed");
         assert_eq!(raw.decode::<TestEvent>().unwrap(), fee_changed());
 
-        // Unknown keys are dropped; a null `data` is kept, so the raw event
-        // writes back the line it was read from.
         let paused_null =
             r#"EVENT_JSON:{"standard":"dip4","version":"1.0.0","event":"paused","data":null}"#;
         let paused_extra =
@@ -204,9 +202,6 @@ mod tests {
         }
     }
 
-    /// `decode` gives what `from_log` gives on the same line, `Ok` or `Err`,
-    /// whether `data` is missing, `null` or a value, for unit, newtype and
-    /// struct variants.
     #[test]
     fn decode_agrees_with_from_log() {
         #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -237,7 +232,6 @@ mod tests {
                 }
             }
         }
-        // The case that used to differ: a payload variant logged with null data.
         let log = r#"EVENT_JSON:{"standard":"s","version":"1.0.0","event":"cleared","data":null}"#;
         let raw: Event = Event::from_log(log).unwrap().unwrap();
         assert_eq!(
@@ -258,7 +252,6 @@ mod tests {
         ] {
             assert!(Event::<RawEvent>::from_log(log).unwrap().is_err(), "{log}");
         }
-        // Another standard's event isn't a `TestEvent`.
         let transfer =
             r#"EVENT_JSON:{"standard":"nep141","version":"1.0.0","event":"ft_transfer","data":[]}"#;
         assert!(Event::<TestEvent>::from_log(transfer).unwrap().is_err());

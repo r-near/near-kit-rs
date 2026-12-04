@@ -1,4 +1,3 @@
-//! The `#[near_kit::contract]` macro must derive `Debug` + `Clone` on the generated marker and client types.
 #![cfg(all(feature = "contracts", feature = "rpc"))]
 use near_kit::*;
 

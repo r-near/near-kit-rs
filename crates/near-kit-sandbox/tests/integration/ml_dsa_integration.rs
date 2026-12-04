@@ -1,14 +1,3 @@
-//! ML-DSA-65 (FIPS 204, protocol v85) integration tests against a 2.13 sandbox.
-//!
-//! This is the definitive correctness proof for the hand-rolled ML-DSA-65
-//! crypto and borsh: a key derived from a 32-byte seed is added on-chain and
-//! used to sign a transfer that the node accepts.
-//!
-//! # Sandbox image
-//!
-//! Pins the sandbox to stable `2.13.4`. Protocol or ML-DSA incompatibility
-//! fails the test rather than silently skipping its assertions.
-
 use near_kit::protocol::Action;
 use near_kit::rpc::Finality;
 use near_kit::*;
@@ -19,9 +8,6 @@ use super::support::{funded_account, sandbox_2_13, unique_account};
 /// Protocol version that ships ML-DSA-65 (NEAR 2.13 / v85).
 const ML_DSA_PROTOCOL_VERSION: u32 = 85;
 
-/// Add an ML-DSA-65 full-access key on account creation, then sign a transfer
-/// with that key. If the node accepts the transfer, our ML-DSA-65 public key,
-/// signature, and borsh wire format are all correct against protocol v85.
 #[tokio::test]
 async fn test_ml_dsa65_signed_transfer_accepted_on_chain() {
     let sandbox = sandbox_2_13().await;
@@ -41,8 +27,6 @@ async fn test_ml_dsa65_signed_transfer_accepted_on_chain() {
 
     let account_id = unique_account("mldsa");
 
-    // Create the account with the ML-DSA-65 key as its only full-access key.
-    // This exercises AddKey with a 1952-byte [2][..] borsh pubkey.
     near.wait_until::<Final>()
         .transaction(&account_id)
         .add_action(Action::create_account())
@@ -67,7 +51,6 @@ async fn test_ml_dsa65_signed_transfer_accepted_on_chain() {
         listed.is_ml_dsa65_hash(),
         "on-chain ML-DSA-65 access key should be a hash handle, got {listed}"
     );
-    // The handle must equal the SHA3-256 handle of our full key.
     assert_eq!(
         Some(listed.clone()),
         public_key.to_ml_dsa65_hash(),
@@ -75,8 +58,6 @@ async fn test_ml_dsa65_signed_transfer_accepted_on_chain() {
     );
     assert!(listed.refers_to(&public_key));
 
-    // Now sign a transfer FROM this account using the ML-DSA-65 secret key.
-    // Acceptance proves the node verified an ML-DSA-65 signature.
     let (_, recipient, _) = funded_account(&near, &sandbox, "mldsa", NearToken::from_near(1)).await;
 
     let signed = sandbox

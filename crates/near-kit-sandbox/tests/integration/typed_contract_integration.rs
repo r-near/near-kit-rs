@@ -1,5 +1,3 @@
-//! Typed-contract macro behavior that crosses the RPC and runtime boundary.
-
 use near_kit::ContractError;
 use near_kit::protocol::Action;
 use near_kit::rpc::{ActionView, FinalExecutionOutcome};
@@ -28,15 +26,11 @@ pub trait Guestbook {
     fn add_message(&mut self, text: String);
 }
 
-/// The guestbook's `get_messages(from_index: Option<U128>, limit: Option<U64>)`
-/// with its parameters, sent by name.
 #[near_kit::contract]
 pub trait PagedGuestbook {
     fn get_messages(&self, from_index: Option<&str>, limit: Option<&str>) -> Vec<GuestbookMessage>;
 }
 
-/// Deploy a guestbook; returns the root account waiting for finality, so a
-/// typed call is visible to the default (final) read that follows it.
 async fn deploy_guestbook(prefix: &str) -> (&'static Sandbox, SigningNear<Final>, AccountId) {
     let (sandbox, root) = shared_client().await;
     let (contract, contract_id, _) =
@@ -57,9 +51,6 @@ async fn typed_views_and_calls_roundtrip() {
     let (sandbox, near, contract_id) = deploy_guestbook("typed").await;
     let guestbook = near.contract::<Guestbook>(&contract_id);
 
-    // Views need no signer. (A `#[call]` on a client over a read-only `Near`
-    // doesn't compile; near-kit-macros' `compile-fail/call_without_sender`
-    // pins that.)
     let no_signer: Near = sandbox.root_account().near().clone();
     let unsigned = no_signer.contract::<Guestbook>(&contract_id);
     assert_eq!(unsigned.total_messages().await.expect("unsigned view"), 0);
@@ -78,7 +69,6 @@ async fn typed_views_and_calls_roundtrip() {
         .result()
         .unwrap();
 
-    // Gas and deposit set on the call reach the contract.
     guestbook
         .add_message("premium".to_owned())
         .gas(Gas::from_tgas(50))
@@ -94,8 +84,6 @@ async fn typed_views_and_calls_roundtrip() {
     assert!(!messages[0].premium);
     assert!(messages[1].premium);
 
-    // Two parameters, by name; `None` is `null`, which near-sdk reads as
-    // `None`.
     let paged = near.contract::<PagedGuestbook>(&contract_id);
     let page = paged
         .get_messages(Some("1"), Some("1"))
@@ -106,8 +94,6 @@ async fn typed_views_and_calls_roundtrip() {
     assert_eq!(all, messages);
 }
 
-/// A near-sdk token's methods declared with their parameters, which the
-/// contract reads by name, and one with an `#[args]` struct.
 #[near_kit::contract]
 pub trait NamedToken {
     fn ft_balance_of(&self, account_id: &AccountId) -> String;
@@ -202,7 +188,6 @@ async fn no_argument_views_and_calls_send_an_empty_json_object() {
         .expect("near.view without arguments");
     assert_eq!(typed, untyped);
     assert_eq!(untyped.len(), 1);
-    // A method without parameters doesn't read its input, so `{}` is fine.
     let total: u32 = reader.view(&contract_id, "total_messages").await.unwrap();
     assert_eq!(total, 1);
 
@@ -216,7 +201,6 @@ async fn no_argument_views_and_calls_send_an_empty_json_object() {
         "{empty:?}"
     );
 
-    // The token registers its owner, so the owner can withdraw (nothing).
     let (_, root) = shared_client().await;
     let root = root.wait_until::<Final>();
     let (ft_id, _) = deploy_ft_contract(&root, root.account_id())
@@ -250,7 +234,6 @@ pub trait StorageWithdraw {
     fn storage_withdraw(&mut self);
 }
 
-/// The gas and deposit of the transaction's only action, as signed.
 fn sent_gas_and_deposit(outcome: &FinalExecutionOutcome) -> (Gas, NearToken) {
     match &outcome.transaction.as_signed().unwrap().actions[..] {
         [ActionView::FunctionCall { gas, deposit, .. }] => (*gas, *deposit),
@@ -258,14 +241,10 @@ fn sent_gas_and_deposit(outcome: &FinalExecutionOutcome) -> (Gas, NearToken) {
     }
 }
 
-/// `#[call(gas = .., deposit = ..)]` reaches the chain without `.gas()` or
-/// `.deposit()` at the call site, through the client and through a batched
-/// constructor, and the call site still overrides it.
 #[tokio::test]
 async fn call_defaults_reach_the_chain_and_the_call_site_overrides_them() {
     let (_, root) = shared_client().await;
     let root = root.wait_until::<Final>();
-    // The token registers its owner, so the owner can withdraw (nothing).
     let (ft_id, _) = deploy_ft_contract(&root, root.account_id())
         .await
         .expect("token deployment");

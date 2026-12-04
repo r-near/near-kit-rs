@@ -39,7 +39,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     create_account(&root, account!("alice.sandbox"), NearToken::from_near(1)).await?;
 
-    // The bot account starts with one key and adds the rest itself.
     let keys: Vec<SecretKey> = (0..KEYS).map(|_| SecretKey::generate_ed25519()).collect();
     root.transaction(account!("bot.sandbox"))
         .add_action(Action::create_account())

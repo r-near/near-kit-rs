@@ -444,8 +444,6 @@ impl<W: WaitLevel> crate::TxSender for SigningNear<W> {
         receiver_id: AccountId,
         actions: Vec<Action>,
     ) -> impl Future<Output = Result<W::Response, Error>> + MaybeSend {
-        // Boxed and owning clones of the client, like the `Tx` future this
-        // used to build; validation runs when it is first polled.
         let near = self.near.clone();
         let signer = self.signer.clone();
         let future: super::transport::BoxFuture<'static, _> = Box::pin(async move {
@@ -552,7 +550,6 @@ mod tests {
             assert_eq!(reader.near.rpc().url(), url);
             assert!(Arc::ptr_eq(&reader.near.rpc, &near.rpc));
         }
-        // `alice` still signs after lending its client.
         assert_eq!(alice.account_id().as_str(), "alice.testnet");
     }
 

@@ -8,7 +8,6 @@ pub use ft::*;
 pub use nft::*;
 pub use types::*;
 
-// The constructors `#[contract]` clients build their views with.
 use near_kit_primitives::__private::{view_decoded, view_json};
 use serde::de::DeserializeOwned;
 
@@ -16,9 +15,6 @@ use crate::transaction::CodecError;
 use crate::types::AccountId;
 use crate::{View, Viewer};
 
-/// A JSON view of `method` through a clone of `backend`, as a `#[contract]`
-/// client builds one: it reads at the final block unless `.at(..)` says
-/// otherwise, and sends `args`, or `{}` if there are none.
 fn view<C, T>(
     backend: &C,
     contract_id: &AccountId,
@@ -32,8 +28,6 @@ where
     view_json(backend.clone(), contract_id.clone(), method, encode(args))
 }
 
-/// Like [`view`], with the JSON result turned into `T` by `decode`, for a
-/// view that returns near-sdk's `U128` string as a `u128`.
 fn view_mapped<C, T>(
     backend: &C,
     contract_id: &AccountId,
@@ -60,8 +54,6 @@ fn encode(args: Option<serde_json::Value>) -> Result<Vec<u8>, CodecError> {
     }
 }
 
-/// Decode a JSON view result as [`View::json`] does: empty bytes read as
-/// `null`.
 fn json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, CodecError> {
     let bytes = if bytes.is_empty() { b"null" } else { bytes };
     Ok(serde_json::from_slice(bytes)?)
@@ -119,7 +111,6 @@ pub(crate) mod mock {
         }
     }
 
-    /// The actions of a transaction the mock didn't send.
     pub(crate) struct Sent(Vec<Action>);
 
     /// A placeholder: nothing was sent.
@@ -150,7 +141,6 @@ pub(crate) mod mock {
         }
     }
 
-    /// The JSON arguments, deposit and gas of a single sent function call.
     pub(crate) fn sent_call(sent: Sent) -> (String, serde_json::Value, u128, u64) {
         let Sent(actions) = sent;
         assert_eq!(actions.len(), 1);

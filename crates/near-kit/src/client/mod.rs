@@ -1,7 +1,3 @@
-//! The clients, builders, transports and signer loaders.
-
-// Everything that talks to the network lives behind the `rpc` feature; the
-// signers stay available in offline builds (they only do local cryptography).
 #[cfg(feature = "rpc")]
 mod endpoint;
 #[cfg(feature = "rpc")]
@@ -42,10 +38,7 @@ pub use signing::SigningNear;
 pub use transaction::DelegateOptions;
 #[cfg(feature = "rpc")]
 pub use transport::{BoxFuture, RpcTransport, TransportResponse};
-// Only the operational built-in transport matching the build configuration is
-// public: reqwest everywhere except WASI, and the wasi:http transport on
-// wasm32-wasip2 with `wasi-http`. WASI without it uses a private erroring
-// fallback until the caller injects a custom transport.
+
 #[cfg(all(feature = "rpc", not(all(target_arch = "wasm32", target_os = "wasi"))))]
 pub use transport::ReqwestTransport;
 #[cfg(all(

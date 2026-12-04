@@ -1,5 +1,3 @@
-//! Type definitions, re-exported through the public facade modules.
-
 mod account;
 mod action;
 mod block_reference;

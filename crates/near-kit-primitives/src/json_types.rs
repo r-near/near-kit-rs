@@ -70,8 +70,6 @@ mod tests {
         serde_json::from_str(text)
     }
 
-    /// The traits the module docs promise. The public-api snapshot lists a
-    /// re-export without its impls, so this is what notices one going away.
     #[test]
     fn types_keep_their_traits() {
         fn integer<
@@ -153,7 +151,6 @@ mod tests {
         }
     }
 
-    /// A JSON string that `str::parse` reads, and nothing else.
     #[test]
     fn integers_accept_only_decimal_strings() {
         assert_eq!(parse::<U128>(r#""+7""#).unwrap(), U128(7));
@@ -218,7 +215,6 @@ mod tests {
         assert_eq!(json(&Base64VecU8(vec![1])), r#""AQ==""#);
         assert_eq!(json(&Base64VecU8(vec![1, 2, 3])), r#""AQID""#);
         assert_eq!(json(&Base64VecU8(vec![0xfb, 0xff])), r#""+/8=""#);
-        // near-sdk's own known answer.
         assert_eq!(
             json(&Base64VecU8(vec![100, 121, 31, 20, 0, 23, 32])),
             r#""ZHkfFAAXIA==""#

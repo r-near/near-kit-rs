@@ -1,10 +1,3 @@
-//! Docker-backed integration tests for near-kit.
-//!
-//! These tests run against a local NEAR sandbox and require the
-//! `integration-tests` feature.
-//!
-//! Run with: `cargo test -p near-kit-sandbox --features integration-tests --test integration`
-
 mod delegate_action_integration;
 mod delegate_v2_integration;
 mod error_consolidation_integration;

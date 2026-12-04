@@ -1,7 +1,3 @@
-//! `contracts` without `rpc`: the macro, its `#[call]` / `#[json]` / `#[borsh]`
-//! / `#[args]` markers, the offline `FunctionCall` constructors and the backend-generic
-//! client all work.
-
 use near_kit::protocol::{Action, FunctionCallAction};
 use near_kit::transaction::FunctionCall;
 use near_kit::{Gas, NearToken};
@@ -44,7 +40,6 @@ pub trait Store {
     fn clear(&mut self);
 }
 
-/// A backend that can view but not send.
 #[derive(Clone)]
 struct Fixed;
 

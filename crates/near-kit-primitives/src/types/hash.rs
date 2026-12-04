@@ -147,7 +147,7 @@ mod tests {
     fn test_debug_format() {
         let debug = format!("{:?}", CryptoHash::ZERO);
         assert!(debug.starts_with("CryptoHash("));
-        assert!(debug.contains("1111111111")); // Zero hash in base58
+        assert!(debug.contains("1111111111"));
     }
 
     #[test]
@@ -158,7 +158,6 @@ mod tests {
 
     #[test]
     fn test_parse_wrong_length() {
-        // Valid base58 but too short.
         let result: Result<CryptoHash, _> = "3xRDxw".parse();
         assert!(matches!(result, Err(ParseHashError::InvalidLength(_))));
         let result = CryptoHash::try_from([3u8; 16].as_slice());
@@ -184,7 +183,6 @@ mod tests {
 
     #[test]
     fn test_conversions() {
-        // near-sdk's `CryptoHash` is `[u8; 32]`; both directions round-trip.
         let hash = CryptoHash::hash(b"near-sdk interop");
         let bytes: [u8; 32] = hash.into();
         assert_eq!(&bytes, hash.as_bytes());

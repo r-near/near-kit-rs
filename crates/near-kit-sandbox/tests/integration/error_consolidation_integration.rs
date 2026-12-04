@@ -1,5 +1,3 @@
-//! End-to-end outcome semantics that require a real node.
-
 use near_kit::protocol::Action;
 use near_kit::signer::SecretKey;
 use near_kit::transaction::Final;

@@ -1,26 +1,3 @@
-//! A typed contract client with `#[near_kit::contract]`, on a local sandbox.
-//!
-//! Declare the contract's methods as a Rust trait and the macro generates a
-//! client: views return the decoded value, calls return a builder you can set
-//! gas and deposit on before awaiting. The same macro gives an offline
-//! `FunctionCall` constructor for each call, to batch into a transaction.
-//!
-//! What it shows, against the guestbook contract:
-//!
-//! - Views through a read-only `Near`, at the default `Final` finality and at
-//!   an earlier block with `.at(..)`.
-//! - Calls through a `SigningNear`, with `.gas(..)` and `.deposit(..)`.
-//! - `Guestbook::add_message(text)` as an action in a `Tx`, batched with
-//!   another one.
-//! - A failed action is `Ok(outcome)` with `outcome.is_failure()`, and the
-//!   actions in a transaction succeed or fail together.
-//!
-//! Run it (needs Docker; starts a fresh sandbox and stops it on exit):
-//!
-//! ```text
-//! cargo run -p near-kit-sandbox --example typed_contract --features integration-tests
-//! ```
-
 mod common;
 
 use common::create_account;
@@ -31,9 +8,6 @@ use near_kit::{AccountId, Gas, NearToken, account};
 use near_kit_sandbox::Sandbox;
 use serde::Deserialize;
 
-/// The guestbook contract's interface. Methods taking `&self` are views;
-/// `#[call]` methods taking `&mut self` are transactions. Each parameter is
-/// sent by name, as the contract declares it (`{"text": ".."}`).
 #[near_kit::contract]
 pub trait Guestbook {
     fn total_messages(&self) -> u32;
@@ -74,7 +48,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .result()?;
     let alice = create_account(&root, account!("alice.sandbox"), NearToken::from_near(10)).await?;
 
-    // --- Calls, through a client that signs as alice ---
     let guestbook = alice.contract::<Guestbook>(account!("guestbook.sandbox"));
 
     let outcome = guestbook
@@ -82,17 +55,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .gas(Gas::from_tgas(10))
         .await?;
     println!("add_message: {}", outcome.transaction_hash());
-    // SigningNear waits for `Final` by default, so a default read sees it.
     let height_after_first = near.rpc().block(Finality::Final).await?.header.height;
 
-    // Attaching 0.1 NEAR makes this guestbook mark the message premium.
     guestbook
         .add_message("A premium message")
         .deposit(NearToken::from_millinear(100))
         .await?
         .result()?;
 
-    // --- Views, through the read-only client ---
     let guestbook_view = near.contract::<Guestbook>(account!("guestbook.sandbox"));
 
     let total = guestbook_view.total_messages().await?;
@@ -118,7 +88,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     assert!(messages[1].premium);
 
-    // --- Batching: typed calls as actions in one transaction ---
     let outcome = alice
         .transaction(account!("guestbook.sandbox"))
         .add_action(Guestbook::add_message("First of two"))
@@ -127,9 +96,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("batch succeeded: {}", outcome.is_success());
     assert_eq!(guestbook_view.total_messages().await?, 4);
 
-    // --- A failed action is Ok(outcome), and reverts the whole batch ---
-    // The second action calls a method the contract doesn't have. The send
-    // still returns Ok: the transaction executed. Check the outcome.
     let outcome = alice
         .transaction(account!("guestbook.sandbox"))
         .add_action(Guestbook::add_message("Never stored"))
@@ -140,7 +106,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "batch failed: {}",
         outcome.failure_message().unwrap_or_default()
     );
-    // The first action's message was rolled back with it.
     assert_eq!(guestbook_view.total_messages().await?, 4);
 
     println!("done");

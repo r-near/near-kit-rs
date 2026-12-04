@@ -1,12 +1,5 @@
 ;; A contract for external contract calls (NEP-667), built into
 ;; external_call.wasm with `wat`.
-;;
-;; `__external_call` logs "checking", then refuses a payload starting with
-;; `r` by panicking with "refused". It accepts any other payload: it stores
-;; the payload under "last", sends 1 yoctoNEAR to itself, logs "accepted"
-;; and returns the JSON string "ok".
-;;
-;; `noop` does nothing, so a signed transaction can call the contract.
 (module
   (import "env" "input" (func $input (param i64)))
   (import "env" "read_register" (func $read_register (param i64 i64)))

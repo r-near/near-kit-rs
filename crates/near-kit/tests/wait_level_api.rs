@@ -1,4 +1,3 @@
-//! Compile-time examples for the type-only transaction wait-level API.
 #![cfg(feature = "rpc")]
 
 use near_kit::protocol::{Action, SignedTransaction};
@@ -44,7 +43,6 @@ fn one_transaction_picks_its_own_wait_level() {
         .transaction(account!("bob.testnet"))
         .add_action(Action::transfer(NearToken::from_near(1)))
         .wait_until::<Included>();
-    // The client keeps its level.
     let _still_final: Tx<'_, SigningNear<Final>> = alice.transaction(account!("bob.testnet"));
 }
 
@@ -69,8 +67,6 @@ fn signing_as_another_account_starts_from_the_read_only_client() {
         )
     };
 
-    // The read-only client has no wait level, so the new one starts at the
-    // default; pick the level again to keep it.
     let _reset: SigningNear<Final> = relayer.near().with_signer(bob());
     let swapped: SigningNear<Included> = relayer.near().with_signer(bob()).wait_until::<Included>();
     assert_eq!(swapped.account_id().as_str(), "bob.testnet");
@@ -90,11 +86,8 @@ fn wait_level_types_map_to_rpc_statuses() {
     assert_eq!(Final::STATUS, TxExecutionStatus::Final);
 }
 
-// These helpers are intentionally compile-only. Their signatures document and
-// verify the response type selected by each default and generic wait level.
-
 #[allow(dead_code)]
-#[allow(clippy::result_large_err)] // Compile-check the public, unboxed RPC result.
+#[allow(clippy::result_large_err)]
 async fn generic_rpc_call_remains_public(client: &RpcClient) -> Result<(), RpcError> {
     let _: serde_json::Value = client.request("status", serde_json::json!({})).await?;
     Ok(())

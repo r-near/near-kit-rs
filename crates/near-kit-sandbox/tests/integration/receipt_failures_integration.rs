@@ -9,7 +9,6 @@ use near_kit::*;
 
 use super::support::{funded_account, shared_client};
 
-/// Receipt outcomes that failed, refunds included.
 fn failed_receipts(outcome: &FinalExecutionOutcome) -> usize {
     outcome
         .receipts_outcome
@@ -44,14 +43,10 @@ async fn delete_account_refund_is_not_a_failure() {
         .await
         .unwrap();
     assert!(sent.is_success(), "{:?}", sent.status);
-    // The refund to the deleted account is there, and it failed...
     assert_eq!(failed_receipts(&sent), 1);
-    // ...but it isn't a failure of the transaction.
     let failures: Vec<_> = sent.receipt_failures().collect();
     assert!(failures.is_empty(), "{failures:?}");
 
-    // The same outcome from tx_status, where the receipts name `system` as
-    // the refund's predecessor.
     let status = root
         .near()
         .tx_status(sent.transaction_hash(), &doomed)

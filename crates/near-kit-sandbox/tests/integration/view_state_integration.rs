@@ -1,17 +1,9 @@
-//! Integration tests for the `view_state` RPC method and its pagination.
-//!
-//! # Sandbox image
-//!
-//! Pins the sandbox to stable `2.13.4` and verifies `view_state` pagination
-//! (`after_key_base64` / `limit` / `last_key`).
-
 use super::support::{guestbook_wasm, sandbox_2_13};
 use near_kit::protocol::Action;
 use near_kit::transaction::FunctionCall;
 use near_kit::*;
 use near_kit::{rpc::BlockReference, signer::SecretKey, transaction::Final};
 
-/// Deploy the guestbook contract to the given (freshly created) account.
 async fn deploy_guestbook(near: &SigningNear, contract_account: &AccountId) {
     let wasm_code = guestbook_wasm();
     let new_key = SecretKey::generate_ed25519();
@@ -35,7 +27,6 @@ async fn test_view_state_pagination_reads_all_entries() {
     let contract_id: AccountId = format!("vstate.{}", near.account_id()).parse().unwrap();
     deploy_guestbook(&near, &contract_id).await;
 
-    // Populate state: each message extends the on-trie Vector, adding entries.
     const N: usize = 8;
     for i in 0..N {
         near.wait_until::<Final>()
@@ -52,7 +43,6 @@ async fn test_view_state_pagination_reads_all_entries() {
 
     let contract = contract_id.clone();
 
-    // Single-page call with a small limit must return a continuation cursor.
     let first = near
         .near()
         .rpc()
@@ -66,7 +56,6 @@ async fn test_view_state_pagination_reads_all_entries() {
         "with more entries than the limit, a cursor must be returned"
     );
 
-    // Following the cursor yields different entries than the first page.
     let second = near
         .near()
         .rpc()
@@ -85,8 +74,6 @@ async fn test_view_state_pagination_reads_all_entries() {
         "second page should start after the first page's cursor"
     );
 
-    // The paginating helper must collect every entry regardless of page size:
-    // a small explicit limit vs. the default page size (page_size = 0).
     let all_small_pages = near
         .near()
         .rpc()
@@ -121,7 +108,6 @@ async fn test_view_state_pagination_reads_all_entries() {
         .expect("block view_state_all was pinned to");
     assert_eq!(pinned.header.height, all_small_pages.block_height);
 
-    // Prefix filtering: every returned key must start with the requested prefix.
     let prefix = &all_small_pages.values[0].key[..1];
     let filtered = near
         .near()

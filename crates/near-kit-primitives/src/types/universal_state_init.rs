@@ -6,11 +6,8 @@ use sha3::{Digest as _, Sha3_256};
 use super::{AccountId, PublicKey, PublicKeyHandle};
 use crate::error::StateInitError;
 
-/// Prefix of every universal account id.
 const UAID_PREFIX: &str = "0u";
-/// Base32 symbols encoding the 256-bit hash (`ceil(256 / 5)`).
 const UAID_DATA_SYMBOLS: usize = 52;
-/// Crockford base32, lowercase (no `i`, `l`, `o`, `u`).
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
 /// near-kit re-exports this from
@@ -54,8 +51,6 @@ pub use near_global_contracts::UniversalStateInit;
 ///
 pub use near_global_contracts::UniversalStateInitV1;
 
-/// near-sdk's access-key handle, the element type of
-/// [`UniversalStateInitV1::access_keys`].
 type UpstreamHandle = near_global_contracts::PublicKeyHandle;
 
 impl From<PublicKey> for UpstreamHandle {
@@ -93,21 +88,15 @@ impl From<UpstreamHandle> for PublicKeyHandle {
     }
 }
 
-/// Lenient decode of state init bytes, for the `UniversalStateInit` action.
 pub(crate) fn decode_lenient(bytes: &[u8]) -> Result<UniversalStateInit, StateInitError> {
     borsh::from_slice(bytes).map_err(|_| StateInitError::Malformed)
 }
 
-/// The `0u` account id of state init bytes: SHA3-256 over them, as given,
-/// whether they decode or not (nearcore's `derive_universal_account_id`).
 pub(crate) fn derive_universal_account_id(bytes: &[u8]) -> AccountId {
     let hash: [u8; 32] = Sha3_256::digest(bytes).into();
     encode_universal_account_id(&hash)
 }
 
-/// Encode a 32-byte hash as a `0u` universal account id: the prefix, then 52
-/// Crockford base32 symbols, most significant bit first. The final symbol
-/// carries one hash bit and four zero padding bits.
 fn encode_universal_account_id(hash: &[u8; 32]) -> AccountId {
     let mut out = String::with_capacity(UAID_PREFIX.len() + UAID_DATA_SYMBOLS);
     out.push_str(UAID_PREFIX);
@@ -192,9 +181,6 @@ mod tests {
         }
     }
 
-    /// An ML-DSA-65 key goes in as the hash the chain stores it by, whether
-    /// passed as a `PublicKey` or as a full `PublicKeyHandle`, and comes back
-    /// out as near-kit's hash handle.
     #[test]
     fn ml_dsa_key_is_stored_as_its_hash() {
         let pk = SecretKey::generate_ml_dsa65().public_key();
@@ -240,11 +226,8 @@ mod tests {
         }
     }
 
-    /// The action's id is over the bytes it carries, not over their canonical
-    /// re-encoding; the validated derive rejects them.
     #[test]
     fn non_canonical_bytes_keep_their_own_id() {
-        // V1, no code, two data entries with keys "b" then "a".
         let unsorted = vec![
             0, 0, 2, 0, 0, 0, 1, 0, 0, 0, b'b', 0, 0, 0, 0, 1, 0, 0, 0, b'a', 0, 0, 0, 0, 0, 0, 0,
             0,

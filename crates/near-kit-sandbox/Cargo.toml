@@ -10,7 +10,6 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
-# `integration-tests` only builds the Docker-backed test suite.
 [package.metadata.docs.rs]
 features = ["tracing"]
 rustdoc-args = ["--cfg", "docsrs"]
@@ -25,10 +24,7 @@ tokio = { version = "1", features = ["sync", "time"] }
 tracing = { workspace = true, optional = true }
 
 [features]
-# Compile the Docker-backed integration suite. Kept opt-in so ordinary
-# workspace tests never start a sandbox container.
 integration-tests = ["near-kit/contracts"]
-# Preserve near-kit's tracing spans and the sandbox tracing integration suite.
 tracing = ["dep:tracing", "near-kit/tracing"]
 
 [[test]]
@@ -36,8 +32,6 @@ name = "integration"
 path = "tests/integration/main.rs"
 required-features = ["integration-tests"]
 
-# Each example starts its own sandbox in Docker, so they need the
-# `integration-tests` feature (which also turns on near-kit's `contracts`).
 [[example]]
 name = "global_contracts"
 required-features = ["integration-tests"]

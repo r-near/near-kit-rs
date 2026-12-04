@@ -1,6 +1,3 @@
-//! `Tx` over any `TxSender`: through a borrow, owned and spawned, through a
-//! wrapper sender, with a per-transaction wait level, and with an argument
-//! that fails to encode. The receiver shapes at the end only have to compile.
 #![cfg(feature = "rpc")]
 
 use std::collections::BTreeMap;
@@ -16,12 +13,8 @@ use near_kit::{
 };
 use serde_json::json;
 
-/// A transaction as the mock saw it, with the level it was sent at.
 type Sent = (AccountId, Vec<Action>, TxExecutionStatus);
 
-/// Records every transaction and answers with a placeholder response. It
-/// never fails, so its error is `CodecError`, the smallest error that takes
-/// an encoding error.
 struct Mock<W: WaitLevel = Final> {
     account_id: AccountId,
     chain_id: String,
@@ -75,7 +68,6 @@ impl<W: WaitLevel> TxSender for Mock<W> {
     }
 }
 
-/// The same mock, recording another level: what `Tx::wait_until` uses.
 impl<W: WaitLevel> WithWaitLevel for Mock<W> {
     type At<L: WaitLevel> = Mock<L>;
 
@@ -93,7 +85,6 @@ fn counter() -> AccountId {
     account!("counter.testnet")
 }
 
-/// A function call and a tip in one transaction, through any sender.
 async fn bump<S: TxSender>(sender: &S) -> Result<S::Output, S::SendError> {
     sender
         .transaction(counter())
@@ -147,7 +138,6 @@ async fn an_owned_transaction_spawns() {
     assert_eq!(recorded.lock().unwrap().len(), 1);
 }
 
-/// A sender that wraps another and refuses to deploy contracts.
 struct Wallet<S> {
     inner: S,
 }
@@ -167,8 +157,6 @@ impl<E: fmt::Display> fmt::Display for WalletError<E> {
     }
 }
 
-/// Every `SendError` takes an encoding error; this one hands it to the
-/// inner sender's.
 impl<E: From<CodecError>> From<CodecError> for WalletError<E> {
     fn from(error: CodecError) -> Self {
         Self::Inner(E::from(error))
@@ -205,8 +193,6 @@ impl<S: TxSender> TxSender for Wallet<S> {
     }
 }
 
-/// The wallet at another level is the wallet around the inner sender at
-/// that level.
 impl<S: WithWaitLevel> WithWaitLevel for Wallet<S> {
     type At<L: WaitLevel> = Wallet<S::At<L>>;
 
@@ -243,7 +229,6 @@ async fn wait_until_picks_the_level_of_one_transaction() {
         .wait_until::<Included>()
         .await
         .unwrap();
-    // Through a wrapper too.
     let wallet = Wallet {
         inner: Mock {
             sent: mock.sent.clone(),
@@ -256,7 +241,6 @@ async fn wait_until_picks_the_level_of_one_transaction() {
         .wait_until::<Included>()
         .await
         .unwrap();
-    // The sender keeps its own level.
     mock.transaction(counter())
         .add_action(Action::transfer(NearToken::from_near(1)))
         .await
@@ -276,7 +260,6 @@ async fn wait_until_picks_the_level_of_one_transaction() {
 #[tokio::test]
 async fn wait_until_through_a_borrow_can_be_spawned() {
     let mock = Mock::new();
-    // `&Mock` forwards `WithWaitLevel`, so the result owns a `Mock<Included>`.
     let tx = mock
         .transaction(counter())
         .add_action(Action::transfer(NearToken::from_near(1)))
@@ -302,7 +285,6 @@ async fn an_encoding_error_is_the_senders_error_and_nothing_is_sent() {
     assert!(matches!(error, CodecError::Json(_)), "{error:?}");
     assert!(mock.sent().is_empty());
 
-    // Routed through the wrapper's `From<CodecError>`.
     let wallet = Wallet { inner: Mock::new() };
     let error = wallet
         .transaction(counter())
@@ -314,9 +296,6 @@ async fn an_encoding_error_is_the_senders_error_and_nothing_is_sent() {
         "{error:?}"
     );
 }
-
-// Receiver shapes: each picks `SigningNear::transaction` (owned) or
-// `TxSender::transaction` (borrowed), and all of them await.
 
 #[allow(dead_code)]
 async fn owned_and_borrowed_signing_near(alice: SigningNear) -> Result<(), Error> {
@@ -340,7 +319,6 @@ async fn arc_and_box(alice: Arc<SigningNear>, bob: Box<SigningNear>) -> Result<(
         .add_action(Action::transfer(NearToken::from_near(1)))
         .wait_until::<Included>()
         .await?;
-    // The owned form, to spawn.
     tokio::spawn((*alice).transaction(counter()).into_future());
     Ok(())
 }

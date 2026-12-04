@@ -1,9 +1,3 @@
-//! Secp256k1 signing against a real node.
-//!
-//! nearcore verifies secp256k1 signatures over the 32-byte transaction (or
-//! NEP-461 delegate-action) hash directly, with no further hashing. A node
-//! accepting these transactions proves near-kit signs the same bytes.
-
 use near_kit::protocol::Action;
 use near_kit::protocol::SignedDelegateAction;
 use near_kit::rpc::Finality;
@@ -39,7 +33,6 @@ async fn test_secp256k1_signed_transfer_and_delegate_accepted_on_chain() {
         .near()
         .with_signer(InMemorySigner::new(&sender_id, secp_key.clone()));
 
-    // Plain transaction signed by the secp256k1 key.
     let before = root_near
         .near()
         .rpc()
@@ -64,7 +57,6 @@ async fn test_secp256k1_signed_transfer_and_delegate_accepted_on_chain() {
         .amount;
     assert_eq!(after, before.saturating_add(NearToken::from_near(2)));
 
-    // Delegate action signed by the secp256k1 key, relayed by root.
     let delegate = sender_near
         .sign_delegate(
             &recipient_id,

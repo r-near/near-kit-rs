@@ -16,7 +16,6 @@ pub const EXTERNAL_CALL_METHOD: &str = "__external_call";
 /// starts with.
 const ESCAPE_BYTE: u8 = 0xFF;
 
-/// The version of the encoding, the byte after [`ESCAPE_BYTE`].
 const VERSION: u8 = 0;
 
 /// An external contract call ([NEP-667]): a transaction with no signer, key,
@@ -138,7 +137,6 @@ impl ExternalCall {
 }
 
 impl ExternalCall {
-    /// Write the encoding with `state_init` in place of the call's own.
     fn write<W: Write>(&self, writer: &mut W, state_init: Option<&RawStateInit>) -> io::Result<()> {
         ESCAPE_BYTE.serialize(writer)?;
         VERSION.serialize(writer)?;
@@ -190,7 +188,6 @@ mod tests {
     #[test]
     fn encoding_is_escape_byte_version_then_borsh_fields() {
         let call = ExternalCall::new(account!("ab"), vec![7]);
-        // 0xFF, version 0, "ab" (u32 len 2), payload (u32 len 1, 7), None.
         assert_eq!(hex(&call.to_bytes()), "ff00020000006162010000000700");
         let with = call.clone().with_state_init(RawStateInit(vec![4, 5]));
         assert_eq!(

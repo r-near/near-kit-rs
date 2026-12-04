@@ -12,8 +12,6 @@ use near_kit_primitives::protocol::{
 };
 use near_kit_primitives::signer::{PublicKeyHandle, SecretKey};
 
-/// near-kit's paths name upstream's types, so a value built through either
-/// crate is the same value.
 #[test]
 fn types_are_upstreams() {
     let ours: UniversalStateInit = UniversalStateInitV1::default()
@@ -117,10 +115,6 @@ const INVALID: &[(&str, &str)] = &[
     ("oversized declared key length", "000001000000ffffffff"),
 ];
 
-/// Valid vectors keep their id through the typed decode, upstream's
-/// validated derive and near-kit's action; invalid ones are rejected by
-/// `validate_canonical` and `try_derive_account_id` with the same error. The
-/// action's unvalidated id is over the bytes as given either way.
 #[test]
 fn canonicality_vectors() {
     for (name, hex, id) in VALID {
@@ -143,8 +137,6 @@ fn canonicality_vectors() {
         let raw = RawStateInit::from(hex::decode(hex).unwrap());
         let error = raw.validate_canonical().unwrap_err();
         assert_eq!(Err(error), raw.try_derive_account_id(), "{name}");
-        // The action's lenient decode accepts exactly what is merely
-        // non-canonical.
         let Action::UniversalStateInit(action) =
             Action::universal_state_init(raw, NearToken::from_yoctonear(0))
         else {
@@ -158,8 +150,6 @@ fn canonicality_vectors() {
     }
 }
 
-/// A near-kit ML-DSA-65 key goes in as upstream's hash handle, whether passed
-/// as a key or as a full near-kit handle, and the stored set has it once.
 #[test]
 fn ml_dsa_handles_match_upstream() {
     let pk = SecretKey::generate_ml_dsa65().public_key();
@@ -180,10 +170,6 @@ fn ml_dsa_handles_match_upstream() {
     assert_eq!(state_init.to_raw(), upstream.to_raw());
 }
 
-/// With serde on, the typed value's JSON uses near-kit's key strings, so a
-/// key printed by near-kit reads back as the same access key, and a typed
-/// round trip keeps the bytes of a canonical state init. `RawStateInit` is
-/// base64 of the bytes, which is what to forward.
 #[test]
 fn json_matches_near_kit_key_strings() {
     let ed = SecretKey::generate_ed25519().public_key();

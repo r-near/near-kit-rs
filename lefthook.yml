@@ -1,4 +1,3 @@
-# Lefthook configuration for near-kit-rs
 # Run `bunx lefthook install` after cloning
 
 pre-commit:

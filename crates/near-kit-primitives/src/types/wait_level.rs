@@ -124,7 +124,6 @@ wait_level!(Included, Included, SendTxResponse);
 pub struct IncludedFinal;
 wait_level!(IncludedFinal, IncludedFinal, SendTxResponse);
 
-/// Extract and validate the execution outcome from a raw response.
 fn extract_outcome(
     response: RpcTransactionResponse,
     wait_level: &'static str,

@@ -11,8 +11,6 @@ pub use near_token::NearToken;
 mod tests {
     use super::*;
 
-    /// The string forms the removed `IntoNearToken`/`IntoGas` conversions
-    /// accepted, as far as upstream `FromStr` covers them.
     #[test]
     fn upstream_from_str_parses_unit_strings() {
         let near = |s: &str| s.parse::<NearToken>();

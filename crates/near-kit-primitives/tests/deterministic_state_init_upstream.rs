@@ -3,11 +3,6 @@
 //!
 //! Calling upstream here is only valid because no member of this workspace
 //! enables `near-sdk/unit-testing`; with it, upstream would use the host.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "compares near-kit's derivation with upstream's"
-)]
-
 use std::collections::BTreeMap;
 
 use near_kit_primitives::protocol::{
@@ -18,7 +13,6 @@ use near_kit_primitives::{AccountId, NearToken};
 
 fn kit_id(state_init: &StateInit) -> AccountId {
     let id = derive_deterministic_account_id(state_init);
-    // The action's id ignores its deposit.
     for deposit in [NearToken::ZERO, NearToken::from_near(1)] {
         let action = DeterministicStateInitAction {
             state_init: state_init.clone(),
@@ -27,6 +21,14 @@ fn kit_id(state_init: &StateInit) -> AccountId {
         assert_eq!(action.derive_account_id(), id);
     }
     id
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "compares near-kit's derivation with upstream's"
+)]
+fn upstream_id(state_init: &StateInit) -> AccountId {
+    state_init.derive_account_id()
 }
 
 #[test]
@@ -51,7 +53,7 @@ fn matches_upstream_vectors() {
     for (json, expected) in vectors {
         let state_init: StateInit = serde_json::from_value(json).unwrap();
         assert_eq!(kit_id(&state_init).as_str(), expected);
-        assert_eq!(state_init.derive_account_id().as_str(), expected);
+        assert_eq!(upstream_id(&state_init).as_str(), expected);
     }
 }
 
@@ -92,7 +94,7 @@ fn matches_upstream_on_samples() {
                 code: code.clone(),
                 data: data.clone(),
             });
-            assert_eq!(kit_id(&state_init), state_init.derive_account_id());
+            assert_eq!(kit_id(&state_init), upstream_id(&state_init));
         }
     }
 }

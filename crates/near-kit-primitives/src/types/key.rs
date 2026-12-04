@@ -18,16 +18,12 @@ use crate::error::ParseKeyError;
 #[cfg(feature = "mnemonic")]
 use crate::error::SignerError;
 
-/// ML-DSA-65 public key length in bytes (FIPS 204).
 pub(crate) const ML_DSA_65_PUBLIC_KEY_LENGTH: usize = 1952;
-/// ML-DSA-65 seed length in bytes (the 32-byte FIPS-204 ξ).
 pub(crate) const ML_DSA_65_SEED_LENGTH: usize = 32;
 /// ML-DSA-65 expanded private key length in bytes (FIPS-204 `skEncode`). This is
 /// the form nearcore/NEAR tooling exports under the `ml-dsa-65:` prefix.
 pub(crate) const ML_DSA_65_SECRET_KEY_LENGTH: usize = 4032;
-/// ML-DSA-65 signature length in bytes (FIPS 204).
 pub(crate) const ML_DSA_65_SIGNATURE_LENGTH: usize = 3309;
-/// Length of the on-trie ML-DSA-65 access-key identifier (a SHA3-256 digest).
 pub(crate) const ML_DSA_65_HASH_LENGTH: usize = 32;
 
 /// Domain-separation tag nearcore prepends before hashing an ML-DSA-65 public
@@ -63,7 +59,6 @@ impl KeyType {
         }
     }
 
-    /// Get the expected public key length in bytes.
     pub(crate) fn public_key_len(&self) -> usize {
         match self {
             KeyType::Ed25519 => 32,
@@ -72,7 +67,6 @@ impl KeyType {
         }
     }
 
-    /// Get the expected signature length in bytes.
     pub(crate) fn signature_len(&self) -> usize {
         match self {
             KeyType::Ed25519 => 64,
@@ -269,7 +263,6 @@ impl FromStr for PublicKey {
 
     /// Parse a full public key: `ed25519:`, `secp256k1:` or `ml-dsa-65:`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        // A pointed error, since this is what users copy out of `view_access_key_list`.
         if s.starts_with(ML_DSA_65_HASH_PREFIX) {
             return Err(ParseKeyError::MlDsa65HashHandle);
         }
@@ -304,8 +297,6 @@ impl Display for PublicKey {
 
 impl Debug for PublicKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // ML-DSA-65 keys are ~2 KiB; printing the full base58 in `{:?}` would
-        // bloat logs and allocate heavily. Show a truncated form instead.
         match self {
             Self::MlDsa65(_) => write!(f, "PublicKey(ml-dsa-65:<1952 bytes>)"),
             _ => write!(f, "PublicKey({})", self),
@@ -313,7 +304,6 @@ impl Debug for PublicKey {
     }
 }
 
-/// Split `<key type>:<base58>` into the key type and the decoded payload.
 fn decode_key_str(s: &str) -> Result<(KeyType, Vec<u8>), ParseKeyError> {
     let (prefix, data) = s.split_once(':').ok_or(ParseKeyError::InvalidFormat)?;
     let key_type = match prefix {
@@ -328,7 +318,6 @@ fn decode_key_str(s: &str) -> Result<(KeyType, Vec<u8>), ParseKeyError> {
     Ok((key_type, data))
 }
 
-/// Write `<key type>:<base58 bytes>`.
 fn fmt_key(f: &mut fmt::Formatter<'_>, key_type: KeyType, bytes: &[u8]) -> fmt::Result {
     write!(
         f,
@@ -338,20 +327,16 @@ fn fmt_key(f: &mut fmt::Formatter<'_>, key_type: KeyType, bytes: &[u8]) -> fmt::
     )
 }
 
-/// Check that 32 bytes are a valid compressed ed25519 point.
 fn validate_ed25519_point(bytes: &[u8; 32]) -> Result<(), ParseKeyError> {
     VerifyingKey::from_bytes(bytes)
         .map(|_| ())
         .map_err(|_| ParseKeyError::InvalidCurvePoint)
 }
 
-/// Check that 64 bytes (x, y without the `0x04` prefix) are a point on the
-/// secp256k1 curve.
 fn validate_secp256k1_point(bytes: &[u8; 64]) -> Result<(), ParseKeyError> {
     secp256k1_verifying_key(bytes).map(drop)
 }
 
-/// The secp256k1 verifying key for x, y coordinates without the `0x04` prefix.
 fn secp256k1_verifying_key(bytes: &[u8; 64]) -> Result<k256::ecdsa::VerifyingKey, ParseKeyError> {
     let mut uncompressed = [0x04; 65];
     uncompressed[1..].copy_from_slice(bytes);
@@ -359,7 +344,6 @@ fn secp256k1_verifying_key(bytes: &[u8; 64]) -> Result<k256::ecdsa::VerifyingKey
         .map_err(|_| ParseKeyError::InvalidCurvePoint)
 }
 
-/// String prefix of an ML-DSA-65 access-key handle (`ml-dsa-65-hash:<base58>`).
 const ML_DSA_65_HASH_PREFIX: &str = "ml-dsa-65-hash:";
 
 /// How the chain refers to an access key: the full public key for ed25519 and
@@ -527,8 +511,6 @@ impl Display for PublicKeyHandle {
 impl Debug for PublicKeyHandle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            // Full ML-DSA-65 keys stay truncated, as in PublicKey's Debug; the
-            // 32-byte hash and the other key types print in full.
             Self::Full(key) if key.key_type() == KeyType::MlDsa65 => {
                 write!(f, "PublicKeyHandle(ml-dsa-65:<1952 bytes>)")
             }
@@ -542,7 +524,6 @@ impl Debug for PublicKeyHandle {
 #[cfg(feature = "mnemonic")]
 const DEFAULT_HD_PATH: &str = "m/44'/397'/0'";
 
-/// Default number of words in generated seed phrases.
 #[cfg(feature = "mnemonic")]
 const DEFAULT_WORD_COUNT: usize = 12;
 
@@ -663,8 +644,6 @@ impl SecretKey {
         }
     }
 
-    /// Build an ML-DSA-65 key from a 4032-byte expanded encoding, rejecting
-    /// encodings whose parts don't form one key.
     fn ml_dsa65_from_expanded(
         bytes: Box<[u8; ML_DSA_65_SECRET_KEY_LENGTH]>,
     ) -> Result<Self, ParseKeyError> {
@@ -673,8 +652,6 @@ impl SecretKey {
         if !ml_dsa_lean::api::sk_is_well_formed_65(&bytes) {
             return Err(ParseKeyError::InvalidFormat);
         }
-        // Recomputes t0 and tr from (ρ, s1, s2) and compares them with the
-        // stored ones.
         if ml_dsa_lean::api::pk_from_sk_65(&bytes).is_none() {
             return Err(ParseKeyError::KeyPairMismatch);
         }
@@ -916,7 +893,6 @@ impl FromStr for SecretKey {
                 });
             }
         };
-        // An appended public key must be the one the secret derives.
         if data.len() > 32 && key.public_key().as_bytes() != &data[32..] {
             return Err(ParseKeyError::KeyPairMismatch);
         }
@@ -1027,7 +1003,6 @@ impl Signature {
                     return false;
                 };
 
-                // Validate recovery id byte is in expected range (0..=3)
                 let v = sig_bytes[64];
                 if v > 3 {
                     return false;
@@ -1050,7 +1025,6 @@ impl Signature {
                 let Some(pk_bytes) = public_key.as_ml_dsa65_bytes() else {
                     return false;
                 };
-                // FIPS-204 ML-DSA.Verify with empty context.
                 ml_dsa_lean::api::verify_65(pk_bytes, message, &[], sig_bytes)
             }
         }
@@ -1082,8 +1056,6 @@ impl Display for Signature {
 
 impl Debug for Signature {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // ML-DSA-65 signatures are 3309 bytes; avoid dumping the full base58 in
-        // `{:?}` (log bloat + allocation).
         match self {
             Self::MlDsa65(_) => write!(f, "Signature(ml-dsa-65:<3309 bytes>)"),
             _ => write!(f, "Signature({})", self),
@@ -1091,8 +1063,6 @@ impl Debug for Signature {
     }
 }
 
-/// Lowercase and whitespace-collapse a BIP-39 phrase, then derive its 64-byte
-/// seed with the optional passphrase.
 #[cfg(feature = "mnemonic")]
 fn mnemonic_to_seed(
     phrase: impl AsRef<str>,
@@ -1112,7 +1082,6 @@ fn mnemonic_to_seed(
     Ok(mnemonic.to_seed(passphrase.unwrap_or("")))
 }
 
-/// Generate a random BIP-39 seed phrase of 12, 15, 18, 21 or 24 words.
 #[cfg(feature = "mnemonic")]
 fn generate_seed_phrase(word_count: usize) -> Result<String, SignerError> {
     if !matches!(word_count, 12 | 15 | 18 | 21 | 24) {
@@ -1121,7 +1090,6 @@ fn generate_seed_phrase(word_count: usize) -> Result<String, SignerError> {
             word_count
         )));
     }
-    // 32 bits of entropy per 3 words.
     let mut entropy = vec![0u8; word_count * 4 / 3];
     fill_random(&mut entropy);
     Ok(Mnemonic::from_entropy(&entropy)
@@ -1183,8 +1151,6 @@ mod tests {
         assert_eq!(reparsed.public_key(), secret.public_key());
     }
 
-    /// The public half of a 64-byte ed25519 secret must be the one its seed
-    /// derives.
     #[test]
     fn test_ed25519_secret_key_64_byte_with_wrong_public_half_is_rejected() {
         let secret = SecretKey::ed25519_from_bytes([4u8; 32]);
@@ -1241,10 +1207,8 @@ mod tests {
                 serde_json::to_value(&secret).unwrap(),
                 serde_json::Value::String(expected.to_string())
             );
-            // `as_bytes` stays the 32-byte seed.
             assert_eq!(secret.as_bytes(), seed.as_slice());
 
-            // Both forms still parse to the same key.
             let from_64: SecretKey = expected.parse().unwrap();
             let seed_only = format!("ed25519:{}", bs58::encode(seed).into_string());
             let from_32: SecretKey = seed_only.parse().unwrap();
@@ -1315,7 +1279,6 @@ mod tests {
                 SecretKey::from_seed_phrase(key_type, TEST_PHRASE, Some("m/44'/397'/1'"), None)
                     .unwrap();
 
-            // Different paths should produce different keys
             assert_ne!(key1.public_key(), key2.public_key(), "{key_type:?}");
         }
     }
@@ -1336,7 +1299,6 @@ mod tests {
             )
             .unwrap();
 
-            // Passphrase should produce different key
             assert_ne!(
                 key_no_pass.public_key(),
                 key_with_pass.public_key(),
@@ -1375,10 +1337,8 @@ mod tests {
         let (phrase, secret_key) =
             SecretKey::generate_with_seed_phrase(KeyType::Ed25519, None).unwrap();
 
-        // Phrase should be 12 words
         assert_eq!(phrase.split_whitespace().count(), 12);
 
-        // Re-deriving from the phrase should produce the same key
         let derived = SecretKey::from_seed_phrase(KeyType::Ed25519, &phrase, None, None).unwrap();
         assert_eq!(secret_key.public_key(), derived.public_key());
     }
@@ -1404,13 +1364,11 @@ mod tests {
         // This key is 64 bytes (uncompressed without prefix) — matches our new format
         let valid_key = "secp256k1:5r22SrjrDvgY3wdQsnjgxkeAbU1VcM71FYvALEQWihjM3Xk4Be1CpETTqFccChQr4iJwDroSDVmgaWZv2AcXvYeL";
         let result: Result<PublicKey, _> = valid_key.parse();
-        // This key is now parseable because we expect 64-byte uncompressed format
         assert!(result.unwrap().validate().is_ok());
     }
 
     #[test]
     fn test_ed25519_invalid_curve_point_parses_but_fails_validation() {
-        // This compressed y-coordinate has no corresponding Ed25519 point.
         let mut invalid_bytes = [0u8; 32];
         invalid_bytes[0] = 2;
         let invalid_key = format!("ed25519:{}", bs58::encode(&invalid_bytes).into_string());
@@ -1423,21 +1381,19 @@ mod tests {
     fn test_borsh_deserialize_does_not_validate_curve_point() {
         use borsh::BorshDeserialize;
 
-        // Like nearcore, Borsh decoding checks only the tag and length.
-        let mut invalid_ed25519 = vec![0u8]; // KeyType::Ed25519
+        let mut invalid_ed25519 = vec![0u8];
         invalid_ed25519.extend_from_slice(&[2]);
         invalid_ed25519.extend_from_slice(&[0; 31]);
         let key = PublicKey::try_from_slice(&invalid_ed25519).unwrap();
         assert!(key.validate().is_err());
         assert_eq!(borsh::to_vec(&key).unwrap(), invalid_ed25519);
 
-        let mut invalid_secp256k1 = vec![1u8]; // KeyType::Secp256k1
+        let mut invalid_secp256k1 = vec![1u8];
         invalid_secp256k1.extend_from_slice(&[0u8; 64]);
         let key = PublicKey::try_from_slice(&invalid_secp256k1).unwrap();
         assert!(key.validate().is_err());
         assert_eq!(borsh::to_vec(&key).unwrap(), invalid_secp256k1);
 
-        // Wrong length and unknown tags are still rejected.
         assert!(PublicKey::try_from_slice(&invalid_ed25519[..32]).is_err());
         let mut unknown_tag = invalid_ed25519.clone();
         unknown_tag[0] = 9;
@@ -1458,14 +1414,13 @@ mod tests {
         assert!("no_colon".parse::<Signature>().is_err());
         assert!("unknown:abc".parse::<Signature>().is_err());
         assert!("ed25519:invalid!!!".parse::<Signature>().is_err());
-        assert!("ed25519:AAAA".parse::<Signature>().is_err()); // too short
+        assert!("ed25519:AAAA".parse::<Signature>().is_err());
     }
 
     #[test]
     fn test_secp256k1_generate_and_sign_verify() {
         let secret = SecretKey::generate_secp256k1();
         let public = secret.public_key();
-        // secp256k1 signs a 32-byte digest (e.g. a transaction hash) directly.
         let message = crate::types::CryptoHash::hash(b"hello world");
         let message = message.as_bytes();
 
@@ -1492,11 +1447,9 @@ mod tests {
         let parsed: SecretKey = near_api_js.parse().unwrap();
         assert_eq!(parsed.key_type(), KeyType::Secp256k1);
         assert_eq!(parsed.public_key(), secret.public_key());
-        // Still written as the 32-byte secret.
         assert_eq!(parsed.as_bytes(), secret.as_bytes());
         assert_eq!(parsed.to_string(), secret.to_string());
 
-        // A public half that doesn't belong to the secret is rejected.
         let mut mismatched = keypair;
         mismatched[95] ^= 1;
         let mismatched = format!("secp256k1:{}", bs58::encode(mismatched).into_string());
@@ -1512,7 +1465,6 @@ mod tests {
             Some(ParseKeyError::KeyPairMismatch)
         );
 
-        // Other lengths are still rejected.
         let short = format!("secp256k1:{}", bs58::encode([2u8; 64]).into_string());
         assert!(short.parse::<SecretKey>().is_err());
     }
@@ -1535,7 +1487,6 @@ mod tests {
 
     #[test]
     fn test_secp256k1_invalid_scalar_rejected() {
-        // Zero is not a valid secp256k1 scalar.
         let zero = [0u8; 32];
         assert!(matches!(
             SecretKey::secp256k1_from_bytes(zero),
@@ -1556,9 +1507,8 @@ mod tests {
         let signature = secret.sign(message);
         assert!(signature.verify(message, &public));
 
-        // Create a tampered signature with invalid recovery id
         if let Signature::Secp256k1(mut sig_bytes) = signature.clone() {
-            sig_bytes[64] = 4; // valid range is 0..=3
+            sig_bytes[64] = 4;
             let tampered = Signature::Secp256k1(sig_bytes);
             assert!(!tampered.verify(message, &public));
 
@@ -1572,7 +1522,6 @@ mod tests {
 
     #[test]
     fn test_public_key_from_bytes_rejects_invalid_curve_points() {
-        // This compressed y-coordinate has no corresponding Ed25519 point.
         let mut invalid_ed25519 = [0; 32];
         invalid_ed25519[0] = 2;
         assert_eq!(
@@ -1580,7 +1529,6 @@ mod tests {
             Err(ParseKeyError::InvalidCurvePoint)
         );
 
-        // All-zero x,y coordinates are not a Secp256k1 curve point.
         assert_eq!(
             PublicKey::secp256k1_from_bytes([0; 64]),
             Err(ParseKeyError::InvalidCurvePoint)
@@ -1702,7 +1650,6 @@ mod tests {
             &public.as_bytes()[..ML_DSA_65_SEED_LENGTH]
         );
 
-        // Export is deterministic and does not alter the seed-held key.
         let again = SecretKey::ml_dsa65_from_seed([5u8; 32]);
         assert_eq!(again.to_ml_dsa65_expanded_bytes().unwrap(), expanded_bytes);
         assert_eq!(again.public_key(), public);
@@ -1747,14 +1694,11 @@ mod tests {
             NEAR_CRYPTO_ML_DSA_65_SEED_3_PUBLIC_SHA256
         );
 
-        // Same key material: each key's signatures verify under the other's
-        // public key.
         let message = b"expanded import";
         let signature = loaded.sign(message);
         assert!(signature.verify(message, &seed_key.public_key()));
         assert!(seed_key.sign(message).verify(message, &loaded.public_key()));
 
-        // There is no seed to recover, so the key keeps the expanded form.
         assert_eq!(loaded.as_bytes(), expanded.as_slice());
         assert_eq!(loaded.to_string(), external);
         assert_eq!(loaded.to_ml_dsa65_expanded_bytes().unwrap(), expanded);
@@ -1763,7 +1707,6 @@ mod tests {
             serde_json::from_value(serde_json::Value::String(external)).unwrap();
         assert_eq!(from_json.public_key(), seed_key.public_key());
 
-        // A seed-held key still writes the seed.
         assert_eq!(
             seed_key.to_string(),
             format!("ml-dsa-65:{}", bs58::encode([3u8; 32]).into_string())
@@ -1780,20 +1723,13 @@ mod tests {
             .unwrap();
         assert!(parse(good.as_slice()).is_ok());
 
-        // Well-formed encodings whose parts don't belong to one key.
-        let mut mismatched: Vec<Vec<u8>> = vec![
-            // In range everywhere, but tr doesn't match the key.
-            vec![0x00; ML_DSA_65_SECRET_KEY_LENGTH],
-        ];
-        // Corrupted tr.
+        let mut mismatched: Vec<Vec<u8>> = vec![vec![0x00; ML_DSA_65_SECRET_KEY_LENGTH]];
         let mut bad_tr = good.to_vec();
         bad_tr[64] ^= 1;
         mismatched.push(bad_tr);
-        // Corrupted t0 (after ρ, K, tr, s1 and s2, at byte 1536).
         let mut bad_t0 = good.to_vec();
         bad_t0[1536 + 10] ^= 1;
         mismatched.push(bad_t0);
-        // One s1 coefficient changed, still in range.
         let mut bad_s1 = good.to_vec();
         let low = bad_s1[128] & 0x0F;
         bad_s1[128] = (bad_s1[128] & 0xF0) | ((low + 1) % 9);
@@ -1806,16 +1742,10 @@ mod tests {
             );
         }
 
-        // Malformed encodings.
-        let mut cases: Vec<Vec<u8>> = vec![
-            // s1/s2 coefficients out of range.
-            vec![0xFF; ML_DSA_65_SECRET_KEY_LENGTH],
-        ];
-        // One s1 coefficient out of range.
+        let mut cases: Vec<Vec<u8>> = vec![vec![0xFF; ML_DSA_65_SECRET_KEY_LENGTH]];
         let mut bad_range = good.to_vec();
         bad_range[200] |= 0x0F;
         cases.push(bad_range);
-        // Pseudo-random fills.
         let mut state = 0x9E37_79B9_7F4A_7C15u64;
         for _ in 0..8 {
             let bytes = (0..ML_DSA_65_SECRET_KEY_LENGTH)
@@ -1889,19 +1819,16 @@ mod tests {
             PublicKey::try_from(s.as_str()),
             Err(ParseKeyError::MlDsa65HashHandle)
         );
-        // The prefix alone is enough to reject; the payload isn't inspected.
         assert_eq!(
             "ml-dsa-65-hash:".parse::<PublicKey>(),
             Err(ParseKeyError::MlDsa65HashHandle)
         );
 
-        // ...but it round-trips as a PublicKeyHandle, and identifies the key.
         let parsed: PublicKeyHandle = s.parse().unwrap();
         assert_eq!(parsed, handle);
         assert!(parsed.refers_to(&full));
         assert!(!parsed.refers_to(&SecretKey::generate_ml_dsa65().public_key()));
         assert!(!parsed.refers_to(&SecretKey::generate_ed25519().public_key()));
-        // Wrapping the full key is lossless and distinct from its hash.
         let wrapped = PublicKeyHandle::from(full.clone());
         assert_ne!(wrapped, handle);
         assert_eq!(wrapped.as_full(), Some(&full));
@@ -1917,8 +1844,6 @@ mod tests {
 
     #[test]
     fn test_public_key_handle_full_keys_roundtrip() {
-        // Full ed25519/secp256k1 keys parse/print identically as PublicKeyHandle
-        // and PublicKey; ed25519/secp256k1 have no ML-DSA-65 hash.
         for pk in [
             SecretKey::generate_ed25519().public_key(),
             SecretKey::generate_secp256k1().public_key(),
@@ -1954,7 +1879,6 @@ mod tests {
             serde_json::from_str::<PublicKeyHandle>(&json).unwrap(),
             handle
         );
-        // A handle string is rejected when a PublicKey is expected.
         assert!(serde_json::from_str::<PublicKey>(&json).is_err());
 
         let full = SecretKey::generate_ed25519().public_key();
@@ -1993,7 +1917,6 @@ mod tests {
 
     #[test]
     fn test_ml_dsa65_invalid_lengths_rejected() {
-        // Wrong-length pubkey / seed / signature strings must error, not panic.
         let short_pk = format!("ml-dsa-65:{}", bs58::encode([0u8; 100]).into_string());
         assert!(short_pk.parse::<PublicKey>().is_err());
 
@@ -2033,13 +1956,10 @@ mod tests {
     #[cfg(feature = "mnemonic")]
     #[test]
     fn test_ml_dsa65_seed_phrase_differs_from_ed25519() {
-        // The ML-DSA-65 and Ed25519 branches share the SLIP-10 machinery but
-        // use different master salts, so the same phrase yields unrelated keys.
         let ml = SecretKey::from_seed_phrase(KeyType::MlDsa65, TEST_PHRASE, None, None).unwrap();
         let ed = SecretKey::from_seed_phrase(KeyType::Ed25519, TEST_PHRASE, None, None).unwrap();
         assert_eq!(ml.key_type(), KeyType::MlDsa65);
         assert_eq!(ed.key_type(), KeyType::Ed25519);
-        // The 32-byte node secrets (both keys' `as_bytes`) must not collide.
         assert_ne!(ml.as_bytes(), ed.as_bytes());
     }
 

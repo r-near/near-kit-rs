@@ -120,7 +120,6 @@ fn signed_transaction_verifies_like_nearcore() {
     let signed = tx.sign(&key);
     assert_eq!(signed.signature.to_string(), TX_SIGNATURE);
 
-    // What a node sees: decode the borsh bytes, hash the transaction, verify.
     let decoded = SignedTransaction::from_bytes(&signed.to_bytes()).unwrap();
     let tx_hash = CryptoHash::hash(&borsh::to_vec(&decoded.transaction).unwrap());
     assert_eq!(hash_hex(&tx_hash), TX_HASH);
@@ -186,7 +185,6 @@ async fn signing_key_paths_verify_like_nearcore() {
         std::time::Duration::MAX
     ));
 
-    // Signing arbitrary-length bytes is an error, not a silently different hash.
     assert!(signing_key.sign(b"not a digest").await.is_err());
 }
 
@@ -205,8 +203,6 @@ fn random_keys_cross_verify() {
 
 #[test]
 fn double_hashed_signature_is_rejected() {
-    // near-kit <= 0.18.2 signed sha256(tx_hash) instead of tx_hash (and
-    // verified the same way, so it accepted its own signatures).
     let key = vector_key();
     let digest = CryptoHash::hash(b"near-kit secp256k1 test vector");
     let double = CryptoHash::hash(digest.as_bytes());
@@ -227,7 +223,6 @@ fn non_digest_input_is_rejected_on_verify() {
     let digest = CryptoHash::hash(b"near-kit secp256k1 test vector");
     let signature = key.sign(digest.as_bytes());
 
-    // nearcore returns false when the data is not a 32-byte message.
     for len in [0usize, 31, 33, 64] {
         let data = vec![1u8; len];
         assert!(!signature.verify(&data, &key.public_key()));

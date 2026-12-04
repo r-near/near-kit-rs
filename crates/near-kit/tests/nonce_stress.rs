@@ -1,9 +1,3 @@
-//! Concurrent sends, `sign()` and `sign_delegate()` on one access key,
-//! against in-process nodes that check nonces as nearcore does.
-//!
-//! A test binary of its own: the nonce cache is process-wide, and these
-//! chains reuse one account, key and chain id on purpose.
-
 #![cfg(feature = "rpc")]
 
 use std::collections::{HashMap, HashSet};
@@ -20,32 +14,22 @@ use serde_json::{Value, json};
 
 /// nearcore's `ACCESS_KEY_NONCE_RANGE_MULTIPLIER`.
 const MULTIPLIER: u64 = 1_000_000;
-/// Final views trail the optimistic head by this many blocks.
 const FINAL_LAG: u64 = 2;
-/// A block is produced every this many requests to a chain.
 const REQUESTS_PER_BLOCK: u64 = 128;
 const TASKS: usize = 32;
 const OPS_PER_TASK: usize = 12;
-/// Re-add the key once this many transactions landed on a chain.
 const READD_AFTER: usize = 40;
-/// The default: concurrent senders may overtake each other across a block
-/// boundary, and every send has to land within it anyway.
 const MAX_NONCE_RETRIES: u32 = 3;
 
-/// One chain's state, changed one request at a time.
 struct ChainState {
     height: u64,
-    /// `(height, nonce)` each time the key's nonce changed, oldest first.
     history: Vec<(u64, u64)>,
-    /// Accepted transactions' nonces, waiting for the next block.
     pending: Vec<u64>,
     requests: u64,
     landed: Vec<u64>,
     readded: bool,
     too_large: usize,
-    /// Accepted, then not applied: the key's nonce had passed it.
     dropped: usize,
-    /// Every nonce a client drew: send attempts, signatures, delegates.
     drawn: Vec<u64>,
 }
 
@@ -58,7 +42,6 @@ impl ChainState {
             .map_or(self.history[0].1, |&(_, nonce)| nonce)
     }
 
-    /// Apply the pending transactions in nonce order, as a chunk does.
     fn produce_block(&mut self) {
         self.height += 1;
         let mut nonce = self.nonce_at(self.height);
@@ -136,14 +119,12 @@ impl ChainState {
     }
 }
 
-/// A chain: genesis hash and the state its nodes serve.
 struct Chain {
     genesis: CryptoHash,
     state: Mutex<ChainState>,
 }
 
 impl Chain {
-    /// A chain at `height` where the key was added a block earlier.
     fn new(seed: u8, height: u64) -> Arc<Self> {
         Arc::new(Self {
             genesis: CryptoHash::from_bytes([seed; 32]),
@@ -161,7 +142,6 @@ impl Chain {
         })
     }
 
-    /// One request, atomically.
     fn handle(&self, request: &Value) -> Value {
         let mut state = self.state.lock().unwrap();
         state.requests += 1;
@@ -198,7 +178,6 @@ fn invalid_tx(error: Value) -> Value {
     })
 }
 
-/// A node of `chain`, reached at one URL.
 struct Node {
     chain: Arc<Chain>,
     jitter: AtomicU64,
@@ -211,8 +190,6 @@ impl RpcTransport for Node {
         _headers: &[(String, String)],
         body: Vec<u8>,
     ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
-        // A few hundred microseconds of latency, varying per request, so
-        // concurrent requests arrive out of order.
         let delay = Duration::from_micros(self.jitter.fetch_add(137, Ordering::Relaxed) % 400);
         Box::pin(async move {
             tokio::time::sleep(delay).await;
@@ -237,8 +214,6 @@ fn client(chain: &Arc<Chain>, url: &str, account_id: &AccountId, key: &SecretKey
         .with_signer(InMemorySigner::new(account_id.clone(), key.clone()))
 }
 
-/// Runs `TASKS` tasks over `clients`, each mixing sends, signatures and
-/// delegate actions, and checks every chain's nonces afterwards.
 async fn run(chains: &[Arc<Chain>], clients: Vec<(usize, SigningNear)>) {
     let clients = Arc::new(clients);
     let mut tasks = Vec::new();
@@ -319,7 +294,6 @@ async fn one_chain_over_two_url_spellings() {
     let account_id = account!("alice.sandbox");
     let key = SecretKey::generate_ed25519();
     let chain = Chain::new(1, 1095);
-    // Several clients per spelling: each fetches the genesis hash itself.
     let clients = (0..4)
         .map(|i| {
             let url = if i % 2 == 0 {
@@ -335,8 +309,6 @@ async fn one_chain_over_two_url_spellings() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_chains_sharing_a_chain_id() {
-    // Two sandboxes: one chain id and key, the short chain's nonces far
-    // below the tall one's bound and the tall one's far above the short's.
     let account_id = account!("carol.sandbox");
     let key = SecretKey::generate_ed25519();
     let short = Chain::new(2, 122);

@@ -69,8 +69,6 @@ pub(crate) async fn funded_account(
     (client, account_id, secret_key)
 }
 
-/// Deploy and initialize a fungible token whose whole supply (1M tokens, 18
-/// decimals) belongs to `owner_id`; returns the contract account and its key.
 pub(crate) async fn deploy_ft_contract(
     near: &SigningNear,
     owner_id: &AccountId,
