@@ -40,6 +40,9 @@ jobs:
       - run: cargo check -p near-kit --all-targets --no-default-features --features mnemonic
       # near-kit-primitives on its own, with no optional features.
       - run: cargo clippy -p near-kit-primitives --all-targets --no-default-features
+      # Dependency allowlist, non_exhaustive node types, facade parity and the
+      # other rules rustc can't check; the lists in the script are the policy.
+      - run: python3 scripts/check-policy.py
       # near-kit-primitives must stay client-free: no async runtime or HTTP
       # stack in its normal dependency graph, on any target. Fails if one appears.
       - name: near-kit-primitives has no tokio/reqwest/hyper
