@@ -1,0 +1,25 @@
+name: PR title
+
+# Squash merges use the PR title as the commit message, and release-plz builds
+# the changelog from those, so the title must be a conventional commit.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  conventional:
+    name: Conventional commit title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(\([a-z0-9_-]+\))?!?: [^ ]'
+          # GitHub's own revert button titles the PR `Revert "..."`.
+          if ! [[ "$TITLE" =~ $re || "$TITLE" == 'Revert "'* ]]; then
+            echo "::error::PR title must be a conventional commit, e.g. 'fix: ...' or 'feat!: ...'"
+            exit 1
+          fi
