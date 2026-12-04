@@ -16,4 +16,4 @@ pre-commit:
 commit-msg:
   commands:
     conventional:
-      run: grep -qE '^(Revert "|(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(\([a-z0-9_-]+\))?!?:\ )' {1} || { echo "commit message must be a conventional commit (feat:, fix:, docs:, ...; ! for breaking)"; exit 1; }
+      run: grep -qE '^(Revert "|Merge |(fixup|squash|amend)! |(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(\([a-z0-9_-]+\))?!?:\ )' {1} || { echo "commit message must be a conventional commit (feat:, fix:, docs:, ...; ! for breaking)"; exit 1; }
