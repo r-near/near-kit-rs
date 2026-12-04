@@ -17,19 +17,16 @@ fn off_curve_ed25519_key_round_trips_through_string_and_json() {
     let key = off_curve_ed25519();
     assert_eq!(key.validate(), Err(ParseKeyError::InvalidCurvePoint));
 
-    // String
     let s = key.to_string();
     let parsed: PublicKey = s.parse().unwrap();
     assert_eq!(parsed, key);
     assert_eq!(parsed.to_string(), s);
 
-    // JSON
     let json = serde_json::to_string(&key).unwrap();
     assert_eq!(json, format!("\"{s}\""));
     let from_json: PublicKey = serde_json::from_str(&json).unwrap();
     assert_eq!(from_json, key);
 
-    // Wrappers decode it too.
     let handle: PublicKeyHandle = s.parse().unwrap();
     assert_eq!(handle.as_full(), Some(&key));
     let handle: PublicKeyHandle = serde_json::from_str(&json).unwrap();

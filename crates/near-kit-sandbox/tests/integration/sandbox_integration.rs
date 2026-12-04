@@ -1,5 +1,3 @@
-//! Docker lifecycle and sandbox-specific RPC integration tests.
-
 use near_kit::NearToken;
 use near_kit::protocol::Action;
 use near_kit::rpc::{Finality, SendTxResponse};
@@ -127,7 +125,6 @@ async fn shared_reports_a_construction_error_once_the_shared_sandbox_runs() {
         ),
         "an invalid option must not hand back the running sandbox"
     );
-    // The running shared sandbox is untouched.
     let again = Sandbox::builder()
         .shared()
         .await

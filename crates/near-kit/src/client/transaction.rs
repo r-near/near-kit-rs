@@ -1,5 +1,3 @@
-//! The private send path.
-
 use std::sync::{Arc, OnceLock};
 
 use crate::trace::{self, Instrument};
@@ -16,10 +14,6 @@ use super::nonce_manager::{Chain, GenesisHash, NonceManager, no_next_nonce};
 use super::rpc::RpcClient;
 use crate::types::{SignRequest, Signer, SigningKey};
 
-/// Global nonce manager shared across all signing clients, keyed by the
-/// chain's genesis hash, account and public key, so clients for one chain
-/// share a sequence whatever their RPC URLs or chain ids, and chains that
-/// share a chain id don't. An implementation detail, not exposed to users.
 fn nonce_manager() -> &'static NonceManager {
     static NONCE_MANAGER: OnceLock<NonceManager> = OnceLock::new();
     NONCE_MANAGER.get_or_init(NonceManager::new)
@@ -41,9 +35,6 @@ fn refuse_unknown_permission(
     }
 }
 
-/// Produce a comma-separated summary of action types for tracing spans.
-///
-/// Function calls include the method name, e.g. `"create_account,transfer,function_call(init)"`.
 #[cfg(feature = "tracing")]
 fn actions_summary(actions: &[Action]) -> String {
     use std::fmt::Write;
@@ -134,13 +125,6 @@ pub struct DelegateOptions {
     pub nonce: Option<u64>,
 }
 
-/// A non-empty list of actions for one receiver, with the signer and RPC
-/// connection that will sign and send it.
-///
-/// Keeping this stage private lets every terminal path ([`crate::Tx`],
-/// [`SigningNear::sign`](crate::SigningNear::sign), [`SigningNear::sign_delegate`](crate::SigningNear::sign_delegate)) share validation,
-/// online nonce resolution, and signing without exposing partially prepared
-/// state in the public API.
 pub(crate) struct PreparedTransaction {
     rpc: Arc<RpcClient>,
     chain_id: String,
@@ -152,7 +136,6 @@ pub(crate) struct PreparedTransaction {
 }
 
 impl PreparedTransaction {
-    /// Validate the action list for one terminal operation.
     pub(crate) fn new(
         near: &Near,
         signer: Arc<dyn Signer>,
@@ -179,8 +162,6 @@ impl PreparedTransaction {
                     VersionedDelegateActionPayload::V2(payload) => {
                         ("delegate action is from", payload.sender_id.clone())
                     }
-                    // A delegate payload version this near-kit predates: its
-                    // sender can't be read, so the receiver can't be checked.
                     _ => {
                         return Err(Error::Validation(
                             "unsupported delegate action payload version; \
@@ -209,12 +190,10 @@ impl PreparedTransaction {
         })
     }
 
-    /// Claim one signing key for the logical operation.
     fn claim_signer(&self) -> (AccountId, SigningKey) {
         (self.signer.account_id().clone(), self.signer.key())
     }
 
-    /// The chain this client's nonces are cached for.
     async fn chain(&self) -> Result<Chain, Error> {
         self.genesis.chain(&self.rpc, &self.chain_id).await
     }
@@ -281,9 +260,6 @@ impl PreparedTransaction {
         Ok((nonce, block_hash, Some(chain)))
     }
 
-    /// Whether this transaction bootstraps `signer_id`: it carries the state
-    /// init of the signer's own `0u` account, and that state init installs
-    /// `public_key`.
     fn bootstraps(&self, signer_id: &AccountId, public_key: &PublicKey) -> bool {
         self.actions.iter().any(|action| match action {
             Action::UniversalStateInit(action) => {
@@ -315,8 +291,6 @@ impl PreparedTransaction {
         )
     }
 
-    /// [`transaction`](Self::transaction) for a one-shot signature: moves
-    /// the actions (a deployment's code included) instead of copying them.
     fn into_transaction(
         self,
         signer_id: AccountId,
@@ -345,7 +319,6 @@ impl PreparedTransaction {
         Ok((transaction.into_signed(signature), tx_hash))
     }
 
-    /// Resolve the nonce and block hash online and sign the transaction.
     pub(crate) async fn sign(self) -> Result<SignedTransaction, Error> {
         let (signer_id, key) = self.claim_signer();
         let public_key = key.public_key().clone();
@@ -377,13 +350,8 @@ impl PreparedTransaction {
         .await
     }
 
-    /// Sign and send, re-signing with a fresh nonce or block hash on
-    /// `InvalidNonce` / `NonceTooLarge` / `Expired` up to `max_nonce_retries`
-    /// times.
     pub(crate) async fn send<W: WaitLevel>(self) -> Result<W::Response, Error> {
         let prepared = self;
-        // Claim one key for the entire logical send. Retries must keep
-        // nonce state and signatures paired with that same access key.
         let (signer_id, key) = prepared.claim_signer();
         let public_key = key.public_key().clone();
 
@@ -402,14 +370,10 @@ impl PreparedTransaction {
             #[cfg(feature = "tracing")]
             record_function_call_fields(&prepared.actions);
 
-            // Retry loop for transient InvalidTxErrors (nonce conflicts, expired block hash)
             let max_nonce_retries = prepared.max_nonce_retries;
             let wait_until = W::STATUS;
             let mut last_ak_nonce: Option<u64> = None;
 
-            // Every pass returns or retries, and a retry needs
-            // `attempt < max_nonce_retries`, so the last allowed attempt
-            // returns its own error.
             let mut attempt: u32 = 0;
             loop {
                 let (nonce, block_hash, chain) = prepared
@@ -420,17 +384,11 @@ impl PreparedTransaction {
                     prepared.transaction(signer_id.clone(), public_key.clone(), nonce, block_hash);
                 let (signed_tx, _) = PreparedTransaction::sign_transaction(tx, &key).await?;
 
-                // Send
                 let rejection = match prepared
                     .rpc
                     .send_versioned_tx(&signed_tx.into(), wait_until)
                     .await
                 {
-                    // W::convert handles the response appropriately:
-                    // - Executed levels: extract outcome, check for InvalidTxError
-                    // - Non-executed levels: build SendTxResponse (hash + sender,
-                    //   plus the outcome, which the node returns from
-                    //   IncludedFinal and possibly at Included).
                     Ok(response) => match W::convert(response, &signer_id) {
                         Ok(response) => return Ok(response),
                         // Rejected when its chunk was applied: nothing ran
@@ -504,8 +462,6 @@ impl PreparedTransaction {
                         continue;
                     }
                     e => {
-                        // DEBUG, not ERROR: the error is returned to the
-                        // caller (see `RpcClient::request`).
                         trace::debug!(error = %e, "Transaction send failed");
                         return Err(e.into());
                     }
@@ -516,7 +472,6 @@ impl PreparedTransaction {
         .await
     }
 
-    /// Build and sign a delegate action (NEP-366) from these actions.
     pub(crate) async fn delegate(
         self,
         options: DelegateOptions,
@@ -577,8 +532,6 @@ impl PreparedTransaction {
         } else {
             let status = self.rpc.status().await?;
             let offset = options.block_height_offset.unwrap_or(200);
-            // A huge offset ("never expire") must not wrap to a height
-            // that has already passed.
             status.sync_info.latest_block_height.saturating_add(offset)
         };
 
@@ -647,7 +600,6 @@ mod tests {
         }
     }
 
-    /// A signing client for unit tests whose RPC endpoint is never reached.
     fn test_signing() -> SigningNear {
         crate::Near::custom("http://127.0.0.1:1", "test")
             .build()
@@ -730,8 +682,6 @@ mod tests {
         assert!(matches!(error, Error::Validation(_)), "{error:?}");
     }
 
-    /// A delegate action from `sender.testnet` to `receiver`, signed by a
-    /// fresh key.
     fn signed_delegate(receiver: &str) -> SignedDelegateAction {
         let key = SecretKey::generate_ed25519();
         let delegate = DelegateAction {
@@ -831,8 +781,6 @@ mod tests {
         assert!(matches!(error, Error::Validation(_)), "{error:?}");
     }
 
-    /// An uninitialized `0u` account: every access key is unknown, and
-    /// `view_account` reports a `bootstrap_nonce` of 100000000.
     #[derive(Default)]
     struct UninitializedUniversalTransport {
         sent: Mutex<Vec<String>>,
@@ -861,7 +809,6 @@ mod tests {
         ) -> BoxFuture<'_, Result<TransportResponse, RpcError>> {
             let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
             let body = match request["method"].as_str().unwrap() {
-                // nearcore's `RpcViewAccessKeyError::UninitializedAccount`.
                 "EXPERIMENTAL_view_access_key" if self.uninitialized_account_error => {
                     let account_id = request["params"]["account_id"].as_str().unwrap();
                     rpc_error(
@@ -1022,7 +969,6 @@ mod tests {
         );
     }
 
-    /// nearcore's answer to a method it doesn't serve (sent with HTTP 400).
     fn method_not_found_body() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "jsonrpc": "2.0",
@@ -1054,7 +1000,6 @@ mod tests {
         }))
     }
 
-    /// A genesis hash no other test's chain has: the nonce cache is global.
     fn unique_genesis() -> CryptoHash {
         static CHAINS: AtomicUsize = AtomicUsize::new(0);
         CryptoHash::hash(&CHAINS.fetch_add(1, Ordering::Relaxed).to_le_bytes())
@@ -1076,16 +1021,12 @@ mod tests {
 
     #[tokio::test]
     async fn send_refreshes_nonce_and_resigns_on_invalid_nonce() {
-        // First send_tx is rejected with InvalidNonce (the key's real nonce is
-        // 20); the second is accepted.
         let transport = ScriptedNonceTransport::new(
             vec![(5, 100)],
             vec![invalid_nonce_body(6, 20), accepted_body()],
         );
         let keys = vec![SecretKey::generate_ed25519(), SecretKey::generate_ed25519()];
         let signer = RotatingSigner::new(account!("alice.testnet"), keys).unwrap();
-        // Default RetryConfig on purpose: the raw RPC layer must not add
-        // identical resends of the rejected payload before this loop runs.
         let near = crate::Near::custom("http://mock.invalid", "test")
             .transport(transport.clone())
             .build()
@@ -1101,8 +1042,6 @@ mod tests {
         assert_eq!(sent.len(), 2, "exactly one InvalidNonce retry");
         let first = SignedTransaction::from_base64(&sent[0]).unwrap();
         let second = SignedTransaction::from_base64(&sent[1]).unwrap();
-        // First attempt: access key nonce (5) + 1. Retry: ak_nonce from the
-        // error (20) + 1, freshly signed.
         assert_eq!(first.transaction.nonce, 6);
         assert_eq!(second.transaction.nonce, 21);
         assert_eq!(
@@ -1147,8 +1086,6 @@ mod tests {
     async fn one_transaction_waits_for_its_own_level() {
         let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![accepted_body()]);
         let signer = InMemorySigner::new(account!("alice.testnet"), SecretKey::generate_ed25519());
-        // A `Final` client: at its own level it would expect an execution
-        // outcome, which this reply doesn't have.
         let alice = crate::Near::custom("http://per-tx-wait.invalid", "test")
             .transport(transport.clone())
             .build()
@@ -1164,7 +1101,6 @@ mod tests {
         assert_eq!(transport.sent.lock().unwrap().len(), 1);
         assert_eq!(*transport.sent_wait_until.lock().unwrap(), ["NONE"]);
 
-        // The client keeps waiting for `Final`.
         let _: Tx<'static, SigningNear<crate::types::Final>> =
             alice.transaction(account!("bob.testnet"));
     }
@@ -1235,10 +1171,6 @@ mod tests {
         assert_eq!(transport.sent.lock().unwrap().len(), 1);
     }
 
-    /// Transport for nonce tests: answers `EXPERIMENTAL_view_access_key` from a
-    /// script of `(nonce, block_height)` views (the last one repeats), answers
-    /// `send_tx` from a script of responses (accepting once it runs out),
-    /// reports a genesis hash from `status`, and records every signed payload.
     struct ScriptedNonceTransport {
         views: Mutex<VecDeque<(u64, u64)>>,
         send_tx_responses: Mutex<VecDeque<Vec<u8>>>,
@@ -1255,12 +1187,10 @@ mod tests {
     }
 
     impl ScriptedNonceTransport {
-        /// A node of a chain no other test uses.
         fn new(views: Vec<(u64, u64)>, send_tx_responses: Vec<Vec<u8>>) -> Arc<Self> {
             Self::on_chain(unique_genesis(), views, send_tx_responses)
         }
 
-        /// A node of the chain with `genesis_hash`.
         fn on_chain(
             genesis_hash: CryptoHash,
             views: Vec<(u64, u64)>,
@@ -1354,7 +1284,6 @@ mod tests {
         }
     }
 
-    /// What a [`PayloadRecorder`] was asked to sign.
     #[derive(Debug, Clone, PartialEq)]
     enum Recorded {
         Transaction(crate::protocol::Transaction),
@@ -1362,8 +1291,6 @@ mod tests {
         Nep413(crate::standards::nep413::SignMessageParams),
     }
 
-    /// A backend that refuses raw hashes, as a hardware wallet may, and records the
-    /// payloads `sign_request` gets.
     struct PayloadRecorder {
         secret: SecretKey,
         seen: Arc<Mutex<Vec<Recorded>>>,
@@ -1433,7 +1360,6 @@ mod tests {
             signer,
         );
 
-        // Sent transaction.
         alice
             .wait_until::<Submitted>()
             .transaction(account!("bob.testnet"))
@@ -1450,7 +1376,6 @@ mod tests {
                 .verify(sent.get_hash().as_bytes(), &secret.public_key())
         );
 
-        // Signed, not sent.
         let signed = alice
             .sign(account!("bob.testnet"), transfer())
             .await
@@ -1460,7 +1385,6 @@ mod tests {
             Recorded::Transaction(signed.transaction.clone())
         );
 
-        // Delegate action.
         let delegate = alice
             .sign_delegate(account!("bob.testnet"), transfer(), Default::default())
             .await
@@ -1471,7 +1395,6 @@ mod tests {
         );
         assert!(delegate.verify());
 
-        // NEP-413, through the signer's key.
         let params = crate::standards::nep413::SignMessageParams {
             message: "hi".into(),
             recipient: "app.near".into(),
@@ -1494,7 +1417,6 @@ mod tests {
         assert_eq!(seen.lock().unwrap().len(), 4);
     }
 
-    /// How the primary in [`FailoverSendTransport`] fails a `send_tx`.
     #[derive(Clone, Copy, Debug)]
     enum PrimarySend {
         /// No answer in time: a client-side timeout.
@@ -1503,10 +1425,6 @@ mod tests {
         NodeTimeout,
     }
 
-    /// A primary node whose `send_tx` fails as `primary_send` says, and a
-    /// fallback that answers `send_tx` with `fallback_send`; `node` answers
-    /// every other method, on either URL. Records the URL and signed payload
-    /// of each `send_tx`.
     struct FailoverSendTransport {
         node: Arc<ScriptedNonceTransport>,
         primary_send: PrimarySend,
@@ -1555,7 +1473,6 @@ mod tests {
         }
     }
 
-    /// A `send_tx` answer at `FINAL`: the transfer succeeded.
     fn final_outcome_body() -> Vec<u8> {
         let hash = "9FtHUFBQsZ2MG77K3x3MJ9wjX3UT8zE1TczCrhZEcG8U";
         rpc_result(serde_json::json!({
@@ -1588,11 +1505,6 @@ mod tests {
         }))
     }
 
-    /// The primary doesn't answer a send in time, either as a client-side
-    /// timeout or as the node's `TIMEOUT_ERROR` for an accepted transaction;
-    /// the fallback, which knows the transaction, answers with its outcome.
-    /// The send returns that outcome having signed once: the same bytes went
-    /// to each endpoint once, and nothing was re-signed or sent again.
     #[tokio::test]
     async fn a_send_that_timed_out_finishes_on_a_fallback_without_re_signing() {
         for primary_send in [PrimarySend::ClientTimeout, PrimarySend::NodeTimeout] {
@@ -1641,8 +1553,6 @@ mod tests {
         }
     }
 
-    /// A `send_tx` answer at `FINAL` for a transaction the RPC accepted but
-    /// its chunk rejected with the `InvalidTxError` `error`.
     fn chunk_rejected_body(error: serde_json::Value) -> Vec<u8> {
         let mut body: serde_json::Value = serde_json::from_slice(&final_outcome_body()).unwrap();
         let failure = serde_json::json!({ "Failure": { "InvalidTxError": error } });
@@ -1651,13 +1561,8 @@ mod tests {
         serde_json::to_vec(&body).unwrap()
     }
 
-    /// A rejection found when the chunk was applied comes back as an outcome,
-    /// not an RPC error; it is retried with a fresh nonce or block hash all
-    /// the same, and returned once the retries run out.
     #[tokio::test]
     async fn chunk_rejected_sends_are_retried_like_rpc_rejections() {
-        // The retried nonce: past the reported `ak_nonce`; the next one in
-        // the cache; the view's again, as the rejected nonce was forgotten.
         let invalid_nonce =
             serde_json::json!({ "InvalidNonce": { "tx_nonce": 6, "ak_nonce": 20 } });
         let nonce_too_large =
@@ -1740,11 +1645,6 @@ mod tests {
 
     #[tokio::test]
     async fn clients_for_one_chain_share_nonces_across_url_spellings() {
-        // Two spellings of one endpoint used to get separate cache entries,
-        // so both clients signed nonce 6: byte-identical transactions for
-        // identical actions, of which the node runs one. Both nodes report
-        // one genesis, so both clients draw from one sequence, even under
-        // different chain ids.
         let genesis = unique_genesis();
         let signer = InMemorySigner::new(account!("alice.testnet"), SecretKey::generate_ed25519());
         let via_ip = signing_via(
@@ -1795,7 +1695,6 @@ mod tests {
         assert_eq!(second.transaction.nonce, 121_000_001);
     }
 
-    /// A node error, which a client with retries off doesn't retry.
     fn internal_error_body() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "jsonrpc": "2.0",
@@ -1832,7 +1731,6 @@ mod tests {
             matches!(&error, Error::Rpc(e) if matches!(**e, RpcError::Rpc { code: -32603, .. })),
             "{error:?}"
         );
-        // Asked again: the failed draw handed out no nonce.
         let delegate = near
             .sign_delegate(account!("bob.testnet"), transfer(), delegate_options())
             .await
@@ -1840,7 +1738,6 @@ mod tests {
         assert_eq!(transport.status_calls.load(Ordering::SeqCst), 2);
         assert_eq!(delegate.delegate_action.nonce, 6);
 
-        // Kept from then on, by clones too.
         let signed = near
             .clone()
             .sign(account!("bob.testnet"), transfer())
@@ -1852,8 +1749,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_backend_without_status_shares_nonces_by_chain_id() {
-        // "Method not found" arrives with HTTP 200, with nearcore's 400, or
-        // with JSON-RPC-over-HTTP's 404: each falls back to the chain id.
         for http in [200, 400, 404] {
             let chain_id = format!("no-status-{http}");
             let signer =
@@ -1883,9 +1778,6 @@ mod tests {
                         .nonce,
                 );
             }
-            // One sequence by chain id, and the answer is kept: `status`
-            // isn't asked again, though the transport would now report a
-            // genesis hash.
             assert_eq!(nonces, vec![6, 7, 8], "HTTP {http}");
             assert_eq!(
                 first_transport.status_calls.load(Ordering::SeqCst),
@@ -1897,9 +1789,6 @@ mod tests {
 
     #[tokio::test]
     async fn nonce_too_large_resets_the_entry_and_retries() {
-        // Three signed-but-unsent transactions leave the cache at 8. The node
-        // then rejects 9 as too large: the entry can't be trusted, so the
-        // retry starts again from the view.
         let transport = ScriptedNonceTransport::new(
             vec![(5, 100)],
             vec![nonce_too_large_body(9, 9), accepted_body()],
@@ -1927,8 +1816,6 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_nonce_retry_uses_a_fresher_view() {
-        // The error reports 20, but by the retry the view already shows 30
-        // (other senders landed meanwhile): 21 is certain to fail again.
         let transport = ScriptedNonceTransport::new(
             vec![(5, 100), (30, 101)],
             vec![invalid_nonce_body(6, 20), accepted_body()],
@@ -1965,7 +1852,6 @@ mod tests {
             );
         }
 
-        // The shared cache still works for every other key.
         let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
         let signer = InMemorySigner::new(account!("alice.testnet"), SecretKey::generate_ed25519());
         let signed = signing_via("http://max-nonce.invalid", "max-nonce", transport, signer)
@@ -2018,8 +1904,6 @@ mod tests {
 
     #[tokio::test]
     async fn bootstrap_retry_keeps_the_bootstrap_nonce() {
-        // An InvalidNonce reporting the bootstrap nonce itself (another
-        // bootstrap pending, say) must not push the retry to floor + 2.
         let (near, transport, actions) = bootstrap_signer();
         transport
             .send_tx_responses
@@ -2064,8 +1948,6 @@ mod tests {
         assert_eq!(actions_summary(&[]), "");
     }
 
-    /// Span fields can't repeat, so each of several function calls gets its
-    /// own debug event instead.
     #[cfg(feature = "tracing")]
     #[test]
     fn record_function_call_fields_logs_each_of_several_calls() {
@@ -2109,8 +1991,6 @@ mod tests {
 
     #[tokio::test]
     async fn sign_moves_deployment_code_into_the_transaction() {
-        // A one-shot signature has no retry to keep the actions for, so a
-        // deployment's code reaches the signed transaction without a copy.
         let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
         let signer = InMemorySigner::new(account!("alice.testnet"), SecretKey::generate_ed25519());
         let near = signing_via("http://sign-moves.invalid", "sign-moves", transport, signer);
@@ -2160,7 +2040,6 @@ mod tests {
 
     #[tokio::test]
     async fn refuses_gas_and_unknown_keys_before_signing() {
-        /// A node whose only access key is a gas key with `permission`.
         struct GasKeyNode(serde_json::Value);
         impl RpcTransport for GasKeyNode {
             fn post_json(
@@ -2219,8 +2098,6 @@ mod tests {
             assert!(seen.lock().unwrap().is_empty(), "{permission}: signed");
         }
 
-        // A permission kind from a newer node is refused by the delegate path
-        // and the send path alike, before anything is signed.
         let secret = SecretKey::generate_ed25519();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let signer = BackendSigner {
@@ -2262,8 +2139,6 @@ mod tests {
 
     #[tokio::test]
     async fn max_nonce_retries_bounds_every_retried_rejection() {
-        // Each rejection the send loop retries is sent at most
-        // `max_nonce_retries + 1` times ("0 sends once"), then returned.
         type Rejection = fn() -> Vec<u8>;
         let rejections: [(&str, Rejection); 3] = [
             ("InvalidNonce", || invalid_nonce_body(6, 5)),
@@ -2272,8 +2147,6 @@ mod tests {
         ];
         for (name, rejection) in rejections {
             for retries in [0, 1, 3] {
-                // More rejections than the budget allows, so an off-by-one
-                // or an unbounded loop shows up as an extra send.
                 let replies = (0..retries + 3).map(|_| rejection()).collect();
                 let transport = ScriptedNonceTransport::new(vec![(5, 100)], replies);
                 let near = crate::Near::custom("http://budget.invalid", "budget")
@@ -2305,7 +2178,6 @@ mod tests {
 
     #[tokio::test]
     async fn sign_delegate_expires_200_blocks_ahead_by_default() {
-        // The mock node is at height 100.
         let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
         let signer = InMemorySigner::new(account!("alice.testnet"), SecretKey::generate_ed25519());
         let near = signing_via("http://expiry.invalid", "expiry", transport, signer);
@@ -2326,15 +2198,11 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(expiry(offset(5)).await, 105);
-        // "Never expire" saturates; it must not wrap below the current height.
         assert_eq!(expiry(offset(u64::MAX)).await, u64::MAX);
     }
 
     #[tokio::test]
     async fn a_bootstrap_without_bootstrap_nonce_keeps_the_access_key_error() {
-        // The key view misses the key, but the account view shows an
-        // initialized account (no `bootstrap_nonce`): the state init was
-        // already applied, so the original error stands.
         struct InitializedAccount;
         impl RpcTransport for InitializedAccount {
             fn post_json(
@@ -2408,7 +2276,6 @@ mod tests {
         assert_eq!(first.delegate_action.nonce, 6);
         assert_eq!(second.delegate_action.nonce, 7);
 
-        // An explicit nonce still wins.
         let explicit = near
             .sign_delegate(
                 account!("bob.testnet"),
@@ -2425,8 +2292,6 @@ mod tests {
 
     #[tokio::test]
     async fn sign_delegate_reads_the_key_optimistically() {
-        // A signed delegate action can't be retried with another nonce, so
-        // its view must not trail nonces already used, as a final one can.
         let transport = ScriptedNonceTransport::new(vec![(5, 100)], vec![]);
         let signer = InMemorySigner::new(account!("alice.testnet"), SecretKey::generate_ed25519());
         let near = signing_via(

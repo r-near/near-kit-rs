@@ -215,7 +215,6 @@ pub enum AccessKeyPermissionView {
     },
 }
 
-/// Writes an [`AccessKeyPermissionView::Unknown`] as the node sent it.
 fn serialize_raw_permission<S: serde::Serializer>(
     _name: &String,
     raw: &serde_json::Value,
@@ -1491,7 +1490,6 @@ impl FinalExecutionOutcome {
     /// or invalid base64) or if JSON deserialization fails.
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, OutcomeError> {
         let bytes = self.result()?;
-        // Empty SuccessValue (void change method) -> treat as null.
         let bytes: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
         Ok(serde_json::from_slice(bytes)?)
     }
@@ -2339,8 +2337,6 @@ impl ActionView {
     }
 }
 
-/// Serialize a deploy view's `code` as the node sends it: the base64 of the
-/// code hash's 32 bytes.
 fn base64_code_hash_out<S: serde::Serializer>(
     code_hash: &CryptoHash,
     serializer: S,
@@ -2348,7 +2344,6 @@ fn base64_code_hash_out<S: serde::Serializer>(
     serializer.serialize_str(&STANDARD.encode(code_hash.as_bytes()))
 }
 
-/// Deserialize a deploy view's `code`: the base64 of a 32-byte code hash.
 fn base64_code_hash<'de, D: serde::Deserializer<'de>>(d: D) -> Result<CryptoHash, D::Error> {
     let bytes = <Base64 as serde_with::DeserializeAs<'de, Vec<u8>>>::deserialize_as(d)?;
     CryptoHash::try_from(bytes.as_slice()).map_err(|_| {
@@ -2359,7 +2354,6 @@ fn base64_code_hash<'de, D: serde::Deserializer<'de>>(d: D) -> Result<CryptoHash
     })
 }
 
-/// Wrap the inner actions of a delegate view, rejecting nested delegates.
 fn non_delegate_actions(
     actions: Vec<Action>,
 ) -> Result<Vec<NonDelegateAction>, ActionViewConversionError> {
@@ -3234,12 +3228,9 @@ mod tests {
         assert!(list.keys[0].public_key.as_full().is_none());
         assert_eq!(list.keys[0].public_key.key_type(), KeyType::MlDsa65);
         assert_eq!(list.keys[0].public_key.to_string(), handle);
-        // The ed25519 entry is a full, usable key.
         let ed = list.keys[1].public_key.as_full().unwrap();
         assert_eq!(ed.key_type(), KeyType::Ed25519);
         assert_eq!(ed.to_string(), PK);
-        // The cursor round-trips to the exact wire string, so it can be sent
-        // back verbatim as `after_key`.
         let last_key = list.last_key.expect("last_key present");
         assert_eq!(last_key, list.keys[0].public_key);
         assert_eq!(last_key.to_string(), handle);
@@ -3261,7 +3252,6 @@ mod tests {
 
     #[test]
     fn test_view_state_result_deserializes_with_cursor() {
-        // `key`/`value`/`last_key` are base64 on the wire.
         let json = serde_json::json!({
             "values": [
                 { "key": STANDARD.encode(b"STATE"), "value": STANDARD.encode(b"v1") },
@@ -3286,7 +3276,6 @@ mod tests {
 
     #[test]
     fn test_view_state_result_last_page_has_no_cursor() {
-        // The final page omits `last_key`.
         let json = serde_json::json!({
             "values": [{ "key": STANDARD.encode(b"k"), "value": STANDARD.encode(b"v") }],
             "block_height": 12345,
@@ -3345,7 +3334,6 @@ mod tests {
 
     #[test]
     fn test_account_view_initialized_omits_state() {
-        // Pre-2.14 nodes and initialized accounts omit both fields.
         let view: AccountView = serde_json::from_value(serde_json::json!({
             "amount": "1000000000000000000000000",
             "locked": "0",
@@ -3394,19 +3382,15 @@ mod tests {
 
     #[test]
     fn test_available_balance_no_stake_no_storage() {
-        // No storage, no stake -> all balance is available
-        let view = make_account_view(1_000_000_000_000_000_000_000_000, 0, 0); // 1 NEAR
+        let view = make_account_view(1_000_000_000_000_000_000_000_000, 0, 0);
         assert_eq!(view.available(), view.amount);
     }
 
     #[test]
     fn test_available_balance_with_storage_no_stake() {
-        // 1000 bytes storage (= 0.00001 NEAR * 1000 = 0.01 NEAR = 10^22 yocto)
-        // Amount: 1 NEAR = 10^24 yocto
-        // Available should be: 1 NEAR - 0.01 NEAR = 0.99 NEAR
-        let amount = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR
+        let amount = 1_000_000_000_000_000_000_000_000u128;
         let storage_usage = 1000u64;
-        let storage_cost = STORAGE_AMOUNT_PER_BYTE.as_yoctonear() * storage_usage as u128; // 10^22
+        let storage_cost = STORAGE_AMOUNT_PER_BYTE.as_yoctonear() * storage_usage as u128;
 
         let view = make_account_view(amount, 0, storage_usage);
         let expected = NearToken::from_yoctonear(amount - storage_cost);
@@ -3415,30 +3399,21 @@ mod tests {
 
     #[test]
     fn test_available_balance_stake_covers_storage() {
-        // Staked amount >= storage cost -> all liquid balance is available
-        // 1000 bytes storage = 10^22 yocto cost
-        // 1 NEAR staked = 10^24 yocto (more than storage cost)
-        let amount = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR liquid
-        let locked = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR staked
+        let amount = 1_000_000_000_000_000_000_000_000u128;
+        let locked = 1_000_000_000_000_000_000_000_000u128;
         let storage_usage = 1000u64;
 
         let view = make_account_view(amount, locked, storage_usage);
-        // All liquid balance should be available since stake covers storage
         assert_eq!(view.available(), view.amount);
     }
 
     #[test]
     fn test_available_balance_stake_partially_covers_storage() {
-        // Staked = 0.005 NEAR = 5 * 10^21 yocto
-        // Storage = 1000 bytes = 0.01 NEAR = 10^22 yocto
-        // Reserved = 0.01 - 0.005 = 0.005 NEAR = 5 * 10^21 yocto
-        // Amount = 1 NEAR
-        // Available = 1 NEAR - 0.005 NEAR = 0.995 NEAR
-        let amount = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR
-        let locked = 5_000_000_000_000_000_000_000u128; // 0.005 NEAR
+        let amount = 1_000_000_000_000_000_000_000_000u128;
+        let locked = 5_000_000_000_000_000_000_000u128;
         let storage_usage = 1000u64;
-        let storage_cost = STORAGE_AMOUNT_PER_BYTE.as_yoctonear() * storage_usage as u128; // 10^22
-        let reserved = storage_cost - locked; // 5 * 10^21
+        let storage_cost = STORAGE_AMOUNT_PER_BYTE.as_yoctonear() * storage_usage as u128;
+        let reserved = storage_cost - locked;
 
         let view = make_account_view(amount, locked, storage_usage);
         let expected = NearToken::from_yoctonear(amount - reserved);
@@ -3448,7 +3423,7 @@ mod tests {
     #[test]
     fn test_zero_balance_accounts_keep_no_storage_stake() {
         // NEP-448: up to 770 bytes needs no stake; one byte more needs it all.
-        let amount = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR
+        let amount = 1_000_000_000_000_000_000_000_000u128;
         let small = make_account_view(amount, 0, 770);
         assert_eq!(small.storage_cost(), NearToken::ZERO);
         assert_eq!(small.available(), small.amount);
@@ -3472,8 +3447,7 @@ mod tests {
 
     #[test]
     fn test_storage_cost_zero_when_stake_covers() {
-        // Staked > storage cost -> storage_cost returns 0
-        let locked = 1_000_000_000_000_000_000_000_000u128; // 1 NEAR
+        let locked = 1_000_000_000_000_000_000_000_000u128;
         let view = make_account_view(1_000_000_000_000_000_000_000_000, locked, 1000);
 
         assert_eq!(view.storage_cost(), NearToken::ZERO);
@@ -3487,8 +3461,6 @@ mod tests {
         assert!(view.has_contract());
     }
 
-    /// An account on a global contract has a zero `code_hash`, and still has a
-    /// contract.
     #[test]
     fn test_has_contract_counts_global_contracts() {
         let mut by_hash = make_account_view(1, 0, 0);
@@ -3502,7 +3474,6 @@ mod tests {
 
     #[test]
     fn test_max_nonces_for_gas_key() {
-        // Mirrors nearcore's cap on a gas key's nonce slots.
         assert_eq!(AccessKeyPermission::MAX_NONCES_FOR_GAS_KEY, 1024);
     }
 
@@ -3534,17 +3505,14 @@ mod tests {
     fn test_view_function_result_borsh() {
         let result = make_view_result(borsh::to_vec(&42u64).unwrap());
         assert_eq!(result.borsh::<u64>().unwrap(), 42);
-        // Too short for a u64.
         let result = make_view_result(vec![1, 2, 3]);
         assert!(result.borsh::<u64>().is_err());
-        // Trailing bytes are rejected too.
         let result = make_view_result(vec![0; 9]);
         assert!(result.borsh::<u64>().is_err());
     }
 
     #[test]
     fn test_view_function_result_json_empty_option_is_none() {
-        // Empty bytes map to JSON null, so `Option<T>` decodes to `None`.
         let result = make_view_result(vec![]);
         let value: Option<u64> = result.json().unwrap();
         assert_eq!(value, None);
@@ -3552,7 +3520,6 @@ mod tests {
 
     #[test]
     fn test_view_function_result_json_non_empty_option_is_some() {
-        // Non-empty payloads are unchanged: `42` decodes to both u64 and Some(42).
         let result = make_view_result(b"42".to_vec());
         let scalar: u64 = result.json().unwrap();
         assert_eq!(scalar, 42);
@@ -3595,7 +3562,6 @@ mod tests {
         assert_eq!(info.delayed_receipts_gas, 0);
         assert_eq!(info.buffered_receipts_gas, 0);
 
-        // nearcore sends these as strings, but a bare number decodes too.
         let info: CongestionInfoView =
             serde_json::from_str(r#"{"delayed_receipts_gas":7,"buffered_receipts_gas":"9"}"#)
                 .unwrap();
@@ -3619,7 +3585,6 @@ mod tests {
 
     #[test]
     fn test_delegate_v2_action_view_plain_nonce() {
-        // The V2 view must also accept an ordinary (non-gas-key) nonce.
         let json = serde_json::json!({
             "DelegateV2": {
                 "delegate_action": {
@@ -3667,10 +3632,6 @@ mod tests {
         ));
     }
 
-    /// The JSON of an outcome whose top-level status is `status`, with one
-    /// receipt outcome per entry of `receipts` (each a receipt status).
-    /// `logs[0]` holds the transaction outcome's logs and `logs[i + 1]` those
-    /// of receipt `i`; a missing entry logs nothing.
     fn outcome_json(
         status: serde_json::Value,
         receipts: &[serde_json::Value],
@@ -3783,7 +3744,6 @@ mod tests {
             names,
             [Ok("a".into()), Err(()), Ok("b".into()), Ok("c".into())]
         );
-        // One outcome's events, whoever executed it and however it ended.
         let failed: Vec<_> = outcome.receipts_outcome[2].outcome.events().collect();
         assert_eq!(failed[0].as_ref().unwrap().payload.event, "rolled_back");
     }
@@ -3796,13 +3756,9 @@ mod tests {
         let response: RpcTransactionResponse = serde_json::from_value(json).unwrap();
         assert_eq!(response.final_execution_status, TxExecutionStatus::None);
         assert!(response.outcome.is_none());
-        // `transaction_hash` isn't in the JSON; the rpc methods fill it in.
         assert!(response.transaction_hash.is_zero());
     }
 
-    /// A relayed transaction whose inner call panicked: the delegate receipt
-    /// succeeded, so the top-level status is a success, but the inner
-    /// receipt's failure shows in `receipt_failures`.
     #[test]
     fn test_receipt_failures_relayed_inner_failure() {
         let ok = serde_json::json!({"SuccessValue": ""});
@@ -3829,8 +3785,6 @@ mod tests {
         );
     }
 
-    /// A cross-contract call whose receipts failed: every failure is listed,
-    /// in the order the RPC gives the receipt outcomes.
     #[test]
     fn test_receipt_failures_cross_contract_in_rpc_order() {
         let missing = serde_json::json!({"Failure": {"ActionError": {
@@ -3860,9 +3814,6 @@ mod tests {
         ));
     }
 
-    /// The gas refund sent to an account the transaction deleted fails with
-    /// `AccountDoesNotExist`; `receipt_failures` leaves it out, and keeps a
-    /// real failure of the same kind.
     #[test]
     fn test_receipt_failures_skip_refund_to_deleted_account() {
         let ok = serde_json::json!({"SuccessValue": ""});
@@ -3891,7 +3842,6 @@ mod tests {
             ActionErrorKind::AccountDoesNotExist { account_id } if account_id.as_str() == "nobody.near"
         ));
 
-        // A zero-token failure for another account is not a refund.
         let mut other = json.clone();
         other["receipts_outcome"][1]["outcome"]["executor_id"] = "alice.near".into();
         let outcome: FinalExecutionOutcome = serde_json::from_value(other).unwrap();
@@ -3948,7 +3898,6 @@ mod tests {
         assert!(outcome.is_success());
         assert_eq!(outcome.receipt_failures().count(), 0);
 
-        // An outcome from `send_tx` with no receipt outcomes has none either.
         assert_eq!(make_success_outcome("").receipt_failures().count(), 0);
     }
 
@@ -3963,7 +3912,6 @@ mod tests {
             serde_json::from_value::<FinalExecutionOutcome>(json).unwrap()
         };
         assert_eq!(with_gas([1, 2, 3]).total_gas_used(), Gas::from_gas(6));
-        // Untrusted RPC JSON can't make it panic in debug or wrap in release.
         for gas in [[u64::MAX, 1, 0], [1, u64::MAX, u64::MAX]] {
             assert_eq!(with_gas(gas).total_gas_used(), Gas::from_gas(u64::MAX));
         }
@@ -4005,7 +3953,6 @@ mod tests {
 
     #[test]
     fn test_outcome_result() {
-        // "hello" in base64
         let outcome = make_success_outcome("aGVsbG8=");
         assert_eq!(outcome.result().unwrap(), b"hello");
     }
@@ -4018,7 +3965,6 @@ mod tests {
 
     #[test]
     fn test_outcome_json() {
-        // JSON `42` in base64
         let outcome = make_success_outcome("NDI=");
         let val: u64 = outcome.json().unwrap();
         assert_eq!(val, 42);
@@ -4026,7 +3972,6 @@ mod tests {
 
     #[test]
     fn test_outcome_json_empty_option_is_none() {
-        // Empty SuccessValue maps to JSON null, so `Option<T>` decodes to `None`.
         let outcome = make_success_outcome("");
         let val: Option<u64> = outcome.json().unwrap();
         assert_eq!(val, None);
@@ -4034,7 +3979,6 @@ mod tests {
 
     #[test]
     fn test_outcome_json_bad_data() {
-        // "hello" is not valid JSON
         let outcome = make_success_outcome("aGVsbG8=");
         let result: Result<u64, _> = outcome.json();
         assert!(result.is_err());
@@ -4042,8 +3986,6 @@ mod tests {
 
     #[test]
     fn test_outcome_result_invalid_base64_returns_err() {
-        // If the RPC somehow returns invalid base64 (protocol bug),
-        // result() returns an error so callers can distinguish it from empty values.
         let outcome = make_success_outcome("not-valid-base64!!!");
         let err = outcome.result().unwrap_err();
         assert!(
@@ -4066,7 +4008,6 @@ mod tests {
         assert_eq!(message, outcome.failure_error().unwrap().to_string());
         assert!(outcome.result().is_err());
         assert!(outcome.json::<u64>().is_err());
-        // Metadata is still accessible
         assert!(!outcome.transaction_hash().is_zero());
         assert!(outcome.total_gas_used().as_gas() > 0);
 
@@ -4075,8 +4016,6 @@ mod tests {
         assert_eq!(success.failure_message(), None);
     }
 
-    /// `failure_message()` and `result()` describe an action failure in the
-    /// same words, nearcore's: `Action #<index>: <kind>`.
     #[test]
     fn test_failure_message_and_result_agree() {
         let outcome = outcome_with_receipts(panicked("boom"), &[]);
@@ -4085,8 +4024,6 @@ mod tests {
         assert_eq!(outcome.result().unwrap_err().to_string(), message);
     }
 
-    /// On success `checked()` hands back the outcome it was given: logs,
-    /// receipt outcomes, receipts and the return value are all still there.
     #[test]
     fn test_checked_success_keeps_outcome() {
         let ok = serde_json::json!({"SuccessValue": "aGVsbG8="});
@@ -4124,8 +4061,6 @@ mod tests {
         assert_eq!(format!("{:?}", checked.into_inner()), before);
     }
 
-    /// A failed transaction gives the same `OutcomeError` from `checked()`
-    /// as from `result()`, for every way `result()` can fail.
     #[test]
     fn test_checked_failure_same_error_as_result() {
         let invalid_tx = serde_json::json!({"Failure": {"InvalidTxError": "Expired"}});
@@ -4147,9 +4082,6 @@ mod tests {
         }
     }
 
-    /// `checked()` reads the top-level status only, like `result()`: a
-    /// relayed transaction or `transfer_call` whose receipt failed off the
-    /// main chain is still `Ok`, and the failure is in `receipt_failures`.
     #[test]
     fn test_checked_ignores_receipt_failures_off_main_chain() {
         let ok = serde_json::json!({"SuccessValue": ""});
@@ -4218,7 +4150,6 @@ mod tests {
 
     #[test]
     fn test_global_contract_id_view_formats() {
-        // The view format, the pre-2.12 identifier format and the bare string.
         let hash = "9SP8Y3sVADWNN5QoEB5CsvPUE5HT4o8YfBaCnhLss87K";
         for json in [
             serde_json::json!({ "hash": hash }),
@@ -4605,9 +4536,7 @@ mod tests {
             other => panic!("expected Unknown, got {other:?}"),
         }
 
-        // The unknown key writes back as the node sent it.
         assert_eq!(serde_json::to_value(&list).unwrap(), json);
-        // It never converts to a wire permission.
         assert_eq!(
             AccessKey::try_from(list.keys[2].access_key.clone()),
             Err(ActionViewConversionError::UnknownPermission {
@@ -4650,7 +4579,6 @@ mod tests {
             serde_json::json!("FunctionCall"),
             serde_json::json!({ "GasKeyFunctionCall": { "balance": "1" } }),
             serde_json::json!({ "GasKeyFullAccess": { "balance": "1", "num_nonces": "two" } }),
-            // Not a permission at all.
             serde_json::json!(7),
             serde_json::json!({}),
             serde_json::json!({ "FullAccess": null, "SomeNewKind": null }),
@@ -4723,14 +4651,12 @@ mod tests {
                 )
             );
         }
-        // Non-deploy views have no code hash.
         let view: ActionView = serde_json::from_value(serde_json::json!("CreateAccount")).unwrap();
         assert!(view.deploy_code_hash().is_none());
     }
 
     #[test]
     fn deploy_view_with_wrong_length_code_is_rejected() {
-        // Someone (or some tool) put actual WASM bytes in `code` instead of the hash.
         let json = serde_json::json!({ "DeployContract": { "code": STANDARD.encode(b"\0asm\x01\0\0\0") } });
         let error = serde_json::from_value::<ActionView>(json).unwrap_err();
         assert!(
@@ -4889,7 +4815,6 @@ mod tests {
         );
     }
 
-    /// Deserialize `json` as a `T` and serialize it back.
     fn reserialize<T: serde::de::DeserializeOwned + Serialize>(
         json: &serde_json::Value,
     ) -> serde_json::Value {
@@ -4902,9 +4827,6 @@ mod tests {
         assert_eq!(reserialize::<T>(&json), json);
     }
 
-    /// Every `ActionView` variant serializes as nearcore's `ActionView`: gas
-    /// as a number, amounts as decimal strings, bytes and deploy code hashes
-    /// as base64, and a delegate's inner actions as protocol `Action`s.
     #[test]
     fn every_action_view_serializes_as_the_node_sends_it() {
         let hash = CryptoHash::hash(b"code");
@@ -4987,8 +4909,6 @@ mod tests {
         }
     }
 
-    /// A view built in code serializes gas as a number and the deploy hash
-    /// as base64, not with `NearGas`'s or `CryptoHash`'s own string forms.
     #[test]
     fn action_view_gas_and_code_hash_encodings() {
         let view = ActionView::function_call(
@@ -5014,8 +4934,6 @@ mod tests {
         );
     }
 
-    /// Every `ExecutionStatus` variant serializes as nearcore's
-    /// `ExecutionStatusView`, a failure inside its `TxExecutionError`.
     #[test]
     fn every_execution_status_serializes_as_the_node_sends_it() {
         for json in [
@@ -5050,8 +4968,6 @@ mod tests {
         }
     }
 
-    /// An outcome built in code, without `metadata` or receipts, leaves
-    /// both out; one deserialized keeps what the node sent.
     #[test]
     fn outcome_built_in_code_serializes() {
         let mut json = outcome_json(
@@ -5132,8 +5048,6 @@ mod tests {
             "block_hash": "11111111111111111111111111111111"
         });
         assert_round_trips::<AccountView>(base.clone());
-        // An uninitialized universal account, and accounts on a global
-        // contract.
         for extra in [
             serde_json::json!({ "state": "uninitialized", "bootstrap_nonce": 100000000 }),
             serde_json::json!({ "global_contract_hash": hash }),
@@ -5145,8 +5059,6 @@ mod tests {
                 .extend(extra.as_object().unwrap().clone());
             assert_round_trips::<AccountView>(json);
         }
-        // An old node's view without `storage_paid_at` gains the 0 nearcore
-        // writes.
         let mut old = base.clone();
         old.as_object_mut().unwrap().remove("storage_paid_at");
         assert_eq!(reserialize::<AccountView>(&old), base);
@@ -5165,7 +5077,6 @@ mod tests {
             "block_height": 1,
             "block_hash": "11111111111111111111111111111111"
         }));
-        // A truncated page keeps its cursor.
         let handle = format!("ml-dsa-65-hash:{}", bs58::encode([3u8; 32]).into_string());
         assert_round_trips::<AccessKeyListView>(serde_json::json!({
             "keys": [{
@@ -5180,7 +5091,6 @@ mod tests {
 
     #[test]
     fn view_function_result_serializes_its_payload() {
-        // Raw bytes: the node's `call_function` JSON.
         let json = serde_json::json!({
             "result": [52, 50],
             "logs": ["log"],
@@ -5188,7 +5098,6 @@ mod tests {
             "block_hash": "11111111111111111111111111111111"
         });
         assert_round_trips::<ViewFunctionResult>(json);
-        // A decoded payload serializes as itself.
         let typed = ViewFunctionResult::new(42_u64, 7, CryptoHash::default());
         assert_eq!(
             serde_json::to_value(&typed).unwrap(),
@@ -5290,7 +5199,6 @@ mod tests {
         ] {
             assert_round_trips::<ExecutionMetadata>(json);
         }
-        // `gas_used` is a decimal string even when it arrived as a number.
         assert_eq!(
             reserialize::<GasProfileEntry>(&serde_json::json!({
                 "cost_category": "ACTION_COST", "cost": "FUNCTION_CALL", "gas_used": 999

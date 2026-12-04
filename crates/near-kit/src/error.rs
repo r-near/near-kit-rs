@@ -1,7 +1,3 @@
-//! Error types for near-kit: [`Error`](enum@Error), [`RpcError`] and, with
-//! the `keyring` feature, `KeyStoreError`. The module is private; the types
-//! are public at the crate root, `near_kit::rpc` and `near_kit::signer`.
-
 use thiserror::Error;
 
 use crate::types::{
@@ -9,9 +5,6 @@ use crate::types::{
     PublicKey, TxExecutionError, TxExecutionStatus,
 };
 
-// The client-free error types live in near-kit-primitives (each is public in
-// near-kit through the facade modules). They are imported here so the
-// `From` impls below, and `crate::error::*` paths elsewhere, keep working.
 pub(crate) use near_kit_primitives::ContractError;
 pub(crate) use near_kit_primitives::protocol::{DecodeError, ParseAccountIdError};
 pub(crate) use near_kit_primitives::rpc::OutcomeError;
@@ -68,9 +61,6 @@ pub enum KeyStoreError {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum RpcError {
-    // reqwest only compiles with the `rpc` feature and never on WASI (the
-    // wasi:http transport reports failures as `Network` instead), so this
-    // variant (and its `is_retryable` arm below) exists only there.
     /// The HTTP client failed: connecting, a timeout, or reading the response.
     ///
     /// Retryable when the request timed out, the connection could not be
@@ -657,9 +647,6 @@ impl RpcError {
             | RpcError::Timeout { .. } => true,
             RpcError::InvalidTx(InvalidTxError::InvalidNonce { .. }) => false,
             RpcError::InvalidTx(e) => e.is_retryable(),
-            // A server error is retried when the node names no cause (older
-            // nodes and proxies) or a cause that clears with time; a cause
-            // near-kit doesn't know may be deterministic.
             RpcError::Rpc {
                 code: -32000,
                 cause,
@@ -670,9 +657,7 @@ impl RpcError {
         }
     }
 
-    // Only the `rpc` client builds these three.
     #[cfg_attr(not(feature = "rpc"), allow(dead_code))]
-    /// Create a network error.
     pub(crate) fn network(
         message: impl Into<String>,
         status_code: Option<u16>,
@@ -686,7 +671,6 @@ impl RpcError {
     }
 
     #[cfg_attr(not(feature = "rpc"), allow(dead_code))]
-    /// Create an invalid transaction error, attempting to parse structured data first.
     pub(crate) fn invalid_tx(
         message: impl Into<String>,
         details: Option<serde_json::Value>,
@@ -704,10 +688,6 @@ impl RpcError {
     }
 
     #[cfg_attr(not(feature = "rpc"), allow(dead_code))]
-    /// Try to extract an `InvalidTxError` from the RPC error data JSON.
-    ///
-    /// The data field typically looks like:
-    /// `{"TxExecutionError": {"InvalidTxError": {"InvalidNonce": {...}}}}`
     fn try_parse_invalid_tx(data: &serde_json::Value) -> Option<InvalidTxError> {
         use serde::Deserialize;
         // Nested under `TxExecutionError`, or at the top level (some RPC versions).
@@ -994,7 +974,6 @@ pub enum Error {
 impl From<RpcError> for Error {
     fn from(err: RpcError) -> Self {
         match err {
-            // Promote structured tx validation errors to Error::InvalidTx
             RpcError::InvalidTx(e) => Error::InvalidTx(Box::new(e)),
             other => Error::Rpc(Box::new(other)),
         }
@@ -1114,15 +1093,12 @@ mod tests {
     use super::*;
     use crate::types::FinalExecutionStatus;
 
-    /// nearcore's struct-like error variants are `#[non_exhaustive]`, so
-    /// tests decode them from the node's JSON shape.
     fn invalid_tx(json: serde_json::Value) -> InvalidTxError {
         serde_json::from_value(json).unwrap()
     }
 
     #[test]
     fn test_rpc_error_is_retryable() {
-        // Retryable errors
         assert!(RpcError::ShardUnavailable("shard 0".to_string()).is_retryable());
         assert!(RpcError::NodeNotSynced("syncing".to_string()).is_retryable());
         assert!(RpcError::InternalError("db error".to_string()).is_retryable());
@@ -1134,7 +1110,6 @@ mod tests {
             }
             .is_retryable()
         );
-        // Shard congestion can clear while the same signed bytes are re-sent.
         assert!(
             RpcError::InvalidTx(invalid_tx(serde_json::json!({
                 "ShardCongested": { "congestion_level": 1.0, "shard_id": 0 }
@@ -1165,11 +1140,9 @@ mod tests {
         assert!(server_error(None).is_retryable());
         assert!(server_error(Some("NODE_IS_SYNCING")).is_retryable());
         assert!(server_error(Some("NOT_CONFIRMED")).is_retryable());
-        // A cause near-kit doesn't know isn't retried.
         assert!(!server_error(Some("FUTURE_HANDLER_ERROR")).is_retryable());
         assert!(!server_error(Some("SHARD_NOT_TRACKED")).is_retryable());
 
-        // Non-retryable errors
         let account_id: AccountId = "alice.near".parse().unwrap();
         assert!(
             !RpcError::AccountNotFound {
@@ -1301,8 +1274,6 @@ mod tests {
     fn test_view_call_error_display_preserves_message_casing() {
         let contract_id: AccountId = "contract.near".parse().unwrap();
 
-        // Messages that come from the node are embedded exactly as they
-        // arrived — nothing re-cases the first letter.
         assert_eq!(
             RpcError::ContractPanic {
                 message: "ERR_NOT_ENOUGH_DEPOSIT".to_string(),
@@ -1382,7 +1353,6 @@ mod tests {
     #[test]
     fn test_error_from_rpc_invalid_tx_promotes() {
         use crate::types::InvalidTxError;
-        // RpcError::InvalidTx should become Error::InvalidTx, not Error::Rpc
         let rpc_err = RpcError::InvalidTx(invalid_tx(serde_json::json!({
             "InvalidNonce": { "tx_nonce": 5, "ak_nonce": 10 }
         })));
@@ -1395,12 +1365,10 @@ mod tests {
 
     #[test]
     fn test_error_from_parse_errors() {
-        // ParseAccountIdError -> Error
         let parse_err = "".parse::<AccountId>().unwrap_err();
         let err: Error = parse_err.into();
         assert!(matches!(err, Error::ParseAccountId(_)));
 
-        // ParseKeyError -> Error
         let parse_err = ParseKeyError::InvalidFormat;
         let err: Error = parse_err.into();
         assert!(matches!(err, Error::ParseKey(_)));
@@ -1419,8 +1387,6 @@ mod tests {
         let err: Error = signer_err.into();
         assert!(matches!(err, Error::Signing(_)));
     }
-
-    // How each layer error converts into `Error` with `?`.
 
     #[test]
     fn test_error_from_signer_construction_errors() {
@@ -1459,7 +1425,6 @@ mod tests {
         );
         assert!(err.to_string().starts_with("Invalid base64: "), "{err}");
 
-        // Valid base64, not a borsh-encoded signed delegate action.
         let err = decode("AQID").unwrap_err();
         assert!(
             matches!(&err, Error::Decode(DecodeError::Borsh(_))),
@@ -1471,7 +1436,6 @@ mod tests {
             .into();
         assert!(matches!(err, Error::Decode(_)), "{err:?}");
 
-        // `from_bytes` returns the same error type, so `?` converts it too.
         let err: Error = crate::protocol::SignedDelegateAction::from_bytes(&[1, 2, 3])
             .unwrap_err()
             .into();
@@ -1597,12 +1561,10 @@ mod tests {
         assert!(err.as_rpc().is_none());
         assert!(matches!(err.into_rpc(), Err(Error::Config(_))));
 
-        // Structured tx validation errors are promoted out of `Error::Rpc`.
         let err: Error = RpcError::InvalidTx(InvalidTxError::Expired).into();
         assert!(err.as_rpc().is_none());
     }
 
-    /// A local refusal and a node's rejection read differently in logs.
     #[test]
     fn validation_and_invalid_tx_display_apart() {
         assert_eq!(

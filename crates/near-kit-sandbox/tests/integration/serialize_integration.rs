@@ -26,8 +26,6 @@ use serde_json::{Value, json};
 
 use super::support::{client_for, guestbook_wasm, unique_account};
 
-/// Assert every key `emitted` has is in `raw` with an equal value; arrays
-/// must have the same length and match element by element.
 fn assert_subset(emitted: &Value, raw: &Value, path: &str) {
     match (emitted, raw) {
         (Value::Object(emitted), Value::Object(raw)) => {
@@ -49,8 +47,6 @@ fn assert_subset(emitted: &Value, raw: &Value, path: &str) {
     }
 }
 
-/// The paths of the keys `raw` has and `emitted` doesn't, with array indices
-/// written as `[]`.
 fn left_out(emitted: &Value, raw: &Value, path: &str, out: &mut BTreeSet<String>) {
     match (emitted, raw) {
         (Value::Object(emitted), Value::Object(raw)) => {
@@ -73,8 +69,6 @@ fn left_out(emitted: &Value, raw: &Value, path: &str, out: &mut BTreeSet<String>
     }
 }
 
-/// `typed` serializes to a subset of `raw` that leaves out exactly the
-/// `unmodeled` keys.
 #[track_caller]
 fn check(name: &str, typed: &impl Serialize, raw: &Value, unmodeled: &[&str]) {
     let emitted = serde_json::to_value(typed).unwrap();
@@ -93,8 +87,6 @@ async fn raw(near: &SigningNear, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method}: {e}"))
 }
 
-/// Check the typed `EXPERIMENTAL_tx_status` response for `tx_hash`, and the
-/// outcome the send returned, against the raw response.
 async fn check_tx(
     near: &SigningNear,
     name: &str,
@@ -120,7 +112,6 @@ async fn check_tx(
     )
     .await;
     check(name, &typed, &raw, unmodeled);
-    // The send's outcome is the same, without the receipts.
     let mut without_receipts = raw.clone();
     without_receipts.as_object_mut().unwrap().remove("receipts");
     without_receipts
@@ -149,8 +140,6 @@ async fn views_and_outcomes_serialize_to_the_nodes_json() {
     let root = sandbox.root_account();
     let final_ = BlockReference::Finality(Finality::Final);
 
-    // An account with a contract, a function call key, a key it deletes
-    // later and a call that logs.
     let account_id: AccountId = unique_account("serde");
     let full_key = SecretKey::generate_ed25519();
     let function_call_key = SecretKey::generate_ed25519();
@@ -184,7 +173,6 @@ async fn views_and_outcomes_serialize_to_the_nodes_json() {
     assert!(created.is_success(), "{:?}", created.failure_message());
     check_tx(&root, "create", created.transaction_hash(), &created, &[]).await;
 
-    // Gas keys, a transfer to one and a deleted key, signed by the account.
     let account = client_for(&sandbox, &account_id, &full_key);
     let gas_key = SecretKey::generate_ed25519();
     let gas_function_call_key = SecretKey::generate_ed25519();
@@ -228,7 +216,6 @@ async fn views_and_outcomes_serialize_to_the_nodes_json() {
     assert!(keys.is_success(), "{:?}", keys.failure_message());
     check_tx(&account, "keys", keys.transaction_hash(), &keys, &[]).await;
 
-    // A call that fails: the method doesn't exist.
     let failed = account
         .wait_until::<Final>()
         .transaction(&account_id)
@@ -367,7 +354,6 @@ async fn views_and_outcomes_serialize_to_the_nodes_json() {
     .await;
     check("receipt", &receipt, &raw_receipt, &[]);
 
-    // The block the transaction landed in, with its chunk headers.
     let block_hash = created.transaction_outcome.block_hash;
     let block = rpc.block(block_hash).await.unwrap();
     let raw_block = raw(

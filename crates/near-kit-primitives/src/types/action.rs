@@ -295,8 +295,6 @@ pub struct UseGlobalContractAction {
     pub contract_identifier: GlobalContractId,
 }
 
-// Allowed by the orphan rule because `CryptoHash` is local. Upstream already
-// converts from `[u8; 32]` and `AccountId`.
 impl From<CryptoHash> for GlobalContractId {
     fn from(code_hash: CryptoHash) -> Self {
         Self::CodeHash(*code_hash.as_bytes())
@@ -587,10 +585,6 @@ impl<'de> Deserialize<'de> for NonDelegateAction {
 
 impl BorshDeserialize for NonDelegateAction {
     fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
-        // Read the Action enum discriminant, reject the delegate variants, then
-        // deserialize the rest of the variant in place. Using `EnumExt` (rather
-        // than re-prepending the byte to a chained reader) keeps this allocation-
-        // free and mirrors nearcore's NonDelegateAction.
         let discriminant = u8::deserialize_reader(reader)?;
         if DELEGATE_VARIANT_DISCRIMINANTS.contains(&discriminant) {
             return Err(std::io::Error::new(
@@ -928,12 +922,10 @@ mod tests {
         let delegate_action = create_test_delegate_action();
         let bytes = delegate_action.serialize_for_signing();
 
-        // First 4 bytes should be the NEP-461 prefix in little-endian
         let prefix_bytes = &bytes[0..4];
         let prefix = u32::from_le_bytes(prefix_bytes.try_into().unwrap());
         assert_eq!(prefix, DELEGATE_ACTION_PREFIX);
 
-        // Rest should be borsh-serialized DelegateAction
         let action_bytes = &bytes[4..];
         let expected_action_bytes = borsh::to_vec(&delegate_action).unwrap();
         assert_eq!(action_bytes, expected_action_bytes.as_slice());
@@ -948,7 +940,6 @@ mod tests {
         let signed = delegate_action.into_signed(signature);
         assert!(signed.verify());
 
-        // Any change to the signed fields invalidates the signature.
         let mut tampered = signed.clone();
         tampered.delegate_action.nonce += 1;
         assert!(!tampered.verify());
@@ -957,7 +948,6 @@ mod tests {
         tampered.delegate_action.receiver_id = "mallory.testnet".parse().unwrap();
         assert!(!tampered.verify());
 
-        // A signature from another key fails against the stated public key.
         let mut wrong_key = signed;
         wrong_key.signature =
             SecretKey::generate_ed25519().sign(wrong_key.delegate_action.get_hash().as_bytes());
@@ -982,7 +972,6 @@ mod tests {
         assert_eq!(signed.receiver_id().as_str(), "bob.testnet");
     }
 
-    /// Every variant's borsh tag is its nearcore discriminant, and it round-trips.
     #[test]
     fn test_action_discriminants() {
         let code_hash = CryptoHash::hash(&[1, 2, 3]);
@@ -1050,8 +1039,6 @@ mod tests {
         );
         assert_eq!(action.decode_state_init().unwrap(), typed);
 
-        // Raw bytes are carried verbatim, even non-canonical ones, and the id
-        // is over them as given.
         let mut unsorted = vec![0, 0, 2, 0, 0, 0];
         for key in *b"ba" {
             unsorted.extend_from_slice(&[1, 0, 0, 0, key, 0, 0, 0, 0]);
@@ -1117,8 +1104,6 @@ mod tests {
         }
     }
 
-    /// `VersionedDelegateActionPayload::V2` must have borsh discriminant 0, and
-    /// the signing bytes must be `prefix_le ++ [0x00] ++ borsh(DelegateActionV2)`.
     #[test]
     fn test_versioned_payload_discriminant_and_signing_layout() {
         let pk: PublicKey = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp"
@@ -1146,7 +1131,6 @@ mod tests {
         assert_eq!(&signing[4..], payload_bytes.as_slice());
     }
 
-    /// Sign + verify happy path for a V2 delegate action.
     #[test]
     fn test_delegate_v2_sign_verify() {
         let secret = SecretKey::generate_ed25519();
@@ -1156,26 +1140,23 @@ mod tests {
         let signed = payload.into_signed(sig);
         assert!(signed.verify());
 
-        // Round-trips through bytes and base64.
         let back = VersionedSignedDelegateAction::from_bytes(&signed.to_bytes()).unwrap();
         assert_eq!(back, signed);
         let back64 = VersionedSignedDelegateAction::from_base64(&signed.to_base64()).unwrap();
         assert_eq!(back64, signed);
     }
 
-    /// A signature bound to one gas-key nonce index must not verify for another:
-    /// the nonce is part of the signed payload.
     #[test]
     fn test_delegate_v2_nonce_index_bound_into_signature() {
         let secret = SecretKey::generate_ed25519();
-        let v2 = sample_delegate_v2(secret.public_key()); // nonce_index 3
+        let v2 = sample_delegate_v2(secret.public_key());
         let payload: VersionedDelegateActionPayload = v2.clone().into();
         let signed = payload
             .clone()
             .into_signed(secret.sign(payload.get_hash().as_bytes()));
 
         let mut tampered_v2 = v2;
-        tampered_v2.nonce = TransactionNonce::from_nonce_and_index(7, 4); // different index
+        tampered_v2.nonce = TransactionNonce::from_nonce_and_index(7, 4);
         let forged = VersionedSignedDelegateAction {
             delegate_action: tampered_v2.into(),
             signature: signed.signature.clone(),
@@ -1186,8 +1167,6 @@ mod tests {
         );
     }
 
-    /// The V1 and V2 signing domains are disjoint: a signature produced under the
-    /// V1 (NEP-366) prefix must NOT verify a V2 action, and vice versa.
     #[test]
     fn test_v1_and_v2_signing_domains_disjoint() {
         let secret = SecretKey::generate_ed25519();
@@ -1195,7 +1174,6 @@ mod tests {
         let v2 = sample_delegate_v2(pk.clone());
         let payload: VersionedDelegateActionPayload = v2.into();
 
-        // Forge a signature over the *V1* prefix + the V2 payload bytes.
         let mut v1_domain_bytes = DELEGATE_ACTION_PREFIX.to_le_bytes().to_vec();
         v1_domain_bytes.extend_from_slice(&borsh::to_vec(&payload).unwrap());
         let v1_sig = secret.sign(CryptoHash::hash(&v1_domain_bytes).as_bytes());
@@ -1209,7 +1187,6 @@ mod tests {
             "a V1-domain signature must not verify a V2 action"
         );
 
-        // And the correct V2 signature obviously does verify.
         let v2_sig = secret.sign(payload.get_hash().as_bytes());
         let valid = VersionedSignedDelegateAction {
             delegate_action: payload,
@@ -1218,9 +1195,6 @@ mod tests {
         assert!(valid.verify());
     }
 
-    /// Both delegate variants are delegates, and `NonDelegateAction` rejects
-    /// them through the typed constructor and on the wire (borsh), as nearcore
-    /// does.
     #[test]
     fn test_non_delegate_rejects_all_delegate_variants() {
         let secret = SecretKey::generate_ed25519();
@@ -1239,18 +1213,14 @@ mod tests {
 
         for (action, tag) in [v1, v2].into_iter().zip(DELEGATE_VARIANT_DISCRIMINANTS) {
             assert!(action.is_delegate());
-            // Typed path rejects.
             assert!(NonDelegateAction::from_action(action.clone()).is_none());
 
-            // Borsh path rejects (the bytes of a delegate action embedded where a
-            // NonDelegateAction is expected).
             let bytes = borsh::to_vec(&action).unwrap();
             assert_eq!(bytes[0], tag);
             let err = NonDelegateAction::try_from_slice(&bytes).unwrap_err();
             assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
         }
 
-        // A non-delegate action is accepted on both paths.
         let transfer = Action::transfer(NearToken::from_near(1));
         assert!(!transfer.is_delegate());
         assert!(NonDelegateAction::from_action(transfer.clone()).is_some());

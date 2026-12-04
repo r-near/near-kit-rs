@@ -1,6 +1,3 @@
-//! `#[call(gas = .., deposit = ..)]`: the defaults a call is built with,
-//! through both the client method and the `FunctionCall` constructor, and
-//! how the call site overrides them.
 #![cfg(feature = "contracts")]
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,7 +18,6 @@ pub struct Transfer {
     pub amount: u64,
 }
 
-/// Counts its calls, so a test can see when a default is evaluated.
 static EVALUATED: AtomicU64 = AtomicU64::new(0);
 
 fn counted_gas() -> Gas {
@@ -52,7 +48,6 @@ pub trait BorshToken {
     fn transfer(&mut self, #[args] args: Transfer);
 }
 
-/// Records the gas and deposit of every function call it's asked to send.
 #[derive(Clone, Default)]
 struct Recorder {
     sent: Arc<Mutex<Vec<(Gas, NearToken)>>>,
@@ -179,7 +174,6 @@ async fn client_calls_send_the_defaults_and_the_call_overrides_them() {
         .unwrap();
     assert_eq!(recorder.last(), (Gas::from_tgas(40), ONE_YOCTO));
 
-    // A `Call` turned into a `FunctionCall` for batching keeps them.
     let call = FunctionCall::from(token.transfer_call(transfer()));
     assert_eq!(gas_and_deposit(call), (TRANSFER_CALL_GAS, ONE_YOCTO));
 }

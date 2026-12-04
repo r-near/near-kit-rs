@@ -1,8 +1,5 @@
-//! JSON-RPC response bodies for the client's unit tests.
-
 use serde_json::{Value, json};
 
-/// A successful response carrying `result`.
 pub(crate) fn rpc_result(result: Value) -> Vec<u8> {
     envelope(json!({ "result": result }))
 }
@@ -22,7 +19,6 @@ pub(crate) fn rpc_error(cause: Option<&str>, info: Value, data: Value) -> Vec<u8
     envelope(json!({ "error": error }))
 }
 
-/// A `send_tx` rejected with the `InvalidTxError` `error`.
 pub(crate) fn invalid_tx_body(error: Value) -> Vec<u8> {
     rpc_error(
         Some("INVALID_TRANSACTION"),
@@ -37,8 +33,6 @@ fn envelope(mut response: Value) -> Vec<u8> {
     serde_json::to_vec(&response).unwrap()
 }
 
-/// A thread-scoped subscriber that records every event, for tests of what
-/// the client logs.
 #[cfg(feature = "tracing")]
 pub(crate) mod tracing_capture {
     use std::sync::{Arc, Mutex, Once};
@@ -48,7 +42,6 @@ pub(crate) mod tracing_capture {
     use tracing::{Event, Level, Subscriber, span};
     use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
-    /// A captured event: its level plus every field rendered as text.
     #[derive(Clone, Debug)]
     pub(crate) struct CapturedEvent {
         pub(crate) level: Level,
@@ -80,7 +73,6 @@ pub(crate) mod tracing_capture {
         }
     }
 
-    /// Captured events, and separately the fields each new span opened with.
     #[derive(Clone, Default)]
     pub(crate) struct EventLog {
         events: Arc<Mutex<Vec<CapturedEvent>>>,
@@ -146,11 +138,8 @@ pub(crate) mod tracing_capture {
     }
 
     impl EventLog {
-        /// Install as the thread-default subscriber for the current test.
         pub(crate) fn install(&self) -> tracing::subscriber::DefaultGuard {
             static KEEP_ALIVE: Once = Once::new();
-            // Ignore the error: another global default is just as good
-            // for our purpose (anything but the no-op default works).
             KEEP_ALIVE.call_once(|| {
                 let _ = tracing::subscriber::set_global_default(KeepAlive);
             });
@@ -161,7 +150,6 @@ pub(crate) mod tracing_capture {
             self.events.lock().unwrap().clone()
         }
 
-        /// The fields of every span opened while installed.
         pub(crate) fn spans(&self) -> Vec<CapturedEvent> {
             self.spans.lock().unwrap().clone()
         }

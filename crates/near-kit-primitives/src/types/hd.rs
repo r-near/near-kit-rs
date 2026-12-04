@@ -24,7 +24,6 @@ const ED25519_SEED_SALT: &[u8] = b"ed25519 seed";
 /// Master HMAC salt for the ML-DSA-65 branch (satoshilabs/slips#1968).
 const ML_DSA65_SEED_SALT: &[u8] = b"ML-DSA-65 seed";
 
-/// Error parsing a BIP-32 path string for SLIP-10 derivation.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum HdPathError {
     /// A path segment was empty (e.g. `"m//0'"` or a trailing `/`).
@@ -41,15 +40,7 @@ pub(crate) enum HdPathError {
     NotHardened(String),
 }
 
-/// Parse a BIP-32 path like `m/44'/397'/0'` into a list of hardened indexes
-/// (high bit set). Accepts `'` or `H` as the hardened marker.
-///
-/// Root-path forms `""`, `"m"`, and `"m/"` all derive the master key only.
-/// A single leading `/` (with or without the `m`) and a single trailing `/`
-/// are tolerated; repeated or interior empty segments are rejected.
 pub(crate) fn parse_hd_path(path: &str) -> Result<Vec<u32>, HdPathError> {
-    // Normalize: strip optional leading `m`, then a single leading `/`,
-    // then a single trailing `/`. Anything left is the `/`-separated body.
     let body = path.strip_prefix('m').unwrap_or(path);
     let body = body.strip_prefix('/').unwrap_or(body);
     let body = body.strip_suffix('/').unwrap_or(body);
@@ -87,13 +78,11 @@ pub(crate) fn parse_hd_path(path: &str) -> Result<Vec<u32>, HdPathError> {
 /// from `seed` along `path` (already-hardened indexes from [`parse_hd_path`]),
 /// with `salt` as the master HMAC key.
 fn derive_slip10_node(salt: &[u8], seed: &[u8], path: &[u32]) -> [u8; 64] {
-    // Master: I = HMAC-SHA512(key=salt, data=seed)
     let mut mac = HmacSha512::new_from_slice(salt).expect("HMAC accepts any key length");
     mac.update(seed);
     let mut i = mac.finalize().into_bytes();
 
     for &index in path {
-        // Hardened child: HMAC-SHA512(key=I_R, data=0x00 || I_L || ser32(index))
         let (il, ir) = i.split_at(32);
         let mut mac = HmacSha512::new_from_slice(ir).expect("HMAC accepts any key length");
         mac.update(&[0]);
@@ -104,7 +93,6 @@ fn derive_slip10_node(salt: &[u8], seed: &[u8], path: &[u32]) -> [u8; 64] {
     i.into()
 }
 
-/// The 32-byte Ed25519 secret along `path` (SLIP-10, salt `"ed25519 seed"`).
 pub(crate) fn derive_ed25519_slip10(seed: &[u8], path: &[u32]) -> [u8; 32] {
     *derive_slip10_node(ED25519_SEED_SALT, seed, path)
         .first_chunk()
@@ -206,7 +194,6 @@ mod tests {
                 "chain code for {path}"
             );
 
-            // Derive the ML-DSA-65 public key from I_L via the real key path.
             let il: [u8; 32] = node[..32].try_into().unwrap();
             let public = crate::types::key::SecretKey::ml_dsa65_from_seed(il).public_key();
             let raw = public.as_ml_dsa65_bytes().expect("full ML-DSA-65 key");
@@ -299,7 +286,6 @@ mod tests {
 
     #[test]
     fn parse_accepts_common_forms() {
-        // Root-path forms all derive the master key
         let empty = Vec::<u32>::new();
         assert_eq!(parse_hd_path("").unwrap(), empty);
         assert_eq!(parse_hd_path("m").unwrap(), empty);
@@ -309,17 +295,14 @@ mod tests {
             parse_hd_path("m/44'/397'/0'").unwrap(),
             vec![44 | HARDENED, 397 | HARDENED, HARDENED]
         );
-        // H and ' are interchangeable
         assert_eq!(
             parse_hd_path("m/44H/397H/0H").unwrap(),
             parse_hd_path("m/44'/397'/0'").unwrap()
         );
-        // leading "m/" is optional
         assert_eq!(
             parse_hd_path("44'/397'/0'").unwrap(),
             parse_hd_path("m/44'/397'/0'").unwrap()
         );
-        // A single trailing slash is tolerated (matches slipped10's behavior)
         assert_eq!(
             parse_hd_path("m/44'/397'/0'/").unwrap(),
             parse_hd_path("m/44'/397'/0'").unwrap()
@@ -328,22 +311,18 @@ mod tests {
 
     #[test]
     fn parse_rejects_bad_input() {
-        // Interior empty segment
         assert!(matches!(
             parse_hd_path("m/44'//0'"),
             Err(HdPathError::EmptySegment)
         ));
-        // Double trailing slash: one is stripped, the other is an empty segment
         assert!(matches!(
             parse_hd_path("m/44'//"),
             Err(HdPathError::EmptySegment)
         ));
-        // Non-hardened is rejected for ed25519
         assert!(matches!(
             parse_hd_path("m/44'/397'/0"),
             Err(HdPathError::NotHardened(_))
         ));
-        // Negative / non-numeric
         assert!(matches!(
             parse_hd_path("m/-1'"),
             Err(HdPathError::InvalidIndex(_))
@@ -352,7 +331,6 @@ mod tests {
             parse_hd_path("m/abc'"),
             Err(HdPathError::InvalidIndex(_))
         ));
-        // Overflow past 2^31
         assert!(matches!(
             parse_hd_path("m/2147483648'"),
             Err(HdPathError::IndexOutOfRange(_))

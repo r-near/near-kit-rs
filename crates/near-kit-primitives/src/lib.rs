@@ -148,9 +148,6 @@ macro_rules! account {
     };
 }
 
-// The typed-contract macro. Expansions name this crate when the caller
-// doesn't depend on near-kit. Its `#[call]` / `#[json]` / `#[borsh]` markers
-// are read by the macro itself and need no import.
 #[cfg(feature = "contracts")]
 pub use near_kit_macros::contract;
 
@@ -158,21 +155,14 @@ pub use near_kit_macros::contract;
 /// public API.
 #[doc(hidden)]
 pub mod __private {
-    // One definition of the boxed future for both crates.
     pub use crate::platform::BoxFuture;
 
-    // What `#[contract]` expansions (and near-kit's token clients) call to
-    // build views and calls.
     pub use crate::backend::expansion::{
         borsh_args, borsh_param, call, json_args, json_param, view_borsh, view_decoded, view_json,
     };
 
-    // Methods whose parameters are sent by name implement these for the
-    // struct that holds them.
     pub use {borsh, serde};
 
-    // There is no client here, so the generated client's backend has no
-    // default.
     pub use crate::__near_kit_primitives_client_struct as client_struct;
 }
 

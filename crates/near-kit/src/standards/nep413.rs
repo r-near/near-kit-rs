@@ -128,15 +128,12 @@ pub async fn verify(
     }
 }
 
-/// Whether `error` says the account or the key doesn't exist.
 #[cfg(feature = "rpc")]
 fn is_missing_key(error: &RpcError) -> bool {
     match error {
         RpcError::AccessKeyNotFound { .. }
         | RpcError::AccountNotFound { .. }
         | RpcError::UninitializedAccount { .. } => true,
-        // The node named the cause, but without the key or account the typed
-        // variant carries (`UNKNOWN_ACCESS_KEY` with no `public_key`, say).
         RpcError::Rpc {
             cause: Some(cause), ..
         } => matches!(
@@ -161,8 +158,6 @@ mod tests {
     use crate::rpc::RetryConfig;
     use crate::types::{InMemorySigner, SecretKey, Signer};
 
-    /// Answers every `EXPERIMENTAL_view_access_key` with `status` and `body`,
-    /// and counts calls.
     struct AccessKeyTransport {
         status: u16,
         body: Vec<u8>,
@@ -211,8 +206,6 @@ mod tests {
         (signed, params)
     }
 
-    /// `verify` with the key view answered by `status` and `body`, and the
-    /// number of views.
     async fn verify_with(
         signed: &SignedMessage,
         params: &SignMessageParams,

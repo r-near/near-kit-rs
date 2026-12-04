@@ -1,6 +1,3 @@
-//! Every contract client hands out the backend and contract account it was
-//! built from: `#[contract]` clients and the token clients alike, whether
-//! built from a `Near` or a `SigningNear`.
 #![cfg(all(feature = "contracts", feature = "rpc"))]
 
 use std::sync::Arc;
@@ -28,13 +25,11 @@ fn alice(near: &Near) -> SigningNear {
     ))
 }
 
-/// Same RPC client (clones share it), so the same `Near`.
 fn assert_same_near(got: &Near, want: &Near) {
     assert!(std::ptr::eq(got.rpc(), want.rpc()));
     assert_eq!(got.chain_id(), want.chain_id());
 }
 
-/// Same account, signer and RPC client, so the same `SigningNear`.
 fn assert_same_sender(got: &SigningNear, want: &SigningNear) {
     assert_eq!(got.account_id(), want.account_id());
     assert!(Arc::ptr_eq(got.signer(), want.signer()));
@@ -59,7 +54,6 @@ fn generated_clients_hand_out_their_parts() {
     assert_same_sender(&backend, &alice);
     assert_eq!(contract_id, id);
 
-    // The parts build the same client again.
     let rebuilt: CounterClient<SigningNear> = Counter::client(backend, contract_id);
     assert_same_sender(rebuilt.backend(), &alice);
     assert_eq!(rebuilt.contract_id(), &id);

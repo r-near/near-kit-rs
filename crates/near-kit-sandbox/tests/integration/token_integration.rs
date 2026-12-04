@@ -1,5 +1,3 @@
-//! Integration tests for token helpers (FT and NFT).
-
 use near_kit::protocol::Action;
 use near_kit::rpc::Finality;
 use near_kit::standards::{FungibleToken, NonFungibleToken};
@@ -23,7 +21,6 @@ async fn test_ft_metadata_balance_and_supply() {
     assert_eq!(metadata.decimals, 18);
     assert_eq!(metadata.spec, "ft-1.0.0");
 
-    // The owner holds the whole initial supply: 1M tokens with 18 decimals
     let balance = ft.balance_of(&owner_id).await.unwrap();
     assert_eq!(
         balance, 1_000_000_000_000_000_000_000_000_u128,
@@ -80,7 +77,7 @@ async fn test_ft_transfer() {
     let owner_balance_before = ft.balance_of(&owner_id).await.unwrap();
     let receiver_balance_before = ft.balance_of(&receiver_id).await.unwrap();
 
-    let transfer_amount = 100_000_000_000_000_000_000_u128; // 100 tokens (18 decimals)
+    let transfer_amount = 100_000_000_000_000_000_000_u128;
     ft.transfer(&receiver_id, transfer_amount, Some("Test transfer".into()))
         .await
         .unwrap()
@@ -96,7 +93,6 @@ async fn test_ft_transfer() {
     );
 }
 
-/// Deploy an NFT contract and return the contract account ID
 async fn deploy_nft_contract(
     near: &SigningNear,
     owner_id: &AccountId,
@@ -137,7 +133,6 @@ async fn deploy_nft_contract(
     Ok((nft_id, nft_key))
 }
 
-/// Mint an NFT token
 async fn mint_nft(
     near: &SigningNear,
     nft_id: &AccountId,
@@ -164,7 +159,7 @@ async fn mint_nft(
                 }))
                 .gas(Gas::from_tgas(50))
                 .deposit(NearToken::from_millinear(10)),
-        ) // Storage deposit for minting
+        )
         .await?
         .result()?;
 
@@ -308,7 +303,6 @@ async fn test_nft_supply_for_owner() {
     let (owner1_near, owner1_id, _) =
         funded_account(&root_near, sandbox, "token", NearToken::from_near(100)).await;
 
-    // Create second owner as subaccount of owner1
     let owner2_key = SecretKey::generate_ed25519();
     let owner2_id: AccountId = format!("owner2.{}", owner1_id).parse().unwrap();
 

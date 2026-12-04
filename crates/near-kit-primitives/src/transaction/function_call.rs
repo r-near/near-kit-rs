@@ -216,7 +216,6 @@ mod tests {
             .unwrap_err();
         assert!(matches!(borsh_error, CodecError::Borsh(_)));
 
-        // The first error wins.
         let first = FunctionCall::new("method")
             .args(FailingJson)
             .args_borsh(FailingBorsh)

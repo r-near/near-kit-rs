@@ -1,9 +1,3 @@
-//! Integration tests verifying tracing span hierarchy.
-//!
-//! These tests install a capturing tracing subscriber, run real sandbox
-//! operations, then assert that spans are nested correctly — i.e. that
-//! child RPC/nonce spans appear inside the expected parent spans.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +12,6 @@ use tracing_subscriber::layer::SubscriberExt;
 
 use super::support::{deploy_ft_contract, funded_account, unique_account};
 
-/// A recorded span creation event.
 #[derive(Clone, Debug)]
 struct SpanRecord {
     name: &'static str,
@@ -26,14 +19,11 @@ struct SpanRecord {
     fields: HashMap<&'static str, String>,
 }
 
-/// Shared state for the capturing layer.
 #[derive(Default, Clone, Debug)]
 struct CapturedSpans {
-    /// span id -> record
     spans: Arc<Mutex<HashMap<u64, SpanRecord>>>,
 }
 
-/// Visitor that collects span fields as strings.
 #[derive(Default)]
 struct FieldVisitor {
     fields: HashMap<&'static str, String>,
@@ -50,11 +40,8 @@ impl tracing::field::Visit for FieldVisitor {
 }
 
 impl CapturedSpans {
-    /// Return all recorded span names that are direct children of a span with
-    /// the given `parent_name`.
     fn children_of(&self, parent_name: &str) -> Vec<&'static str> {
         let spans = self.spans.lock().unwrap();
-        // Find all span IDs that have this name
         let parent_ids: Vec<u64> = spans
             .iter()
             .filter(|(_, r)| r.name == parent_name)
@@ -73,7 +60,6 @@ impl CapturedSpans {
             .collect()
     }
 
-    /// Find a span by name and return its fields.
     fn find_span_fields(&self, name: &str) -> Option<HashMap<&'static str, String>> {
         self.spans
             .lock()
@@ -84,7 +70,6 @@ impl CapturedSpans {
     }
 }
 
-/// A tracing Layer that records span creation with parent info and fields.
 struct CapturingLayer {
     state: CapturedSpans,
 }
@@ -169,10 +154,8 @@ impl tracing::Subscriber for KeepAlive {
     fn exit(&self, _: &Id) {}
 }
 
-/// Install a span-capturing subscriber for the current thread.
 fn capture() -> (CapturedSpans, DefaultGuard) {
     static KEEP_ALIVE: std::sync::Once = std::sync::Once::new();
-    // Any other global default would do as well, so the error is ignored.
     KEEP_ALIVE.call_once(|| {
         let _ = tracing::subscriber::set_global_default(KeepAlive);
     });
@@ -190,7 +173,6 @@ async fn test_send_transaction_span_hierarchy() {
     let (captured, _guard) = capture();
     let (sandbox, root_near) = super::support::shared_client().await;
 
-    // Creating an account exercises send_transaction + RPC spans
     funded_account(&root_near, sandbox, "trace", NearToken::from_near(10)).await;
 
     let children = captured.children_of("send_transaction");
@@ -211,7 +193,6 @@ async fn test_send_transaction_span_hierarchy() {
         Some("create_account,transfer,add_key"),
         "expected actions summary for create+transfer+add_key transaction"
     );
-    // No function call → method/gas/deposit should not be recorded
     assert!(
         !fields.contains_key("method"),
         "method should not be set for non-function-call transaction"
@@ -271,7 +252,6 @@ async fn test_function_call_span_fields() {
         .await
         .unwrap();
 
-    // Clear setup spans — we only care about the function call
     captured.spans.lock().unwrap().clear();
 
     root_near
@@ -296,7 +276,6 @@ async fn test_function_call_span_fields() {
         "expected actions summary for function call transaction"
     );
 
-    // Single function call → method, gas, deposit should be recorded as span fields
     assert_eq!(
         fields.get("method").map(|s| s.as_str()),
         Some("storage_deposit"),
@@ -320,15 +299,11 @@ async fn test_ft_balance_of_span_hierarchy() {
     let owner_id = root_near.account_id().clone();
     let (ft_id, _) = deploy_ft_contract(&root_near, &owner_id).await.unwrap();
 
-    // Clear spans from setup, we only care about balance_of
     captured.spans.lock().unwrap().clear();
 
     let ft = root_near.contract::<FungibleToken>(&ft_id);
     ft.balance_of(&owner_id).await.unwrap();
 
-    // Token views run through `View`, like `near.view(..)`: the
-    // view_function span names the contract and the method, and the RPC
-    // request is its child.
     let fields = captured
         .find_span_fields("view_function")
         .expect("view_function span should exist");

@@ -177,7 +177,6 @@ async fn no_argument_json_views_send_an_empty_object_and_borsh_views_nothing() {
         .await
         .unwrap();
 
-    // `e30=` is base64 for `{}`.
     assert_eq!(requests.lock().unwrap()[0]["params"]["args_base64"], "e30=");
     assert_eq!(
         borsh_requests.lock().unwrap()[0]["params"]["args_base64"],
@@ -244,9 +243,6 @@ async fn generated_contract_views_expose_metadata_without_macro_changes() {
     assert_metadata(&result);
 }
 
-/// The token clients' views go through the same `View` over the RPC: they
-/// read the final block unless `.at(..)` picks another, and NEP-181 supplies
-/// decode as `U128` strings above `u64::MAX`.
 #[tokio::test]
 async fn token_views_read_final_and_decode_nep_181_supplies_as_u128() {
     use near_kit::rpc::Finality;

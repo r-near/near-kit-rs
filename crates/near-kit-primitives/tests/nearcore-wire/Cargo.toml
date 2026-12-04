@@ -1,14 +1,3 @@
-# Checks near-kit's external call (NEP-667) encoding, hashes and unique ids,
-# and its decoding of nearcore 2.15's views and errors, against nearcore's own
-# near-primitives at the 2.15.0-rc.1 tag (published as 0.39.0-rc.1). It also
-# writes `../fixtures/nearcore_2_15.json`, which near-kit-primitives' offline
-# tests read, and fails when that file no longer matches what nearcore
-# produces. A workspace of its own: the main workspace doesn't depend on
-# nearcore crates. CI runs it in a separate job:
-#
-#     cargo test --manifest-path crates/near-kit-primitives/tests/nearcore-wire/Cargo.toml
-#
-# Set `BLESS=1` to rewrite the fixture.
 [package]
 name = "nearcore-wire"
 version = "0.0.0"

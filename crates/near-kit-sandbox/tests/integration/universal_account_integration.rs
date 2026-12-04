@@ -12,7 +12,6 @@ use near_kit::signer::{InMemorySigner, SecretKey};
 
 use super::support::shared_client;
 
-/// A valid `0u` universal account id (its state init is never applied here).
 const UNIVERSAL_ACCOUNT_ID: &str = "0u000g40r40m30e209185gr38e1w8124gk2gahc5rr34d1p70x3rfg";
 
 /// Protocol version that rejects transfers to `0u` accounts until universal
@@ -31,7 +30,6 @@ const ACCESS_KEY_NONCE_RANGE_MULTIPLIER: u64 = 1_000_000;
 /// (`ProtocolFeature::RaiseInitialAccessKeyNonce`, nearcore 2.15).
 const RAISE_INITIAL_NONCE_PROTOCOL_VERSION: u32 = 89;
 
-/// Whether the node runs with `universal_accounts` enabled.
 async fn universal_accounts_enabled(near: &SigningNear) -> bool {
     let protocol_config: serde_json::Value = near
         .near()
@@ -47,7 +45,6 @@ async fn universal_accounts_enabled(near: &SigningNear) -> bool {
         .unwrap_or(false)
 }
 
-/// A key-only state init for a fresh key.
 fn key_only_state_init() -> (UniversalStateInit, AccountId, SecretKey) {
     let key = SecretKey::generate_ed25519();
     let state_init: UniversalStateInit = UniversalStateInitV1::default()
@@ -57,7 +54,6 @@ fn key_only_state_init() -> (UniversalStateInit, AccountId, SecretKey) {
     (state_init, account_id, key)
 }
 
-/// Assert `account_id` is initialized and `key` is one of its access keys.
 async fn assert_initialized_with(near: &SigningNear, account_id: &AccountId, key: &SecretKey) {
     let view = near
         .near()
@@ -118,8 +114,6 @@ async fn test_universal_account_bootstraps_itself() {
         .result()
         .unwrap();
 
-    // Plain `send`: the nonce comes from `bootstrap_nonce`, since the key is
-    // not on chain until the state init applies.
     let signer = InMemorySigner::new(account_id.clone(), key.clone());
     let outcome = root_near
         .near()
@@ -207,7 +201,6 @@ async fn test_transfer_to_universal_account() {
             status.protocol_version,
         );
 
-        // The id doesn't exist until the transfer funds it.
         let missing = root_near
             .near()
             .rpc()

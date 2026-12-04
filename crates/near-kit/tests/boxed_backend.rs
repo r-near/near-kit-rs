@@ -1,6 +1,3 @@
-//! A `Box` around a backend is a backend: `Box<T>` forwards `Viewer` and
-//! `TxSender` to `T`, like `&T` and `Arc<T>`, so a boxed `Clone` backend
-//! drives a generated client.
 #![cfg(feature = "contracts")]
 
 use std::sync::{Arc, Mutex};
@@ -17,8 +14,6 @@ pub trait Counter {
     fn increment(&mut self);
 }
 
-/// Records the method of every view and call; views answer `7`, calls a
-/// placeholder transaction from the recorder's account.
 #[derive(Clone)]
 struct Recorder {
     account_id: AccountId,

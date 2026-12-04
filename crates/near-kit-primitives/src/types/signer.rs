@@ -353,7 +353,6 @@ impl<B: SigningBackend> ErasedSigningBackend for BackendAdapter<B> {
     }
 }
 
-/// In-memory signing backend using a secret key.
 struct SecretKeyBackend(SecretKey);
 
 impl SigningBackend for SecretKeyBackend {
@@ -652,7 +651,6 @@ mod tests {
         let signer = RotatingSigner::new(account!("bot.testnet"), keys.clone()).unwrap();
         let message = b"test";
         for key in &keys {
-            // The claimed key signs exactly as the raw key would.
             let claimed = signer.key();
             assert_eq!(claimed.public_key(), &key.public_key());
             assert_eq!(block_on(claimed.sign(message)).unwrap(), key.sign(message));
@@ -673,7 +671,6 @@ mod tests {
         let expected_pk = secret_key.public_key();
         let signer = InMemorySigner::implicit(secret_key).unwrap();
 
-        // The account ID is the hex-encoded public key (64 characters).
         let pk_bytes = expected_pk.as_ed25519_bytes().unwrap();
         assert_eq!(signer.account_id().as_str(), hex::encode(pk_bytes));
         assert_eq!(signer.public_key(), expected_pk);
@@ -698,7 +695,6 @@ mod tests {
 
         let debug_str = format!("{:?}", signer);
 
-        // Should show account_id and public_key but NOT the secret key
         assert!(debug_str.contains("alice.testnet"));
         assert!(debug_str.contains("public_key"));
         assert!(!debug_str.contains("secret_key"));
@@ -778,24 +774,19 @@ mod tests {
 
         let signer = RotatingSigner::new(account!("bot.testnet"), keys).unwrap();
 
-        // public_key() peeks at the next key without advancing the counter
         assert_eq!(signer.public_key(), pks[0]);
         assert_eq!(signer.public_key(), pks[0]);
         assert_eq!(signer.public_key(), pks[0]);
 
-        // key() should still start from the first key (counter wasn't advanced)
         let claimed = signer.key();
         assert_eq!(claimed.public_key(), &pks[0]);
 
-        // After one key() call, public_key() should now reflect the second key
         assert_eq!(signer.public_key(), pks[1]);
 
-        // Claim the second key, public_key() should reflect the third
         let claimed = signer.key();
         assert_eq!(claimed.public_key(), &pks[1]);
         assert_eq!(signer.public_key(), pks[2]);
 
-        // Claim the third key, counter wraps around to the first
         let claimed = signer.key();
         assert_eq!(claimed.public_key(), &pks[2]);
         assert_eq!(signer.public_key(), pks[0]);

@@ -1,8 +1,3 @@
-//! `#[near_kit::contract]` sends the bytes near-sdk's `#[ext_contract]` sends
-//! for the same signature: each parameter by name in JSON, each parameter's
-//! encoding in order in Borsh, for one parameter as for several. An
-//! `#[args]` struct with the same fields sends the same bytes.
-
 use near_kit::protocol::Action;
 use near_kit::transaction::FunctionCall;
 use near_sdk::json_types::U128;
@@ -16,7 +11,6 @@ pub struct UpdateHash(pub [u8; 4]);
 mod sdk {
     use super::*;
 
-    // Only the generated `ext_signer` module is used.
     #[allow(dead_code)]
     #[ext_contract(ext_signer)]
     pub trait Signer {
@@ -48,7 +42,6 @@ mod sdk {
     }
 }
 
-/// The same signatures, near-kit side (views as `&self`, calls `#[call]`).
 mod kit {
     use super::*;
     use near_kit::AccountId;
@@ -87,7 +80,6 @@ mod kit {
         );
     }
 
-    /// The same contract methods, with `#[args]` structs.
     #[near_kit::contract]
     pub trait SignerArgs {
         #[call]
@@ -99,8 +91,6 @@ mod kit {
         fn submit_one(&mut self, #[args] code: Vec<u8>);
     }
 
-    // Views have no `FunctionCall` constructor; build the same call through
-    // a call-only mirror to read their bytes.
     #[near_kit::contract]
     pub trait SignerViewsAsCalls {
         #[call]
@@ -117,7 +107,6 @@ mod kit {
     }
 }
 
-/// The method name and args of the one function call `send` schedules.
 fn sdk_bytes(send: impl FnOnce(SdkAccountId)) -> (String, Vec<u8>) {
     testing_env!(VMContextBuilder::new().build());
     send("v1.signer".parse().unwrap());
@@ -240,7 +229,6 @@ fn one_parameter() {
         ))
     );
 
-    // A raw identifier's key has no `r#`.
     let sdk = sdk_bytes(|id| {
         let _ = sdk::ext_signer::ext(id).by_kind("swap".into());
     });

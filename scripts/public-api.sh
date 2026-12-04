@@ -17,11 +17,6 @@ set -euo pipefail
 NIGHTLY=nightly-2026-09-17
 CARGO_PUBLIC_API=0.52.0
 
-# snapshot name | package | feature flags | target (empty for the host)
-#
-# The wasm entries use the feature sets the WASM CI job builds; some items
-# exist only on those targets (or only off them), so the host listing alone
-# can't show them.
 SNAPSHOTS=(
   "near-kit|near-kit|--all-features|"
   "near-kit-no-default-features|near-kit|--no-default-features|"
@@ -76,10 +71,15 @@ trap 'rm -rf "$out"' EXIT
 for entry in "${SNAPSHOTS[@]}"; do
   IFS='|' read -r name package features target <<<"$entry"
   echo "==> $name (-p $package $features${target:+ --target $target})" >&2
-  # shellcheck disable=SC2086 # $features is a flag list
-  (cd "$root" && cargo "+$NIGHTLY" public-api -p "$package" $features \
-    ${target:+--target "$target"} \
-    --omit blanket-impls,auto-trait-impls --color never) >"$out/$name.txt"
+  cargo_args=("+$NIGHTLY" public-api -p "$package")
+  if [[ -n "$features" ]]; then
+    IFS=' ' read -r -a feature_args <<<"$features"
+    cargo_args+=("${feature_args[@]}")
+  fi
+  if [[ -n "$target" ]]; then
+    cargo_args+=(--target "$target")
+  fi
+  (cd "$root" && cargo "${cargo_args[@]}" --omit blanket-impls,auto-trait-impls --color never) >"$out/$name.txt"
 done
 
 if [[ $mode == bless ]]; then
@@ -101,7 +101,6 @@ for entry in "${SNAPSHOTS[@]}"; do
   stale=1
   diffs+="$d"$'\n'
 done
-# A snapshot that is committed but no longer generated is stale too.
 for committed in "$dir"/*.txt; do
   [[ -e "$committed" && ! -e "$out/$(basename "$committed")" ]] || continue
   stale=1

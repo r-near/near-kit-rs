@@ -27,8 +27,6 @@ pub struct DomainId(pub u64);
 #[derive(Serialize, BorshSerialize, Clone)]
 pub struct UpdateHash(pub [u8; 4]);
 
-/// An args struct, sent as the whole argument object by an `#[args]`
-/// parameter.
 #[derive(Serialize)]
 pub struct VoteContractUpdateArgs {
     pub update_hash: UpdateHash,
@@ -48,16 +46,13 @@ pub trait SignerContract {
         domain_id: Option<DomainId>,
     ) -> Option<String>;
 
-    /// One parameter, sent by name like near-sdk.
     fn public_key(&self, domain_id: Option<DomainId>) -> Option<String>;
 
-    /// The same, with an `#[args]` struct.
     fn public_key_args(&self, #[args] args: PublicKeyArgs) -> Option<String>;
 
     #[call(gas = Gas::from_tgas(22))]
     fn vote_contract_update(&mut self, update_hash: UpdateHash);
 
-    /// The whole argument object.
     #[call]
     fn vote_contract_update_args(&mut self, #[args] args: VoteContractUpdateArgs);
 
@@ -77,7 +72,6 @@ pub trait SignerContract {
     fn submit_one_args(&mut self, #[args] code: Vec<u8>);
 }
 
-/// NEP-245, with borrowed parameters.
 #[near_kit::contract]
 pub trait MultiToken {
     fn mt_balance_of(&self, account_id: &AccountIdRef, token_id: &str) -> Option<String>;
@@ -93,7 +87,6 @@ pub trait MultiToken {
     );
 }
 
-/// Keyword and `impl Trait` parameters.
 #[near_kit::contract(borsh)]
 pub trait Odd {
     #[json]
@@ -106,7 +99,6 @@ pub trait Odd {
     fn record(&mut self, r#type: u8, payload: impl BorshSerialize);
 }
 
-/// Records the arguments of every view and call.
 #[derive(Clone, Default)]
 struct Recorder {
     args: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -129,7 +121,6 @@ impl Viewer for Recorder {
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, Self::ViewError> {
         self.args.lock().unwrap().push(args.to_vec());
-        // JSON reads an empty result as `null`.
         Ok(ViewFunctionResult::new(Vec::new(), 1, CryptoHash::ZERO))
     }
 }
@@ -228,7 +219,6 @@ async fn json_calls_and_constructors_send_the_same_object() {
         2,
     ));
     assert_eq!(constructed.args, expected);
-    // `#[call(gas, deposit)]` still applies.
     assert_eq!(constructed.gas, Gas::from_tgas(30));
     assert_eq!(constructed.deposit, NearToken::from_yoctonear(1));
 
@@ -263,7 +253,6 @@ async fn an_args_parameter_is_the_whole_argument_object() {
     let recorder = Recorder::default();
     let signer = SignerContract::client(recorder.clone(), contract());
 
-    // The same bytes as the named parameter above, from a struct.
     signer
         .public_key_args(PublicKeyArgs {
             domain_id: Some(DomainId(1)),
@@ -314,8 +303,6 @@ async fn borsh_sends_each_parameter_in_order() {
     signer.submit(7, code.clone(), hash).await.unwrap();
     assert_eq!(recorder.last(), expected);
 
-    // A one-field struct encodes as its field, so `#[args]` changes nothing
-    // in Borsh.
     assert_eq!(
         action(SignerContract::submit_one(code.clone())).args,
         action(SignerContract::submit_one_args(code.clone())).args,
@@ -337,7 +324,6 @@ async fn borrowed_parameters_are_encoded_before_the_view_is_awaited() {
     let recorder = Recorder::default();
     let mt = MultiToken::client(recorder.clone(), contract());
     let view = {
-        // Both borrows end before the view runs.
         let owner = account!("alice.near");
         let token = String::from("nep141:wrap.near");
         mt.mt_balance_of(&owner, &token)

@@ -1,5 +1,3 @@
-//! RPC error shapes that are observable only against a real node.
-
 use near_kit::ContractError;
 use near_kit::protocol::Action;
 use near_kit::rpc::{BlockReference, Finality, RpcError};

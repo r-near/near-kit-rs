@@ -1,8 +1,3 @@
-//! Nonce manager for concurrent transaction handling.
-//!
-//! Prevents nonce collisions when sending multiple transactions in parallel
-//! by caching nonces in memory and incrementing them under a lock.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -12,8 +7,6 @@ use crate::types::{AccountId, CryptoHash, PublicKey};
 
 use super::rpc::{METHOD_NOT_FOUND, RpcClient};
 
-/// The chain a client draws nonces for: its configured chain id, and the
-/// genesis hash its node reported, if it can report one.
 #[derive(Clone, Debug)]
 pub(super) struct Chain {
     id: String,
@@ -30,7 +23,6 @@ impl Chain {
     }
 }
 
-/// What a client's node said about its genesis hash.
 #[derive(Clone, Copy, Debug)]
 enum Genesis {
     Hash(CryptoHash),
@@ -38,8 +30,6 @@ enum Genesis {
     Unsupported,
 }
 
-/// A client's genesis hash, fetched on its first nonce draw and kept for the
-/// client and its clones.
 #[derive(Debug, Default)]
 pub(super) struct GenesisHash(Mutex<Option<Genesis>>);
 
@@ -86,7 +76,6 @@ impl GenesisHash {
     }
 }
 
-/// Which chain an entry belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum ChainKey {
     /// The chain's genesis hash: one per chain, however its RPC URL or chain
@@ -97,7 +86,6 @@ enum ChainKey {
     Id(String),
 }
 
-/// One access key on one chain.
 type Key = (ChainKey, AccountId, PublicKey);
 
 /// Manages nonces for concurrent transactions.
@@ -181,7 +169,6 @@ impl NonceManager {
     }
 }
 
-/// The error for a node-reported nonce of `u64::MAX`, which no nonce follows.
 pub(super) fn no_next_nonce(nonce: u64) -> Error {
     RpcError::InvalidResponse(format!("access key nonce {nonce} has no next nonce")).into()
 }
@@ -200,7 +187,6 @@ mod tests {
             .unwrap()
     }
 
-    /// A chain whose node reported genesis hash `[byte; 32]`.
     fn genesis(id: &str, byte: u8) -> Chain {
         Chain {
             id: id.to_owned(),
@@ -208,7 +194,6 @@ mod tests {
         }
     }
 
-    /// A chain known only by its id: its backend has no `status`.
     fn by_id(id: &str) -> Chain {
         Chain {
             id: id.to_owned(),
@@ -237,9 +222,7 @@ mod tests {
     #[test]
     fn test_nonce_manager_caching() {
         let manager = NonceManager::new();
-        // First call: blockchain nonce is 10, should return 11
         assert_eq!(next(&manager, 10), 11);
-        // Second call: blockchain nonce still 10 (stale), cached is 11
         assert_eq!(next(&manager, 10), 12);
         assert_eq!(next(&manager, 10), 13);
     }
@@ -248,8 +231,7 @@ mod tests {
     fn test_chain_catches_up() {
         let manager = NonceManager::new();
         assert_eq!(next(&manager, 10), 11);
-        // Chain advanced past our cache (e.g. another client sent txs)
-        assert_eq!(next(&manager, 15), 16); // max(11, 15) + 1
+        assert_eq!(next(&manager, 15), 16);
     }
 
     #[test]
@@ -264,7 +246,6 @@ mod tests {
         let nonce_bob = manager.next(&testnet(), &bob, &bob_key, 20).unwrap();
         assert_eq!(nonce_bob, 21);
 
-        // Alice's nonce should still increment from cache
         assert_eq!(next(&manager, 10), 12);
     }
 
@@ -273,21 +254,16 @@ mod tests {
         let manager = NonceManager::new();
         assert_eq!(next(&manager, 10), 11);
 
-        // Same account+key on mainnet should be separate
         assert_eq!(draw(&manager, &genesis("mainnet", 2), 50), 51);
 
-        // Testnet should still increment from its own cache
         assert_eq!(next(&manager, 10), 12);
     }
 
     #[test]
     fn test_ak_nonce_from_error() {
         let manager = NonceManager::new();
-        // Simulate: sent tx with nonce 11, got InvalidNonce with ak_nonce=100
         assert_eq!(next(&manager, 10), 11);
-        // Retry with ak_nonce from error (higher than cache)
         assert_eq!(next(&manager, 100), 101);
-        // Subsequent call, chain still stale
         assert_eq!(next(&manager, 100), 102);
     }
 
@@ -296,7 +272,6 @@ mod tests {
         let manager = NonceManager::new();
         assert_eq!(next(&manager, 500), 501);
         assert_eq!(next(&manager, 500), 502);
-        // 502 was rejected as too large: start again from the view.
         forget_rejected(&manager, 502);
         assert_eq!(next(&manager, 10), 11);
     }
@@ -304,10 +279,8 @@ mod tests {
     #[test]
     fn test_stale_rejection_keeps_newer_reservations() {
         let manager = NonceManager::new();
-        // Two sends drew 501 and 502 from a cache the chain can't accept.
         assert_eq!(next(&manager, 500), 501);
         assert_eq!(next(&manager, 500), 502);
-        // The first rejection resets the entry and its retry takes 11.
         forget_rejected(&manager, 501);
         assert_eq!(next(&manager, 10), 11);
         // The second rejection arrives late. Dropping the entry now would
@@ -322,8 +295,7 @@ mod tests {
         assert_eq!(next(&manager, 100), 101);
         assert_eq!(next(&manager, 100), 102);
         assert_eq!(next(&manager, 100), 103);
-        // Lower chain nonce: cache should win
-        assert_eq!(next(&manager, 90), 104); // max(103, 90) + 1
+        assert_eq!(next(&manager, 90), 104);
     }
 
     #[test]
@@ -348,12 +320,9 @@ mod tests {
         let tall = genesis("sandbox", 4);
         assert_eq!(draw(&manager, &short, 121_000_000), 121_000_001);
         assert_eq!(draw(&manager, &tall, 1_086_000_000), 1_086_000_001);
-        // A rejection on the tall chain, of a nonce below the short chain's
-        // entry, leaves the short chain's alone.
         manager.forget_rejected(&tall, &alice(), &alice_key(), 1_086_000_001);
         assert_eq!(draw(&manager, &short, 121_000_000), 121_000_002);
         assert_eq!(draw(&manager, &tall, 5), 6);
-        // And the other way round.
         manager.forget_rejected(&short, &alice(), &alice_key(), 121_000_002);
         assert_eq!(draw(&manager, &tall, 5), 7);
         assert_eq!(draw(&manager, &short, 7), 8);
@@ -361,8 +330,6 @@ mod tests {
 
     #[test]
     fn one_genesis_is_one_sequence_whatever_the_chain_id() {
-        // Clients for one chain (however their URLs or ids are spelled) all
-        // see its genesis hash.
         let manager = NonceManager::new();
         assert_eq!(draw(&manager, &genesis("mainnet", 5), 10), 11);
         assert_eq!(draw(&manager, &genesis("near-mainnet", 5), 10), 12);
@@ -375,9 +342,7 @@ mod tests {
         // A delegate drew from an optimistic view after the key was re-added
         // at height 102.
         assert_eq!(draw(&manager, &chain, 102_000_000), 102_000_001);
-        // A send reads a final view that still shows the old key.
         assert_eq!(draw(&manager, &chain, 50), 102_000_002);
-        // The next delegate continues past both.
         assert_eq!(draw(&manager, &chain, 102_000_000), 102_000_003);
     }
 
@@ -399,7 +364,6 @@ mod tests {
             matches!(&error, Error::Rpc(e) if matches!(**e, RpcError::InvalidResponse(_))),
             "{error:?}"
         );
-        // Nothing was cached, so a sane view works at once.
         assert_eq!(next(&manager, 10), 11);
     }
 }

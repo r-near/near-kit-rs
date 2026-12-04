@@ -106,8 +106,6 @@ fn transaction_view_kind_errors() {
     assert!(err.contains("unknown variant `delegate`"), "{err}");
     let err = with_kind(1.into());
     assert!(err.contains("`kind` to be a string"), "{err}");
-    // An external call's kind on a signed transaction's fields keeps the
-    // field error instead of a generic "no variant matched".
     let err = with_kind("external_call".into());
     assert!(err.contains("contract_id"), "{err}");
     let err = serde_json::from_value::<TransactionEnvelopeView>(Value::from(1)).unwrap_err();
@@ -129,8 +127,6 @@ fn external_call_outcomes() {
         serde_json::from_value(views["outcome external call accepted"].clone()).unwrap();
     assert_eq!(accepted.transaction_hash(), &call.unique_id(1));
 
-    // A send's answer is a transaction response; its outcome names the copy
-    // once there is one.
     let mut answer = views["outcome external call accepted"].clone();
     answer["final_execution_status"] = "FINAL".into();
     let answer: RpcTransactionResponse = serde_json::from_value(answer).unwrap();

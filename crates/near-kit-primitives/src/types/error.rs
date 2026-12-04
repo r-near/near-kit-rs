@@ -5,8 +5,6 @@
 //! serialize back to the same JSON; an `Unknown` variant serializes as the raw
 //! JSON it holds.
 
-// nearcore's docs describe each variant; the docs here cover what near-kit
-// adds and variants whose meaning isn't obvious from the name.
 #![allow(missing_docs)]
 
 use serde::{Deserialize, Serialize};
@@ -1174,7 +1172,6 @@ mod tests {
 
     #[test]
     fn test_invalid_tx_transfer_to_universal_account_not_allowed() {
-        // A transaction transferring to a `0u` account is rejected at submission.
         let json = serde_json::json!({
             "InvalidTxError": {
                 "ActionsValidation": {
@@ -1203,7 +1200,6 @@ mod tests {
 
     #[test]
     fn test_known_tag_with_incompatible_shape_falls_back_to_unknown() {
-        // A required field is missing, as when nearcore changes a variant's shape.
         let json = serde_json::json!({ "AccountAlreadyExists": {} });
         let err: ActionErrorKind = serde_json::from_value(json.clone()).unwrap();
         match err {
@@ -1226,9 +1222,6 @@ mod tests {
 
     #[test]
     fn test_unknown_nested_variant_preserves_outer_structure() {
-        // A failed receipt whose kind comes from a future nearcore version
-        // must still deserialize as an ActionError instead of failing the
-        // whole response parse.
         let json = serde_json::json!({
             "ActionError": {
                 "index": 0,
@@ -1245,9 +1238,6 @@ mod tests {
         }
     }
 
-    /// The errors serialize as nearcore's: renamed variants keep nearcore's
-    /// names, gas is a number, a missing `Option` is `null`, and an unknown
-    /// error is the raw JSON it held.
     #[test]
     fn errors_serialize_as_the_node_sends_them() {
         let pk = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp";
@@ -1300,7 +1290,6 @@ mod tests {
                 "context": "TrieStorage", "hash": "11111111111111111111111111111111"
             } } })),
             invalid_tx(serde_json::json!({ "StorageError": { "StorageInconsistentState": "x" } })),
-            // Unknown at every level stays as it came.
             action(serde_json::json!({ "BrandNewErrorKind": { "foo": "bar" } })),
             action(serde_json::json!({ "AccountAlreadyExists": {} })),
             invalid_tx(serde_json::json!("SomeFutureInvalidTx")),
@@ -1312,7 +1301,6 @@ mod tests {
             assert_eq!(serde_json::to_value(&err).unwrap(), json);
         }
 
-        // The pre-2.12 identifier form serializes in the current one.
         let old = action(serde_json::json!({ "GlobalContractDoesNotExist": {
             "identifier": { "CodeHash": "9SP8Y3sVADWNN5QoEB5CsvPUE5HT4o8YfBaCnhLss87K" }
         } }));

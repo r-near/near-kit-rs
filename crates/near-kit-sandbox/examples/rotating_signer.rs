@@ -38,7 +38,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     create_account(&root, account!("alice.sandbox"), NearToken::from_near(1)).await?;
 
-    // The bot account starts with one key and adds the rest itself.
     let keys: Vec<SecretKey> = (0..KEYS).map(|_| SecretKey::generate_ed25519()).collect();
     root.transaction(account!("bot.sandbox"))
         .add_action(Action::create_account())
@@ -60,8 +59,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .result()?;
     println!("bot.sandbox has {KEYS} keys");
 
-    // One signing client over all five keys. Clones share the signer, so
-    // each send through any clone takes the next key in turn.
     let bot = near.with_signer(RotatingSigner::new(account!("bot.sandbox"), keys)?);
 
     let before = near

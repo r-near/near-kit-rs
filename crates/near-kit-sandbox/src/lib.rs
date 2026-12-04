@@ -175,7 +175,6 @@ const DEFAULT_IMAGE: &str = "nearprotocol/sandbox";
 // nearcore 2.14 (protocol v88).
 const DEFAULT_VERSION: &str = "2.14.0";
 
-/// The RPC port exposed by the NEAR sandbox container.
 const RPC_PORT: ContainerPort = ContainerPort::Tcp(3030);
 
 /// Grace period before Docker starts counting failed healthcheck probes.
@@ -196,8 +195,6 @@ const HEALTHCHECK_START_PERIOD: Duration = Duration::from_secs(90);
 /// `Unhealthy` rather than as a bare startup timeout.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The sandbox image (inlined from near-sandbox-testcontainer), configured
-/// through its entrypoint's `NEAR_*` environment variables.
 #[derive(Debug, Clone)]
 struct NearSandbox {
     image_name: String,
@@ -206,7 +203,6 @@ struct NearSandbox {
 }
 
 impl NearSandbox {
-    /// The image for `version`, unless `NEAR_SANDBOX_IMAGE` names another.
     fn new(version: &str, root_account: &AccountId, chain_id: Option<&str>) -> Self {
         let image = std::env::var("NEAR_SANDBOX_IMAGE").ok();
         let (image_name, tag) = match image.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
@@ -214,7 +210,6 @@ impl NearSandbox {
             Some(image) => split_image(image, version),
         };
         let mut env_vars = vec![
-            // Enable sandbox logging for easier debugging
             ("NEAR_ENABLE_SANDBOX_LOG", "1".to_owned()),
             ("NEAR_ROOT_ACCOUNT", root_account.to_string()),
         ];
@@ -263,7 +258,6 @@ impl Image for NearSandbox {
     }
 }
 
-/// Global shared sandbox instance.
 static SHARED_SANDBOX: OnceCell<Sandbox> = OnceCell::const_new();
 
 /// Remove the shared sandbox container on normal process exit (statics are
@@ -352,7 +346,6 @@ impl Sandbox {
         let near = &self.near;
         let account_id = account_id.into();
 
-        // Fetch raw account data from RPC - this includes all fields the sandbox expects
         let account_response: serde_json::Value = near
             .rpc()
             .request(
@@ -470,10 +463,6 @@ impl Sandbox {
     }
 }
 
-/// `account` (a raw `view_account` result) with its `amount` set to `balance`.
-///
-/// A result that isn't a JSON object is passed through unchanged, so the
-/// patch or the balance check reports the failure instead of a panic.
 fn with_amount(mut account: serde_json::Value, balance: NearToken) -> serde_json::Value {
     if let Some(fields) = account.as_object_mut() {
         fields.insert(
@@ -685,7 +674,6 @@ mod tests {
         ));
     }
 
-    /// Both entry points report the deferred error before touching Docker.
     #[tokio::test]
     async fn fresh_and_shared_report_the_construction_error() {
         let fresh = Sandbox::builder().chain_id("testnet").fresh().await;

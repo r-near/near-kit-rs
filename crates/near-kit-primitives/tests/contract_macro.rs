@@ -1,6 +1,3 @@
-//! `#[contract]` through near-kit-primitives alone: a crate without near-kit
-//! (and so without the RPC client) gets the offline `FunctionCall`
-//! constructors and a client generic over any `Viewer` / `TxSender`.
 #![cfg(feature = "contracts")]
 
 use std::future::IntoFuture;
@@ -31,8 +28,6 @@ pub trait Counter {
     fn reset(&mut self);
 }
 
-/// `#[call(..)]` defaults, named through near-kit-primitives alone: one by
-/// its imported name, one by full path.
 #[near_kit_primitives::contract]
 pub trait Vault {
     #[call(deposit = NearToken::from_yoctonear(1))]
@@ -42,8 +37,6 @@ pub trait Vault {
     fn sweep(&mut self);
 }
 
-/// Parameters encoded by name, through near-kit-primitives' `serde` and
-/// `borsh` re-exports alone.
 #[near_kit_primitives::contract]
 pub trait Params {
     #[call(deposit = NearToken::from_yoctonear(1))]
@@ -128,8 +121,6 @@ fn offline_constructors_build_actions() {
 type Views = Vec<(String, Vec<u8>, BlockReference)>;
 type Sent = Vec<(AccountId, Vec<Action>)>;
 
-/// Records what it was asked (in state shared with the test) and answers
-/// views with `7`.
 #[derive(Clone, Default)]
 struct Backend {
     views: Arc<Mutex<Views>>,
@@ -236,7 +227,6 @@ fn generated_view_decode_errors_are_codec_errors() {
     ));
 }
 
-/// A `Viewer` that isn't `Clone`.
 struct Unclonable;
 
 impl Viewer for Unclonable {
@@ -253,8 +243,6 @@ impl Viewer for Unclonable {
     }
 }
 
-/// An extension-trait helper can return the view itself, so callers can
-/// still pick a block or ask for metadata.
 trait CounterExt: Viewer + Clone + Sized {
     fn count(&self) -> near_kit_primitives::View<'static, Self, u64> {
         Counter::client(self.clone(), account!("c.near")).get_count()
@@ -268,8 +256,6 @@ fn views_and_calls_own_their_backend() {
     let backend = Backend::default();
     assert_eq!(run(backend.count().at(Finality::Optimistic)).unwrap(), 7);
 
-    // The futures are 'static, so they can be spawned (and `Send` wherever
-    // the platform's executor needs it).
     fn assert_spawnable<F: std::future::Future + near_kit_primitives::MaybeSend + 'static>(
         future: F,
     ) -> F {
@@ -282,20 +268,17 @@ fn views_and_calls_own_their_backend() {
     assert_eq!(futures::executor::block_on(view).unwrap(), 7);
     futures::executor::block_on(call).unwrap();
 
-    // A backend that isn't `Clone` serves several clients through an `Arc`.
     let shared = Arc::new(Unclonable);
     let first = Counter::client(shared.clone(), account!("a.near"));
     let second = Counter::client(shared, account!("b.near"));
     assert_eq!(run(first.get_count()).unwrap(), 3);
     assert_eq!(run(second.get_count()).unwrap(), 3);
 
-    // Or by reference, awaited through the local borrow.
     let unclonable = Unclonable;
     let borrowed = Counter::client(&unclonable, account!("c.near"));
     let count = futures::executor::block_on(async { borrowed.get_count().await }).unwrap();
     assert_eq!(count, 3);
 
-    // And a call through a local borrow, awaited.
     let local = Backend::default();
     let by_ref = Counter::client(&local, account!("c.near"));
     futures::executor::block_on(async { by_ref.reset().await }).unwrap();

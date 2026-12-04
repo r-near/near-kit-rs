@@ -68,8 +68,6 @@ where
 
 impl Viewer for dyn DynBackend + '_ {
     type ViewError = DynError;
-    // An `async fn`, not `-> impl Future { self.dyn_view(..) }`: see the
-    // module docs (E0700).
     async fn view_function(
         &self,
         contract_id: &AccountIdRef,
@@ -117,7 +115,6 @@ impl std::error::Error for Offline {}
 
 struct Mock(AccountId);
 impl Viewer for Mock {
-    // `ViewError` is unbounded; this one erases into the boxed error.
     type ViewError = Offline;
     async fn view_function(
         &self,

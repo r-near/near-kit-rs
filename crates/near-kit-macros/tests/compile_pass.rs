@@ -1,8 +1,3 @@
-//! What `#[contract]` generates, checked at compile time: each module
-//! declares a contract and its test names the generated items with their
-//! expected types.
-
-/// A JSON contract (the default format), its client and constructors.
 mod json_contract {
     use near_kit::signer::{InMemorySigner, SecretKey};
     use near_kit::transaction::FunctionCall;
@@ -17,11 +12,9 @@ mod json_contract {
 
     #[near_kit::contract]
     pub trait JsonGuestbook {
-        /// Every message, oldest first.
         fn get_messages(&self) -> Vec<Message>;
         fn total_messages(&self) -> u32;
 
-        /// Append a message.
         #[call]
         fn add_message(&mut self, text: String);
     }
@@ -29,7 +22,6 @@ mod json_contract {
     #[test]
     fn compiles() {
         let near = Near::testnet().build();
-        // `JsonGuestbookClient` defaults its backend to `Near`.
         let client: JsonGuestbookClient =
             near.contract::<JsonGuestbook>(account!("guestbook.testnet"));
         let _: &AccountId = client.contract_id();
@@ -38,7 +30,6 @@ mod json_contract {
         let _view: View<Near, u32> = client
             .total_messages()
             .at(near_kit::rpc::Finality::Optimistic);
-        // Calls need a sender: the same client over `SigningNear`.
         let account: SigningNear = near.with_signer(InMemorySigner::new(
             account!("alice.testnet"),
             SecretKey::generate_ed25519(),
@@ -50,7 +41,6 @@ mod json_contract {
             .gas(Gas::from_tgas(50))
             .deposit(NearToken::from_yoctonear(1));
 
-        // The client can also be built from the trait, for any backend.
         let _: JsonGuestbookClient<Near> =
             <JsonGuestbook as Contract>::client(near.clone(), account!("guestbook.testnet"));
 
@@ -61,7 +51,6 @@ mod json_contract {
     }
 }
 
-/// Per-method `#[json]`/`#[borsh]` overrides on either contract default.
 mod mixed_format_contract {
     use near_kit::signer::{InMemorySigner, SecretKey};
     use near_kit::transaction::FunctionCall;
@@ -128,8 +117,6 @@ mod mixed_format_contract {
     }
 }
 
-/// A method's `#[cfg]` and `#[cfg_attr]` apply to everything generated for
-/// it, so a configured-out method may name items that don't exist.
 mod cfg_method {
     use near_kit::transaction::FunctionCall;
     use near_kit::*;
@@ -166,8 +153,6 @@ mod cfg_method {
     }
 }
 
-/// A format chosen by `cfg` is two declarations, each under its own `#[cfg]`
-/// (a format marker behind `#[cfg_attr]` is rejected).
 mod cfg_format_per_copy {
     use near_kit::*;
 
@@ -190,8 +175,6 @@ mod cfg_format_per_copy {
     }
 }
 
-/// `impl Trait` parameters are accepted, as in any trait method, named or
-/// as the whole argument object.
 mod impl_trait_args {
     use near_kit::Call;
     use near_kit::signer::{InMemorySigner, SecretKey};
@@ -227,8 +210,6 @@ mod impl_trait_args {
     }
 }
 
-/// A contract's own types can use names a generated generic might, such as
-/// `C`.
 mod user_type_named_c {
     use near_kit::*;
     use near_kit::{Call, View};
@@ -255,9 +236,6 @@ mod user_type_named_c {
     }
 }
 
-/// A generated client works over any `Viewer`/`TxSender`, not just `Near`,
-/// and its futures stay `Send` for generic backends. Backends can also sit
-/// behind `&`, `Box` and `Arc`, including as trait objects.
 mod custom_backend {
     use std::sync::Arc;
 
@@ -327,7 +305,6 @@ mod custom_backend {
         counter.get_count().await
     }
 
-    /// A user's object-safe sender, used as `Arc<dyn UserSender>`.
     trait UserSender: Send + Sync {
         fn id(&self) -> &AccountId;
     }

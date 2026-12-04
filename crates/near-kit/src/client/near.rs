@@ -18,7 +18,6 @@ use super::signing::SigningNear;
 use super::transport::{self, BoxFuture, RpcTransport};
 use crate::types::Signer;
 
-/// Nonce retries a new client allows unless configured otherwise.
 const DEFAULT_MAX_NONCE_RETRIES: u32 = 3;
 
 /// The read-only client for NEAR Protocol.
@@ -153,11 +152,6 @@ impl Near {
     pub fn with_signer(&self, signer: impl Signer + 'static) -> SigningNear {
         SigningNear::new(self.clone(), Arc::new(signer))
     }
-
-    //
-    // Only reads that add something to the matching `RpcClient` method live
-    // here; for everything else use `near.rpc()` (e.g.
-    // `near.rpc().view_account(&id, block)`).
 
     /// Call a view function and decode its JSON result.
     ///
@@ -408,7 +402,6 @@ pub struct NearBuilder {
 }
 
 impl NearBuilder {
-    /// Create a new builder for the given primary endpoint.
     fn new(rpc: impl Into<RpcEndpoint>, chain_id: String) -> Self {
         Self {
             endpoint: rpc.into(),
@@ -561,7 +554,7 @@ mod tests {
 
         let alice = near.with_signer(signer);
         assert_eq!(alice.account_id().as_str(), "alice.testnet");
-        assert_eq!(alice.near().rpc().url(), near.rpc().url()); // Same transport
+        assert_eq!(alice.near().rpc().url(), near.rpc().url());
         assert!(Arc::ptr_eq(&alice.near().rpc, &near.rpc));
     }
 
@@ -580,7 +573,7 @@ mod tests {
 
         assert_eq!(alice.account_id().as_str(), "alice.testnet");
         assert_eq!(bob.account_id().as_str(), "bob.testnet");
-        assert!(Arc::ptr_eq(&alice.near().rpc, &bob.near().rpc)); // Shared transport
+        assert!(Arc::ptr_eq(&alice.near().rpc, &bob.near().rpc));
     }
 
     #[test]
@@ -591,11 +584,9 @@ mod tests {
         let near = Near::testnet().max_nonce_retries(10).build();
         assert_eq!(near.max_nonce_retries, 10);
 
-        // 0 means no retries (send once)
         let near = Near::testnet().max_nonce_retries(0).build();
         assert_eq!(near.max_nonce_retries, 0);
 
-        // A signing client takes the setting of the Near it came from.
         let signer = InMemorySigner::new(account!("alice.testnet"), ALICE_KEY.parse().unwrap());
         assert_eq!(near.with_signer(signer).near().max_nonce_retries, 0);
     }

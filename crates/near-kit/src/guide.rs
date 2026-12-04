@@ -18,7 +18,6 @@
 //! chapter whose examples need an optional feature shows a short note
 //! instead when that feature is off.
 
-// Rendered by rustdoc and doctested; never part of a normal build.
 #![cfg(all(any(doc, doctest), feature = "rpc"))]
 
 /// The note a chapter shows when the features its examples need are off.
@@ -34,7 +33,6 @@ macro_rules! needs_features {
 }
 
 #[doc = include_str!("../docs/guide/clients.md")]
-// reqwest isn't built on WASI, so link its items on docs.rs there.
 #[cfg_attr(
     not(all(target_arch = "wasm32", target_os = "wasi")),
     doc = "[with_client]: crate::rpc::ReqwestTransport::with_client\n\

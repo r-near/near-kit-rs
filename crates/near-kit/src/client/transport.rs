@@ -51,15 +51,12 @@ pub(crate) fn redact_url(url: &str) -> String {
     }
 }
 
-/// A URL scheme: a letter, then letters, digits, `+`, `-` or `.`.
 fn is_scheme(s: &str) -> bool {
     s.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
 }
 
-/// A host name, IPv4 address or bracketed IPv6 address, with an optional
-/// numeric port.
 fn is_host_and_port(s: &str) -> bool {
     let (host_ok, port) = match s.strip_prefix('[') {
         Some(v6) => match v6.split_once(']') {
@@ -225,7 +222,6 @@ impl<T: RpcTransport + ?Sized> RpcTransport for Arc<T> {
 mod missing_wasi_http {
     use super::{BoxFuture, RpcError, RpcTransport, TransportResponse};
 
-    /// The erroring transport for WASI builds without `wasi-http`.
     #[derive(Clone, Debug, Default)]
     pub(super) struct MissingWasiHttpTransport;
 
@@ -448,7 +444,6 @@ mod reqwest_backend {
             let headers = match header_map(headers) {
                 Ok(headers) => headers,
                 Err(message) => {
-                    // A malformed request: not retryable.
                     let error = RpcError::network(message, None, false);
                     return Box::pin(async move { Err(error) });
                 }
@@ -519,7 +514,6 @@ mod wasi_http {
 
     /// `wasi:io` streams cap a single `blocking-write-and-flush` at 4096 bytes.
     const WRITE_CHUNK: usize = 4096;
-    /// Bytes to request per `blocking-read` while draining the response body.
     const READ_CHUNK: u64 = 16 * 1024;
 
     /// The built-in [`RpcTransport`] on `wasm32-wasip2` (behind the opt-in
@@ -546,8 +540,6 @@ mod wasi_http {
     }
 
     impl RpcTransport for WasiHttpTransport {
-        /// An `Authorization` header in `headers` replaces the one built
-        /// from the URL's `user:pass@` userinfo.
         fn post_json(
             &self,
             url: &str,
@@ -562,7 +554,6 @@ mod wasi_http {
         }
     }
 
-    /// The synchronous `wasi:http/outgoing-handler` exchange.
     fn exchange(
         url: &str,
         headers: &[(String, String)],
@@ -576,7 +567,6 @@ mod wasi_http {
         } = split_url(url)?;
 
         let header_list = super::wasi_request_headers(body.len(), authorization, headers);
-        // Rejected headers mean a malformed request — not retryable.
         let headers = Fields::from_list(&header_list).map_err(|e| {
             RpcError::network(
                 format!("wasi:http rejected request headers: {e:?}"),
@@ -653,15 +643,12 @@ mod wasi_http {
             )
         })?;
 
-        // Block the (single-threaded) guest until the response is available.
         let pollable = future_response.subscribe();
         pollable.block();
         drop(pollable);
 
         let response = match future_response.get() {
             Some(Ok(Ok(response))) => response,
-            // The host-reported failure (DNS, connect, TLS, ...) — the
-            // wasi:http analog of a reqwest connect error.
             Some(Ok(Err(code))) => return Err(request_failed(&code)),
             Some(Err(())) => {
                 return Err(RpcError::network(
@@ -706,13 +693,11 @@ mod wasi_http {
                 }
             }
         }
-        // Finish the incoming body (drops the trailers future we never read).
         let _ = IncomingBody::finish(incoming_body);
 
         Ok(TransportResponse::new(status, buf))
     }
 
-    /// The `wasi:http` request parts extracted from an RPC endpoint URL.
     struct UrlParts {
         scheme: Scheme,
         /// Host (and optional port), with any URL userinfo stripped.
@@ -723,8 +708,6 @@ mod wasi_http {
         authorization: Option<Vec<u8>>,
     }
 
-    /// Split a URL into the `wasi:http` request parts. (No `url`-crate
-    /// dependency; RPC endpoint URLs are simple enough for direct splitting.)
     fn split_url(url: &str) -> Result<UrlParts, RpcError> {
         let (scheme_raw, rest) = url
             .split_once("://")
@@ -819,14 +802,11 @@ mod wasi_http {
         out
     }
 
-    /// A malformed URL is deterministic — never retryable. The message shows
-    /// only the scheme and host, since the rest may carry an API key.
     fn invalid_url(url: &str, reason: &str) -> RpcError {
         let shown = super::redact_url(url);
         RpcError::network(format!("invalid RPC URL `{shown}`: {reason}"), None, false)
     }
 
-    /// The host-reported failure of a request (DNS, connect, TLS, ...).
     fn request_failed(code: &ErrorCode) -> RpcError {
         RpcError::network(
             format!("wasi:http request failed: {code:?}"),

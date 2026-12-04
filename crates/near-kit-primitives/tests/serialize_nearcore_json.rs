@@ -17,7 +17,6 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// Deserialize `json` as a `T`, and serialize it back.
 fn round_trip<T: DeserializeOwned + Serialize>(json: &Value) -> Value {
     let typed: T = serde_json::from_value(json.clone()).unwrap();
     serde_json::to_value(&typed).unwrap()
@@ -36,9 +35,6 @@ fn nearcore() -> Value {
     serde_json::from_str(include_str!("fixtures/nearcore_2_15.json")).unwrap()
 }
 
-/// `EXPERIMENTAL_tx_status` responses: a transaction that created an
-/// account, added keys, deployed and called a contract; one that added gas
-/// keys, funded one and deleted a key; and a call that failed.
 #[test]
 fn tx_status_responses() {
     let fixture = sandbox();
@@ -46,7 +42,6 @@ fn tx_status_responses() {
         let response = &fixture[name];
         assert_round_trips::<RpcTransactionResponse>(name, response);
 
-        // The outcome alone, as `FinalExecutionOutcome`.
         let mut outcome = response.clone();
         outcome
             .as_object_mut()
@@ -54,14 +49,11 @@ fn tx_status_responses() {
             .remove("final_execution_status");
         assert_round_trips::<FinalExecutionOutcome>(name, &outcome);
 
-        // `send_tx`'s answer has no `receipts`, and none come back.
         let mut sent = response.clone();
         sent.as_object_mut().unwrap().remove("receipts");
         assert_round_trips::<RpcTransactionResponse>(name, &sent);
     }
 
-    // `transaction_hash` isn't part of the JSON: it isn't written, and reads
-    // back as zeros.
     let mut response: RpcTransactionResponse =
         serde_json::from_value(fixture["create"].clone()).unwrap();
     response.transaction_hash = CryptoHash::hash(b"tx");
@@ -70,7 +62,6 @@ fn tx_status_responses() {
     let back: RpcTransactionResponse = serde_json::from_value(json).unwrap();
     assert_eq!(back.transaction_hash, CryptoHash::ZERO);
 
-    // The fixtures hold what the tests below claim.
     let failed: FinalExecutionOutcome = serde_json::from_value(fixture["failed"].clone()).unwrap();
     assert!(failed.is_failure());
     assert!(
@@ -132,7 +123,6 @@ fn query_views() {
     assert_round_trips::<ViewStateResult>("view_state", &fixture["view_state"]);
     assert_round_trips::<Receipt>("receipt", &fixture["receipt"]);
 
-    // A function call key and both kinds of gas key are in the list.
     let permissions: Vec<String> = fixture["view_access_key_list"]["keys"]
         .as_array()
         .unwrap()
@@ -166,7 +156,6 @@ fn nearcore_views() {
     ] {
         assert_round_trips::<TransactionEnvelopeView>(name, &views[name]);
     }
-    // nearcore 2.15 writes the `kind` older nodes leave out.
     assert_eq!(
         round_trip::<TransactionEnvelopeView>(&views["transaction signed without kind"]),
         views["transaction signed"]
@@ -197,8 +186,6 @@ fn nearcore_errors() {
     }
 }
 
-/// Relayed transactions from a 2.14 sandbox: a delegate action's inner
-/// actions are protocol `Action`s, and the receipts list the delegate.
 #[test]
 fn delegate_responses_from_2_14() {
     for (name, body) in [
@@ -228,7 +215,6 @@ fn delegate_responses_from_2_14() {
         ),
     ] {
         let fixture: Value = serde_json::from_str(body).unwrap();
-        // 2.14 predates the `kind` that 2.15 writes on a transaction.
         let mut expected = fixture.clone();
         expected["transaction"]["kind"] = "signed".into();
         assert_eq!(
@@ -238,7 +224,6 @@ fn delegate_responses_from_2_14() {
         );
     }
 
-    // The delegate receipt in the tx_status response.
     let fixture: Value = serde_json::from_str(include_str!(
         "fixtures/delegate_create_account_tx_status.json"
     ))

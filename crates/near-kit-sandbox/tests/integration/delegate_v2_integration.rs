@@ -14,8 +14,6 @@ use super::support::{funded_account, shared_client};
 /// (`ProtocolFeature::RejectDelegateV2`).
 const REJECT_DELEGATE_V2_PROTOCOL_VERSION: u32 = 87;
 
-/// A `DelegateActionV2` transferring `amount` from `sender` to `receiver`,
-/// signed with `key`'s next plain nonce.
 async fn sign_delegate_v2(
     near: &Near,
     key: &SecretKey,
@@ -40,7 +38,6 @@ async fn sign_delegate_v2(
             NonDelegateAction::from_action(Action::transfer(amount))
                 .expect("transfer is not a delegate"),
         ],
-        // Ordinary full-access key → plain nonce (ak.nonce + 1).
         nonce: TransactionNonce::from_nonce(ak.nonce + 1),
         max_block_height,
         public_key: key.public_key(),
@@ -72,8 +69,6 @@ async fn test_delegate_v2_rejected_as_removed_protocol_feature() {
     )
     .await;
 
-    // A well-formed, correctly signed DelegateActionV2: the only reason for the
-    // node to reject it is that the action itself was removed.
     let signed = sign_delegate_v2(
         root_near.near(),
         &sender_key,

@@ -1,10 +1,3 @@
-//! A sender picked at run time, behind one type: an object-safe trait in
-//! front of `TxSender`, built from near-kit's public API alone.
-//!
-//! `Arc<dyn DynTxSender>` is then a `TxSender` like any other: generic code,
-//! a `#[contract]` client's calls and `.transaction(..)` all accept it. Its
-//! output is a `SendTxResponse` and its error a boxed `std::error::Error`,
-//! which downcasts back to the concrete sender's error.
 #![cfg(all(feature = "contracts", feature = "rpc"))]
 
 use std::fmt;
@@ -17,13 +10,8 @@ use near_kit::transaction::{CodecError, FunctionCall};
 use near_kit::*;
 use serde_json::json;
 
-// ---- adapter: begin ----
-
-/// The error of a type-erased sender.
 pub type DynSendError = Box<dyn std::error::Error + Send + Sync>;
 
-/// An object-safe [`TxSender`]: every `TxSender` whose error is a
-/// `std::error::Error` implements it.
 pub trait DynTxSender: MaybeSend + MaybeSync {
     fn dyn_account_id(&self) -> &AccountId;
 
@@ -84,10 +72,7 @@ impl TxSender for dyn DynTxSender + '_ {
     }
 }
 
-/// A shared, type-erased sender.
 pub type ArcTxSender = Arc<dyn DynTxSender>;
-
-// ---- adapter: end ----
 
 #[near_kit::contract]
 pub trait Counter {
@@ -95,8 +80,6 @@ pub trait Counter {
     fn increment(&mut self, by: u64);
 }
 
-/// The recorder's own error. It isn't `CodecError`, so the adapter erases
-/// a real error type.
 #[derive(Debug)]
 enum RecorderError {
     Refused,
@@ -122,8 +105,6 @@ impl From<CodecError> for RecorderError {
 
 type Sent = (AccountId, Vec<Action>);
 
-/// Records every transaction and refuses any transfer. Its chain ID is a
-/// plain `String`.
 struct Recorder {
     account_id: AccountId,
     chain_id: String,
@@ -190,7 +171,6 @@ fn method_names(sent: &[Sent]) -> Vec<String> {
         .collect()
 }
 
-/// Code written against `TxSender` alone.
 async fn bump<S: TxSender>(sender: &S) -> Result<SendTxResponse, S::SendError> {
     let output = sender
         .send(counter(), vec![FunctionCall::new("bump").try_into()?])
@@ -265,9 +245,6 @@ async fn errors_downcast_to_the_senders_own() {
         "{refused:?}"
     );
 
-    // An encoding error never reaches the sender: `Tx` converts it into the
-    // erased error itself, so it downcasts to `CodecError`, not to the
-    // recorder's `Codec` variant.
     let unencodable = std::collections::BTreeMap::from([((1, 2), 3)]);
     let codec = sender
         .transaction(counter())
@@ -278,7 +255,6 @@ async fn errors_downcast_to_the_senders_own() {
     assert!(sent.lock().unwrap().is_empty());
 }
 
-/// A `SigningNear` at any wait level erases into the same type.
 #[allow(dead_code)]
 fn signing_near_erases(alice: SigningNear) -> [ArcTxSender; 2] {
     use near_kit::transaction::Included;

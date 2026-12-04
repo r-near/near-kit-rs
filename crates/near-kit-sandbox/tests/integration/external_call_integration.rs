@@ -1,9 +1,3 @@
-//! External contract calls (NEP-667) against a nearcore 2.15 sandbox.
-//!
-//! The contract is `contracts/external_call.wat`: its `__external_call` logs
-//! "checking", refuses a payload starting with `r`, and otherwise stores the
-//! payload, sends 1 yoctoNEAR to itself, logs "accepted" and returns "ok".
-
 use near_kit::protocol::{
     Action, ActionErrorKind, ActionsValidationError, ExternalCall, GlobalContractId,
     InvalidTxError, PublishMode, TxExecutionError, UniversalStateInit, UniversalStateInitV1,
@@ -48,7 +42,6 @@ async fn sandbox_2_15() -> Sandbox {
     sandbox
 }
 
-/// An account with the external call contract deployed.
 async fn contract(sandbox: &Sandbox, root: &SigningNear) -> AccountId {
     let (contract, contract_id, _) =
         funded_account(root, sandbox, "ecc", NearToken::from_near(10)).await;
@@ -63,9 +56,6 @@ async fn contract(sandbox: &Sandbox, root: &SigningNear) -> AccountId {
     contract_id
 }
 
-/// Send `call` once with the raw RPC method and wait for `status`; the
-/// response names the copy, by its id, once there is one. It returns the
-/// `RpcError` as `RpcClient` does, to match on its variants.
 #[allow(clippy::result_large_err)]
 async fn send(
     near: &Near,
@@ -136,8 +126,6 @@ async fn height_of(near: &Near, block_hash: CryptoHash) -> u64 {
         .height
 }
 
-/// The copy's id is its unique id at the height of its block, and its
-/// transaction view is the call.
 async fn assert_copy_of(near: &Near, call: &ExternalCall, outcome: &FinalExecutionOutcome) -> u64 {
     let height = height_of(near, outcome.transaction_outcome.block_hash).await;
     assert_eq!(outcome.transaction_hash(), &call.unique_id(height));
@@ -220,8 +208,6 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .amount;
     assert!(after < before, "the contract pays for its call");
 
-    // `tx` takes the unique id, with the contract as the sender; the
-    // receipts the call started carry its authorization context.
     let status = near
         .tx_status(&call.unique_id(height), contract_id.clone())
         .wait_until::<Final>()
@@ -251,8 +237,6 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .expect_err("the call hash is not an id");
     assert!(matches!(err, RpcError::TransactionNotFound(_)), "{err:?}");
 
-    // Probing the unique id height by height finds the copy, and only at
-    // its height.
     let found = find_copy(near, &call, height - 2..=height + 2)
         .await
         .expect("the copy");
@@ -263,7 +247,6 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
             .is_none()
     );
 
-    // A node answers a repeat of a final, accepted call with its copy.
     let repeat = near
         .rpc()
         .send_external_call(&call, TxExecutionStatus::ExecutedOptimistic)
@@ -271,7 +254,6 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         .expect("repeat");
     assert_eq!(repeat.transaction_hash, call.unique_id(height));
 
-    // Before inclusion there is no outcome; from inclusion on there is.
     let none = near
         .rpc()
         .send_external_call(
@@ -298,7 +280,6 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         ExecutionStatus::SuccessValue(_)
     ));
 
-    // The 2.15 protocol config has the external call limits.
     let config: serde_json::Value = near
         .rpc()
         .request(
@@ -349,7 +330,6 @@ async fn refusals_are_typed() {
         other => panic!("{other:?}"),
     }
 
-    // A view call of the reserved method is the same dry run.
     let err = near
         .view::<String>(contract_id.clone(), "__external_call")
         .args_raw(b"r-1".to_vec())
@@ -363,7 +343,6 @@ async fn refusals_are_typed() {
         "{err}"
     );
 
-    // A state init that does not derive to the contract is refused too.
     let mismatched = ExternalCall::new(contract_id.clone(), b"ok".to_vec())
         .with_state_init(UniversalStateInitV1::default());
     let err = near
@@ -386,7 +365,6 @@ async fn refusals_are_typed() {
         "{err:?}"
     );
 
-    // No contract: refused at the send.
     let root_call = ExternalCall::new(root.account_id().clone(), b"ok".to_vec());
     let err = send(near, &root_call, TxExecutionStatus::Final)
         .await
@@ -416,7 +394,6 @@ async fn refusals_are_typed() {
         "{err:?}"
     );
 
-    // Only an external call runs the reserved method.
     let outcome = root
         .wait_until::<Final>()
         .transaction(&contract_id)
@@ -515,7 +492,6 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
         .expect("an accepted call with a state init");
     assert!(outcome.is_success(), "{outcome:?}");
     let height = assert_copy_of(near, &call, &outcome).await;
-    // The state init is not part of the id.
     assert_eq!(
         ExternalCall::new(account_id.clone(), b"ok-init".to_vec()).unique_id(height),
         call.unique_id(height)
@@ -532,7 +508,6 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
         Some(&b"ok-init"[..])
     );
 
-    // Once the account is initialized, a call's state init is ignored.
     let again =
         ExternalCall::new(account_id.clone(), b"ok-again".to_vec()).with_state_init(&state_init);
     near.rpc()
@@ -543,7 +518,6 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
         .await
         .expect("a second call with the state init");
     assert!(outcome.is_success(), "{outcome:?}");
-    // The copy is included without the state init it no longer needs.
     let stripped = ExternalCall::new(account_id.clone(), b"ok-again".to_vec());
     assert_copy_of(near, &stripped, &outcome).await;
     assert_eq!(
@@ -552,10 +526,7 @@ async fn a_call_with_a_state_init_initializes_a_universal_account() {
     );
 }
 
-/// A call whose encoding is `encoded_len` bytes long, which the contract
-/// accepts.
 fn call_of_size(contract_id: &AccountId, encoded_len: usize) -> ExternalCall {
-    // 0xFF, the version, the contract and payload lengths, no state init.
     let overhead = 2 + 4 + contract_id.len() + 4 + 1;
     let call = ExternalCall::new(contract_id.clone(), vec![b'o'; encoded_len - overhead]);
     assert_eq!(call.to_bytes().len(), encoded_len);

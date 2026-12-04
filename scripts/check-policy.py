@@ -20,8 +20,6 @@ def fail(msg: str) -> None:
     errors.append(msg)
 
 
-# --- Dependencies ------------------------------------------------------------
-#
 # Normal (non-dev) dependencies each crate may declare. Protocol types are
 # hand-rolled; the only NEAR crates are the shared value types, plus
 # near-sdk-core for `json_types` alone (checked below). A new crypto crate must
@@ -48,11 +46,8 @@ ALLOWED_DEPS = {
     },
 }
 
-# Platform bindings stand in for reqwest/tokio on wasm, so they may only be
-# declared under a wasm32 `[target.'cfg(...)']` table.
 WASM_ONLY = {"js-sys", "gloo-timers", "wasi"}
 
-# NEAR-specific crates near-kit replaces. Banned anywhere in the normal graph.
 BANNED = {
     "near-primitives", "near-crypto", "near-jsonrpc-client",
     "near-jsonrpc-primitives", "near-sdk", "near-chain-configs",
@@ -113,11 +108,6 @@ def check_error_impls() -> None:
                 fail(f"{path.relative_to(ROOT)}:{n}: derive thiserror::Error instead of implementing Error by hand")
 
 
-# --- Public API ----------------------------------------------------------------
-#
-# Types decoded from the node are #[non_exhaustive] so nearcore additions ship as
-# patch releases. These Deserialize types are exhaustive on purpose; a new one
-# needs #[non_exhaustive] or an entry here.
 EXHAUSTIVE_OK = {
     # Borsh wire structs: their layout is the protocol, a new field is a new type.
     *(f"protocol::{t}" for t in (
@@ -131,7 +121,6 @@ EXHAUSTIVE_OK = {
         "UniversalStateInitAction", "UseGlobalContractAction",
         "VersionedSignedDelegateAction", "WithdrawFromGasKeyAction",
         "ActionError", "UnknownError")),
-    # Fixed envelopes and values near-kit itself sends or signs.
     "CryptoHash", "events::Event", "events::RawEvent", "rpc::Finality",
     "rpc::SyncCheckpoint", "rpc::MerkleDirection", "signer::SecretKey",
     "standards::nep413::SignedMessage",

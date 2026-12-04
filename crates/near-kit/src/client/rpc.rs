@@ -11,11 +11,9 @@ use serde_json::Value;
 
 use super::endpoint::RpcEndpoint;
 use super::transport::RpcTransport;
-// Only logs show endpoint URLs; `Debug` goes through `RpcEndpoint`.
 #[cfg(any(test, feature = "tracing"))]
 use super::transport::redact_url;
-// The module itself is only referenced for `default_transport`, which doesn't
-// exist on WASI builds without the `wasi-http` feature (no built-in transport).
+
 #[cfg(any(
     not(all(target_arch = "wasm32", target_os = "wasi")),
     all(feature = "wasi-http", target_env = "p2")
@@ -129,7 +127,6 @@ impl Default for RetryConfig {
     }
 }
 
-/// JSON-RPC request structure.
 #[derive(Serialize)]
 struct JsonRpcRequest<'a, P: Serialize> {
     jsonrpc: &'static str,
@@ -156,8 +153,6 @@ struct JsonRpcResponse {
     error: Option<JsonRpcError>,
 }
 
-/// JSON-RPC error structure.
-/// NEAR RPC returns structured errors with name/cause/info pattern.
 #[derive(Debug, Deserialize)]
 struct JsonRpcError {
     code: i64,
@@ -171,7 +166,6 @@ struct JsonRpcError {
     name: Option<String>,
 }
 
-/// Structured error cause from NEAR RPC.
 #[derive(Debug, Deserialize)]
 struct ErrorCause {
     name: String,
@@ -179,13 +173,10 @@ struct ErrorCause {
     info: Option<serde_json::Value>,
 }
 
-/// Placeholder account for errors whose payload doesn't name one; the typed
-/// helpers patch in the caller-known account where they can.
 fn unknown_account() -> AccountId {
     "unknown".parse().expect("`unknown` is a valid account id")
 }
 
-/// Extract the block context included in view RPC error payloads.
 fn parse_error_block_context(
     info: Option<&serde_json::Value>,
 ) -> (Option<u64>, Option<CryptoHash>) {
@@ -222,7 +213,6 @@ fn parse_function_call_error(info: Option<&serde_json::Value>) -> Option<Functio
     })
 }
 
-/// Map the function-call cases callers need to branch on independently.
 fn classify_function_call_error(
     error: &FunctionCallError,
     contract_id: &AccountId,
@@ -295,7 +285,6 @@ fn classify_legacy_function_call_error(
     // `ExecutionError`, ...) carry free text that could embed any of these
     // tokens, so only a match at the start of the rendering counts.
     if let Some(rest) = error.strip_prefix("ExecutionError(") {
-        // `ExecutionError("Smart contract panicked: ...")`
         let inner = parse_debug_str(rest)
             .unwrap_or_else(|| rest.trim_end().trim_end_matches(')').to_string());
         return extract_contract_panic_message(&inner).map(|message| RpcError::ContractPanic {
@@ -305,7 +294,6 @@ fn classify_legacy_function_call_error(
         });
     }
     if let Some(rest) = error.strip_prefix("HostError(GuestPanic") {
-        // `HostError(GuestPanic { panic_msg: "..." })`
         let message = rest
             .split_once("panic_msg:")
             .and_then(|(_, rest)| parse_debug_str(rest.trim_start()))
@@ -317,7 +305,6 @@ fn classify_legacy_function_call_error(
         });
     }
     if let Some(rest) = error.strip_prefix("CompilationError(CodeDoesNotExist") {
-        // `CompilationError(CodeDoesNotExist { account_id: AccountId("x.near") })`
         let account_id = rest
             .split_once("account_id:")
             .and_then(|(_, rest)| rest.find('"').map(|index| &rest[index..]))
@@ -339,7 +326,6 @@ fn classify_legacy_function_call_error(
         });
     }
 
-    // `Display` rendering of a guest panic.
     extract_contract_panic_message(error).map(|message| RpcError::ContractPanic {
         message,
         block_height,
@@ -361,7 +347,6 @@ fn parse_debug_str(input: &str) -> Option<String> {
                 't' => out.push('\t'),
                 '0' => out.push('\0'),
                 'u' => {
-                    // `\u{XXXX}`
                     if chars.next()? != '{' {
                         return None;
                     }
@@ -372,7 +357,6 @@ fn parse_debug_str(input: &str) -> Option<String> {
                             .and_then(char::from_u32)?,
                     );
                 }
-                // `\"`, `\\`, `\'`
                 escaped => out.push(escaped),
             },
             c => out.push(c),
@@ -404,8 +388,6 @@ fn extract_contract_panic_message(message: &str) -> Option<String> {
     }
 }
 
-/// Parse an RPC error returned by `method`. Causes whose meaning depends
-/// on the method are mapped here; the rest by [`parse_rpc_error`].
 fn parse_method_rpc_error(method: &str, error: &JsonRpcError) -> RpcError {
     // `UNSUPPORTED` is also an indexer cause, so only read these causes
     // as `RpcReceiptToTxError` on `EXPERIMENTAL_receipt_to_tx`.
@@ -418,9 +400,7 @@ fn parse_method_rpc_error(method: &str, error: &JsonRpcError) -> RpcError {
     parse_rpc_error(error)
 }
 
-/// Parse an RPC error into a specific error type.
 fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
-    // First, check the direct cause field (NEAR RPC structured errors)
     if let Some(cause) = &error.cause {
         let cause_name = cause.name.as_str();
         let info = cause.info.as_ref();
@@ -452,9 +432,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 }
             }
             "UNINITIALIZED_ACCOUNT" => {
-                // Every method that returns it (the `query` request types and
-                // their `EXPERIMENTAL_*` forms) carries `requested_account_id`,
-                // so there is nothing to patch in afterwards.
                 if let Some(Ok(account_id)) = info_str("requested_account_id").map(str::parse) {
                     return RpcError::UninitializedAccount {
                         account_id,
@@ -524,9 +501,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 return RpcError::EpochNotFound(data_or_message.to_string());
             }
             "UNKNOWN_TRANSACTION" => {
-                // `RpcTransactionError::UnknownTransaction`. Without a
-                // hash, fall through to the generic error rather than
-                // inventing one.
                 if let Some(hash) =
                     info_str("requested_transaction_hash").and_then(|h| h.parse().ok())
                 {
@@ -550,10 +524,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 }
             }
             "NO_GLOBAL_CONTRACT_CODE" => {
-                // The cause name is authoritative; the identifier parse is
-                // best-effort so an unexpected shape can't demote this to a
-                // generic error. `view_global_contract_code` patches in the
-                // caller-known identifier anyway.
                 let identifier = info
                     .and_then(|i| i.get("identifier"))
                     .and_then(|v| {
@@ -567,9 +537,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 };
             }
             "EXTERNAL_CALL_REFUSED" => {
-                // The cause name is authoritative: an error near-kit cannot
-                // decode keeps the node's text instead of demoting this to a
-                // generic error. `call_function` fills in the contract.
                 let error = info
                     .and_then(|i| i.get("error"))
                     .and_then(|e| serde_json::from_value::<TxExecutionError>(e.clone()).ok());
@@ -591,8 +558,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 };
             }
             "TOO_LARGE_CONTRACT_STATE" => {
-                // Without a parseable account, fall through to the generic
-                // error rather than inventing an account id.
                 if let Some(account_id) = contract_key.and_then(|a| a.parse().ok()) {
                     return RpcError::ContractStateTooLarge {
                         account_id,
@@ -645,11 +610,7 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                     .and_then(Value::as_str)
                     .map(String::from)
                     .or_else(|| function_call_error.as_ref().map(ToString::to_string))
-                    .or_else(|| {
-                        // EXPERIMENTAL endpoint: use vm_error as fallback
-                        // when data isn't a string
-                        info.and_then(|i| i.get("vm_error")).map(|v| v.to_string())
-                    })
+                    .or_else(|| info.and_then(|i| i.get("vm_error")).map(|v| v.to_string()))
                     .unwrap_or_else(|| error.message.clone());
                 return RpcError::ContractExecution {
                     contract_id,
@@ -690,8 +651,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 return RpcError::InternalError(error.message.clone());
             }
             "TOO_MANY_ACCESS_KEYS" => {
-                // Both fields are required; without them fall through to the
-                // generic error rather than inventing an account id or cap.
                 let account_id = info_str("requested_account_id").and_then(|a| a.parse().ok());
                 let limit = info
                     .and_then(|i| i.get("limit"))
@@ -710,23 +669,18 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
         }
     }
 
-    // Fallback: check for string error messages in data field
     if let Some(data) = &error.data
         && let Some(error_str) = data.as_str()
         && error_str.contains("does not exist")
+        && let Some(start) = error_str.strip_prefix("account ")
+        && let Some(account_str) = start.split_whitespace().next()
+        && let Ok(account_id) = account_str.parse()
     {
-        // Try to extract account ID from error message
-        // Format: "account X does not exist while viewing"
-        if let Some(start) = error_str.strip_prefix("account ")
-            && let Some(account_str) = start.split_whitespace().next()
-            && let Ok(account_id) = account_str.parse()
-        {
-            return RpcError::AccountNotFound {
-                account_id,
-                block_height: None,
-                block_hash: None,
-            };
-        }
+        return RpcError::AccountNotFound {
+            account_id,
+            block_height: None,
+            block_hash: None,
+        };
     }
 
     // nearcore's text for `UNINITIALIZED_ACCOUNT`, for a response that lost
@@ -755,9 +709,6 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
     }
 }
 
-/// Response from EXPERIMENTAL_call_function.
-/// Errors are returned through the JSON-RPC error envelope, so no `error`
-/// field is needed here.
 #[derive(Debug, Deserialize)]
 struct CallFunctionResponse {
     result: Vec<u8>,
@@ -809,8 +760,6 @@ impl RpcClient {
     /// [`RpcError::TooManyAccessKeys`] instead of returning the list.
     pub(crate) const DEFAULT_VIEW_ACCESS_KEYS_PAGE_SIZE: NonZeroU32 = NonZeroU32::new(100).unwrap();
 
-    /// A client for `endpoint` over the target's default transport, with the
-    /// default retries.
     #[cfg(test)]
     pub(crate) fn new(endpoint: impl Into<RpcEndpoint>) -> Self {
         Self::with_transport_and_retry_config(
@@ -820,10 +769,6 @@ impl RpcClient {
         )
     }
 
-    /// A client for `endpoint` over `transport`. [`NearBuilder::build`]
-    /// builds every public client through this.
-    ///
-    /// [`NearBuilder::build`]: super::NearBuilder::build
     pub(crate) fn with_transport_and_retry_config(
         endpoint: impl Into<RpcEndpoint>,
         transport: Arc<dyn RpcTransport>,
@@ -837,15 +782,12 @@ impl RpcClient {
         }
     }
 
-    /// Add `endpoint` as a fallback; see
-    /// [`NearBuilder::fallback`](super::NearBuilder::fallback).
     #[must_use]
     pub(crate) fn fallback(mut self, endpoint: impl Into<RpcEndpoint>) -> Self {
         self.endpoints.push(endpoint.into());
         self
     }
 
-    /// Replace the retry configuration.
     #[cfg(test)]
     #[must_use]
     pub(crate) fn retry_config(mut self, retry_config: RetryConfig) -> Self {
@@ -853,7 +795,6 @@ impl RpcClient {
         self
     }
 
-    /// The primary endpoint's URL.
     #[cfg(test)]
     pub(crate) fn url(&self) -> &str {
         &self.endpoints[0].url
@@ -894,8 +835,6 @@ impl RpcClient {
             .await
     }
 
-    /// [`request`](Self::request), sent once to the primary endpoint when
-    /// `repeatable` is false.
     #[cfg_attr(feature = "tracing", tracing::instrument(name = "request", skip(self, params), fields(rpc.method = method, rpc.url = %redact_url(&self.endpoints[0].url))))]
     async fn request_with<P: Serialize, R: DeserializeOwned>(
         &self,
@@ -923,11 +862,6 @@ impl RpcClient {
                 };
                 let last_endpoint = index + 1 == self.endpoints.len();
                 if !(repeatable && e.is_retryable()) || (last_endpoint && round >= max_retries) {
-                    // DEBUG, not ERROR: the error is returned to the caller,
-                    // who decides whether it is worth reporting. Only the
-                    // variant is logged — the typed helpers may still patch
-                    // caller-known context (contract, method, ...) into it,
-                    // so its `Display` text can be misleading here.
                     trace::debug!(
                         endpoint = %redact_url(&endpoint.url),
                         round = u64::from(round) + 1,
@@ -936,9 +870,6 @@ impl RpcClient {
                     );
                     return Err(e);
                 }
-                // DEBUG, not WARN: the retry is routine and the caller sees
-                // the final outcome either way. Retryable variants are never
-                // enriched downstream, so `Display` is accurate.
                 if !last_endpoint {
                     trace::debug!(
                         attempt = self.attempt_number(round, index),
@@ -966,8 +897,6 @@ impl RpcClient {
         }
     }
 
-    /// The 1-based number of the attempt at endpoint `index` in round `round`
-    /// (0-based), counting every endpoint's attempts; saturates.
     #[cfg(feature = "tracing")]
     fn attempt_number(&self, round: u32, index: usize) -> u64 {
         let endpoints = self.endpoints.len() as u64;
@@ -976,14 +905,11 @@ impl RpcClient {
             .saturating_add(index as u64 + 1)
     }
 
-    /// Single attempt to make an RPC call to `endpoint`.
     async fn try_request<R: DeserializeOwned>(
         &self,
         endpoint: &RpcEndpoint,
         request: &JsonRpcRequest<'_, impl Serialize>,
     ) -> Result<R, RpcError> {
-        // Gated on the feature (not routed through `crate::trace`) because the
-        // no-op macros would leave `json` unused.
         #[cfg(feature = "tracing")]
         if tracing::enabled!(tracing::Level::TRACE)
             && let Ok(json) = serde_json::to_string(request)
@@ -998,9 +924,6 @@ impl RpcClient {
             .await?;
 
         let status = response.status;
-        // Lossy decode matches what reqwest's `text()` did here before the
-        // transport seam: the RPC's JSON bodies are UTF-8, and anything mangled
-        // by a proxy fails in the JSON parse below with the payload visible.
         let body = String::from_utf8_lossy(&response.body);
 
         trace::trace!(payload = %body, "RPC response");
@@ -1050,8 +973,6 @@ impl RpcClient {
             && let Some(error_str) = result_value.get("error").and_then(|e| e.as_str())
         {
             let synthetic = JsonRpcError {
-                // Use -32600 (Invalid Request) rather than -32000 (Server Error)
-                // so deterministic failures don't get retried.
                 code: -32600,
                 message: error_str.to_string(),
                 data: Some(serde_json::Value::String(error_str.to_string())),
@@ -1264,11 +1185,6 @@ impl RpcClient {
             .await
     }
 
-    /// Run `method_name` through `EXPERIMENTAL_call_function`, with a
-    /// universal state init if there is one.
-    ///
-    /// The endpoint's errors leave out the contract and the method, which
-    /// the caller knows, so they are filled in here.
     async fn call_function(
         &self,
         account_id: &AccountIdRef,
@@ -1365,9 +1281,6 @@ impl RpcClient {
         self.request("query", with_block(params, block.into()))
             .await
             .map_err(|mut e| {
-                // Replace the error's best-effort identifier with the one the
-                // caller asked for, so it stays accurate whatever the node's
-                // serialization shape.
                 if let RpcError::GlobalContractNotFound { identifier, .. } = &mut e {
                     *identifier = match &id {
                         GlobalContractId::CodeHash(hash) => {
@@ -1799,15 +1712,12 @@ impl Clone for RpcClient {
 impl std::fmt::Debug for RpcClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RpcClient")
-            // `RpcEndpoint`'s `Debug` shows only each URL's scheme and host
-            // and leaves out header values.
             .field("endpoints", &self.endpoints)
             .field("retry_config", &self.retry_config)
             .finish()
     }
 }
 
-/// The JSON-RPC parameters that select `block`.
 fn block_params(block: &BlockReference) -> serde_json::Value {
     match block {
         BlockReference::Finality(finality) => serde_json::json!({ "finality": finality.as_str() }),
@@ -1823,7 +1733,6 @@ fn block_params(block: &BlockReference) -> serde_json::Value {
     }
 }
 
-/// `params` with the parameters that select `block` merged in.
 fn with_block(mut params: Value, block: BlockReference) -> Value {
     if let (Value::Object(map), Value::Object(block)) = (&mut params, block_params(&block)) {
         map.extend(block);
@@ -1831,8 +1740,6 @@ fn with_block(mut params: Value, block: BlockReference) -> Value {
     params
 }
 
-/// The positional `block_id` for methods that take only a height, a hash or
-/// `null` (latest), such as `validators`. Other references become `null`.
 fn block_id_or_null(block: Option<&BlockReference>) -> serde_json::Value {
     match block {
         Some(BlockReference::Height(h)) => serde_json::json!(*h),
@@ -1841,9 +1748,6 @@ fn block_id_or_null(block: Option<&BlockReference>) -> serde_json::Value {
     }
 }
 
-/// Delay before retry number `retry` (0-based): `initial_delay_ms` doubled
-/// `retry` times, capped at `max_delay_ms`. Saturates instead of overflowing,
-/// so any `RetryConfig` is safe.
 fn retry_delay_ms(config: &RetryConfig, retry: u32) -> u64 {
     let factor = 1u64.checked_shl(retry).unwrap_or(u64::MAX);
     config
@@ -1865,7 +1769,6 @@ fn is_idempotent(method: &str) -> bool {
     method != "sandbox_fast_forward"
 }
 
-/// Check if an HTTP status code is retryable.
 fn is_retryable_status(status: u16) -> bool {
     matches!(status, 408 | 429 | 500..=599)
 }
@@ -1908,9 +1811,6 @@ fn parse_timeout_cause(info: &serde_json::Value) -> Option<TimeoutCause> {
     Some(cause)
 }
 
-/// Read one of nearcore's `RpcReceiptToTxError` causes (other than
-/// `UNKNOWN_RECEIPT` and `INTERNAL_ERROR`, which have their own variants).
-/// `None` for any other cause, or when the payload doesn't match.
 fn parse_receipt_to_tx_error(
     cause: &str,
     info: Option<&serde_json::Value>,
@@ -1968,7 +1868,6 @@ fn parse_receipt_to_tx_error(
 /// nearcore's `TIMEOUT_ERROR` payload never carries the hash, but the caller
 /// needs it to poll `tx_status` instead of signing a new transaction.
 fn with_timeout_tx_hash(mut err: RpcError, tx_hash: CryptoHash) -> RpcError {
-    // The sent tx's hash is authoritative.
     if let RpcError::Timeout {
         transaction_hash, ..
     } = &mut err
@@ -2001,7 +1900,6 @@ fn preserve_http_retry_classification(err: RpcError, status: u16, body: &str) ->
     }
 }
 
-/// JSON-RPC's "method not found" error code.
 pub(super) const METHOD_NOT_FOUND: i64 = -32601;
 
 #[cfg(test)]
@@ -2018,7 +1916,6 @@ mod tests {
     use crate::client::{BoxFuture, TransportResponse};
     use crate::types::Finality;
 
-    /// A `HANDLER_ERROR` with `cause`, as nearcore sends it.
     fn handler_error(cause: &str, info: Option<Value>, data: Option<Value>) -> JsonRpcError {
         JsonRpcError {
             code: -32000,
@@ -2059,16 +1956,12 @@ mod tests {
         );
     }
 
-    /// Transport that answers from a queue of `(status, body)` responses,
-    /// repeating the last one, and records each request body, so tests can
-    /// assert on retry attempts and what they sent.
     struct CountingTransport {
         responses: Mutex<VecDeque<(u16, Vec<u8>)>>,
         requests: Mutex<Vec<Vec<u8>>>,
     }
 
     impl CountingTransport {
-        /// Answers every request with `status` and `body`.
         fn new(status: u16, body: impl Into<Vec<u8>>) -> Arc<Self> {
             Self::queue([(status, body.into())])
         }
@@ -2080,12 +1973,10 @@ mod tests {
             })
         }
 
-        /// Answers with each JSON-RPC `result` in turn.
         fn results(results: impl IntoIterator<Item = serde_json::Value>) -> Arc<Self> {
             Self::queue(results.into_iter().map(|result| (200, rpc_result(result))))
         }
 
-        /// A client over this transport that doesn't retry.
         fn client(self: &Arc<Self>) -> RpcClient {
             RpcClient::with_transport_and_retry_config(
                 "https://example.com",
@@ -2098,7 +1989,6 @@ mod tests {
             self.requests.lock().unwrap().len()
         }
 
-        /// The `params` of each request, in order.
         fn params(&self) -> Vec<serde_json::Value> {
             self.requests
                 .lock()
@@ -2110,7 +2000,6 @@ mod tests {
                 .collect()
         }
 
-        /// `params.signed_tx_base64` of each request, in order.
         fn sent_signed_txs(&self) -> Vec<String> {
             self.params()
                 .iter()
@@ -2142,7 +2031,6 @@ mod tests {
         }
     }
 
-    /// An `RpcClient` over the default reqwest transport.
     fn test_client(url: &str, retry_config: RetryConfig) -> RpcClient {
         RpcClient::with_transport_and_retry_config(
             url,
@@ -2151,8 +2039,6 @@ mod tests {
         )
     }
 
-    /// Retry config with `max_retries` retries and negligible backoff, so
-    /// retry-loop tests don't sleep for real.
     fn fast_retries(max_retries: u32) -> RetryConfig {
         RetryConfig {
             max_retries,
@@ -2178,9 +2064,6 @@ mod tests {
     fn test_retry_config_none() {
         let config = RetryConfig::none();
         assert_eq!(config.max_retries, 0);
-        // Delays are irrelevant with zero retries; keep the defaults so a
-        // caller doing `RetryConfig { max_retries: 1, ..RetryConfig::none() }`
-        // gets sane backoff.
         assert_eq!(config.initial_delay_ms, 500);
         assert_eq!(config.max_delay_ms, 5000);
     }
@@ -2226,8 +2109,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_call_retries_shard_congested() {
-        // Congestion can clear while the same signed bytes are re-sent, so
-        // this InvalidTx variant keeps the transport-level retry loop.
         let body = invalid_tx_body(serde_json::json!({
             "ShardCongested": { "congestion_level": 1.0, "shard_id": 0 }
         }));
@@ -2258,19 +2139,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_call_retries_server_error_only_without_cause_or_with_a_transient_one() {
-        // `(cause, expected attempts)` with 2 retries allowed.
         let cases = [
-            // A named cause near-kit doesn't know may well be deterministic.
             (Some("FUTURE_HANDLER_ERROR"), 1),
             (Some("REQUEST_ROUTED"), 1),
-            // Indexer causes that don't clear by re-sending the same request.
             (Some("DATA_UNAVAILABLE"), 1),
             (Some("INCOMPLETE_DATA"), 1),
             (Some("LIMIT_EXCEEDED"), 1),
             (Some("UNSUPPORTED"), 1),
-            // Older nodes and proxies send no cause.
             (None, 3),
-            // Known-transient causes nearcore names.
             (Some("NODE_IS_SYNCING"), 3),
             (Some("BUSY"), 3),
         ];
@@ -2298,7 +2174,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_call_retries_transient_transport_errors() {
-        // A retryable transport failure (5xx) is retried `max_retries` times.
         let transport = CountingTransport::new(503, "service unavailable");
         let client = RpcClient::with_transport_and_retry_config(
             "https://example.com",
@@ -2327,8 +2202,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_retry_config_none_makes_a_single_attempt() {
-        // With retries disabled, even a retryable error is returned after one
-        // attempt — the caller owns the retry policy.
         let transport = CountingTransport::new(503, "service unavailable");
         let client = RpcClient::with_transport_and_retry_config(
             "https://example.com",
@@ -2347,8 +2220,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_retry_config_replaces_the_constructor_setting() {
-        // `(config set at construction, config set afterwards, attempts)` on
-        // a retryable 503: the later setting wins in both directions.
         let cases = [
             (RetryConfig::default(), RetryConfig::none(), 1),
             (RetryConfig::none(), fast_retries(2), 3),
@@ -2385,7 +2256,7 @@ mod tests {
 
     #[test]
     fn test_retry_delay_saturates_at_the_cap() {
-        let config = RetryConfig::default(); // 500 ms doubling, 5 s cap
+        let config = RetryConfig::default();
         let delays: Vec<u64> = [0, 1, 2, 3, 4, 55, 56, 57, 62, 63, 64, 65, u32::MAX - 1]
             .into_iter()
             .map(|retry| retry_delay_ms(&config, retry))
@@ -2414,7 +2285,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_retry_forever_config_succeeds() {
-        // `u32::MAX` ("retry forever") on a call that succeeds at once.
         let transport = CountingTransport::new(200, rpc_result(serde_json::json!({ "ok": true })));
         let client = RpcClient::with_transport_and_retry_config(
             "https://example.com",
@@ -2436,8 +2306,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_long_retry_runs_return_the_last_error() {
-        // Past 64 retries the doubling factor no longer fits in a u64; the
-        // backoff must stay at the cap and the last error must come back.
         let transport = CountingTransport::new(503, "service unavailable");
         let client = RpcClient::with_transport_and_retry_config(
             "https://example.com",
@@ -2628,7 +2496,6 @@ mod tests {
         server.join().unwrap();
     }
 
-    /// What [`scripted_server`] does with each successive connection.
     enum Conn {
         /// Read one byte, then drop the socket with the rest of the request
         /// unread, so the kernel sends a TCP RST ("connection reset").
@@ -2642,14 +2509,9 @@ mod tests {
         Garbage,
     }
 
-    /// Serve one connection per `script` entry, in order, then stop
-    /// listening. Returns the server's URL and a channel of the lowercased
-    /// head of each request it read.
     fn scripted_server(
         script: Vec<Conn>,
     ) -> (String, std::thread::JoinHandle<()>, mpsc::Receiver<String>) {
-        /// Read the request head, then its `Content-Length` body, so closing
-        /// the socket afterwards sends a FIN rather than a reset.
         fn read_request(stream: &mut std::net::TcpStream) -> String {
             let mut request = Vec::new();
             let mut buffer = [0u8; 1024];
@@ -2710,7 +2572,6 @@ mod tests {
         (url, server, heads)
     }
 
-    /// Whether `error` is hyper's "connection closed before message completed".
     fn is_incomplete_message(error: &RpcError) -> bool {
         let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
         while let Some(err) = source {
@@ -2755,8 +2616,6 @@ mod tests {
         }
     }
 
-    /// A node that resets the connection under load: the error is retryable,
-    /// and a retrying client gets through.
     #[tokio::test]
     async fn test_connection_reset_is_retried() {
         let (url, server, _) = scripted_server(vec![Conn::Reset, Conn::Reset, Conn::Respond]);
@@ -2776,9 +2635,6 @@ mod tests {
         server.join().unwrap();
     }
 
-    /// A node that reads the request and closes the connection without
-    /// answering (a keep-alive race): the error is retryable, and a retrying
-    /// client gets through.
     #[tokio::test]
     async fn test_connection_closed_before_response_is_retried() {
         let (url, server, _) = scripted_server(vec![Conn::Close, Conn::Close, Conn::Respond]);
@@ -2798,13 +2654,8 @@ mod tests {
         server.join().unwrap();
     }
 
-    /// A transport failure that isn't a refused, dropped or timed-out
-    /// connection (here a reply that isn't HTTP) is deterministic: returned
-    /// after one attempt.
     #[tokio::test]
     async fn test_malformed_http_response_is_not_retried() {
-        // A retry would find the listener gone and fail to connect, which
-        // *is* retryable, so a wrong classification shows up either way.
         let (url, server, heads) = scripted_server(vec![Conn::Garbage]);
 
         let error = test_client(&url, fast_retries(2))
@@ -2820,7 +2671,6 @@ mod tests {
         assert_eq!(heads.try_iter().count(), 1);
     }
 
-    /// The testing guide promises that a `-32603` internal error is re-sent.
     #[tokio::test]
     async fn test_internal_error_code_is_retried() {
         let body = serde_json::to_vec(&serde_json::json!({
@@ -2845,8 +2695,6 @@ mod tests {
         assert_eq!(transport.calls(), 3);
     }
 
-    /// The `query` endpoint can report an error inside `result`; only a
-    /// `query` reads it as one, and it isn't retried.
     #[tokio::test]
     async fn test_query_error_inside_result_is_an_error_for_query_only() {
         let body = rpc_result(serde_json::json!({
@@ -2876,9 +2724,6 @@ mod tests {
         assert!(result["error"].is_string());
     }
 
-    /// `Debug` output (an app's `#[derive(Debug)]` state, `?client` in a log)
-    /// never shows the URL's API key or credentials, or the transport's
-    /// default headers.
     #[test]
     fn test_debug_output_hides_url_secrets_and_headers() {
         let near = crate::Near::custom(
@@ -2911,9 +2756,6 @@ mod tests {
         assert!(format!("{near:?}").contains("https://rpc.example.com"));
     }
 
-    /// A provider that puts the API key in the path (`/v3/<key>`) shows only
-    /// the scheme and host; an unencoded `?` in a password shows neither the
-    /// user name nor any of the password.
     #[test]
     fn test_debug_output_hides_path_keys_and_odd_userinfo() {
         for (url, host) in [
@@ -2931,13 +2773,8 @@ mod tests {
         }
     }
 
-    /// The node may have handled a request whose connection dropped, so only
-    /// idempotent methods are re-sent: `sandbox_fast_forward` (relative, would
-    /// advance twice) fails after one attempt, while a query is retried.
     #[tokio::test]
     async fn test_dropped_connection_is_not_retried_for_sandbox_fast_forward() {
-        // If fast_forward were retried, it would consume all three
-        // connections and succeed.
         let (url, server, _) = scripted_server(vec![Conn::Close, Conn::Close, Conn::Respond]);
         let client = test_client(&url, fast_retries(2));
 
@@ -2965,7 +2802,6 @@ mod tests {
         server.join().unwrap();
     }
 
-    /// What [`UrlTransport`] answers one request with.
     #[derive(Clone)]
     enum Reply {
         /// An HTTP response.
@@ -2974,12 +2810,10 @@ mod tests {
         Fail { retryable: bool },
     }
 
-    /// `{"ok": true}` with HTTP 200.
     fn ok_reply() -> Reply {
         Reply::Http(200, rpc_result(serde_json::json!({ "ok": true })))
     }
 
-    /// A `HANDLER_ERROR` with `cause`, with HTTP 200.
     fn handler_error_reply(cause: &str, info: Value) -> Reply {
         Reply::Http(200, rpc_error(Some(cause), info, Value::Null))
     }
@@ -2988,12 +2822,8 @@ mod tests {
     const SECOND: &str = "https://second.example.com";
     const THIRD: &str = "https://third.example.com";
 
-    /// The URL, headers and JSON body of one request.
     type SentRequest = (String, Vec<(String, String)>, Value);
 
-    /// Transport that answers each URL from its own script of replies
-    /// (repeating the last one) and records the URL, headers and body of
-    /// every request, in order.
     struct UrlTransport {
         scripts: Mutex<std::collections::HashMap<String, VecDeque<Reply>>>,
         requests: Mutex<Vec<SentRequest>>,
@@ -3012,13 +2842,11 @@ mod tests {
             })
         }
 
-        /// The URL of each request, in order.
         fn urls(&self) -> Vec<String> {
             let requests = self.requests.lock().unwrap();
             requests.iter().map(|(url, _, _)| url.clone()).collect()
         }
 
-        /// The URL and headers of each request, in order.
         fn headers(&self) -> Vec<(String, Vec<(String, String)>)> {
             let requests = self.requests.lock().unwrap();
             requests
@@ -3027,7 +2855,6 @@ mod tests {
                 .collect()
         }
 
-        /// The URL and `params.signed_tx_base64` of each request, in order.
         fn signed_txs(&self) -> Vec<(String, String)> {
             let requests = self.requests.lock().unwrap();
             requests
@@ -3074,7 +2901,6 @@ mod tests {
         }
     }
 
-    /// A client over `transport` for `endpoints`, the first one primary.
     fn failover_client(
         transport: &Arc<UrlTransport>,
         retry_config: RetryConfig,
@@ -3088,15 +2914,11 @@ mod tests {
         )
     }
 
-    // `RpcError` is large; see the `allow` on `impl RpcClient`.
     #[allow(clippy::result_large_err)]
     fn status_request(client: &RpcClient) -> impl Future<Output = Result<Value, RpcError>> + '_ {
         client.request("status", serde_json::json!({}))
     }
 
-    /// A node that is syncing or busy answers HTTP 200 with a retryable
-    /// JSON-RPC error, which only the retry loop can see: it moves on to the
-    /// next endpoint at once, even with retries disabled.
     #[tokio::test]
     async fn test_retryable_json_rpc_errors_fail_over_to_the_next_endpoint() {
         for cause in ["NODE_IS_SYNCING", "BUSY"] {
@@ -3116,8 +2938,6 @@ mod tests {
         }
     }
 
-    /// A refused connection, a client timeout and a node `TIMEOUT_ERROR` each
-    /// move on to the next endpoint.
     #[tokio::test]
     async fn test_transport_failures_and_timeouts_fail_over() {
         let timeout = rpc_error(Some("TIMEOUT_ERROR"), Value::Null, "Timeout".into());
@@ -3135,8 +2955,6 @@ mod tests {
         status_request(&client).await.unwrap();
         assert_eq!(transport.urls(), [PRIMARY, SECOND, THIRD]);
 
-        // Over reqwest: a port nothing listens on, then a server that accepts
-        // the connection and never answers.
         let refused = {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             format!("http://{}", listener.local_addr().unwrap())
@@ -3162,7 +2980,6 @@ mod tests {
         drop(silent);
     }
 
-    /// An error that won't change on another node is returned at once.
     #[tokio::test]
     async fn test_non_retryable_errors_do_not_try_the_fallback() {
         let unknown_account = handler_error_reply(
@@ -3189,8 +3006,6 @@ mod tests {
         assert_eq!(transport.urls(), [PRIMARY]);
     }
 
-    /// `sandbox_fast_forward` may have been applied by a node that didn't
-    /// answer, so it isn't sent to a fallback either.
     #[tokio::test]
     async fn test_sandbox_fast_forward_is_not_sent_to_a_fallback() {
         let transport = UrlTransport::new([
@@ -3210,9 +3025,6 @@ mod tests {
         assert_eq!(transport.urls(), [PRIMARY]);
     }
 
-    /// `max_retries` counts rounds over every endpoint: `RetryConfig::none()`
-    /// tries each endpoint once, two retries try each three times, always in
-    /// order from the primary, and the last endpoint's error is returned.
     #[tokio::test]
     async fn test_each_round_tries_every_endpoint_in_order() {
         for (retry_config, rounds) in [(RetryConfig::none(), 1), (fast_retries(2), 3)] {
@@ -3242,8 +3054,6 @@ mod tests {
         }
     }
 
-    /// The backoff delay comes once per round, not once per endpoint: two
-    /// retries over three endpoints wait twice.
     #[tokio::test]
     async fn test_backoff_comes_only_between_rounds() {
         let transport = UrlTransport::new([
@@ -3268,7 +3078,6 @@ mod tests {
         let elapsed = started.elapsed();
 
         assert_eq!(transport.urls().len(), 9);
-        // Two waits; one per failed attempt would be eight.
         assert!(
             elapsed >= Duration::from_millis(2 * delay_ms),
             "{elapsed:?}"
@@ -3276,8 +3085,6 @@ mod tests {
         assert!(elapsed < Duration::from_millis(6 * delay_ms), "{elapsed:?}");
     }
 
-    /// Every call starts at the primary, even after an earlier call was
-    /// answered by a fallback.
     #[tokio::test]
     async fn test_every_call_starts_at_the_primary() {
         let transport = UrlTransport::new([
@@ -3295,9 +3102,6 @@ mod tests {
         assert_eq!(transport.urls(), [PRIMARY, SECOND, PRIMARY]);
     }
 
-    /// Each endpoint's headers go to that endpoint only. Built through
-    /// `NearBuilder`, whose `transport` wraps the `Arc` again, so this also
-    /// covers the `Arc<T>` forwarding impl.
     #[tokio::test]
     async fn test_endpoint_headers_reach_only_their_endpoint() {
         let transport = UrlTransport::new([
@@ -3327,9 +3131,6 @@ mod tests {
         );
     }
 
-    /// Over reqwest, an endpoint's headers are sent to it alone and replace a
-    /// client default header of the same name, which the other endpoints
-    /// still get.
     #[tokio::test]
     async fn test_reqwest_sends_endpoint_headers_over_client_defaults() {
         let (primary, primary_server, primary_heads) = scripted_server(vec![Conn::Close]);
@@ -3350,7 +3151,6 @@ mod tests {
         .fallback(fallback);
 
         status_request(&client).await.unwrap();
-        // The servers lowercase each request head.
         let primary_head = primary_heads.recv().unwrap();
         assert!(
             primary_head.contains("x-api-key: primary-key\r\n"),
@@ -3375,8 +3175,6 @@ mod tests {
         fallback_server.join().unwrap();
     }
 
-    /// A header HTTP doesn't allow fails the request without retrying, and
-    /// the error names the header but not its value.
     #[tokio::test]
     async fn test_reqwest_rejects_an_invalid_endpoint_header() {
         for endpoint in [
@@ -3399,7 +3197,6 @@ mod tests {
         }
     }
 
-    /// `Debug` shows each endpoint's host and header names, never the keys.
     #[test]
     fn test_debug_output_hides_endpoint_header_values() {
         let near = crate::Near::custom(
@@ -3445,8 +3242,6 @@ mod tests {
         assert_eq!(rpc.clone().endpoints().len(), 2);
     }
 
-    /// A send whose primary timed out goes to the fallback with the same
-    /// signed bytes; the fallback's outcome is the answer.
     #[tokio::test]
     async fn test_send_tx_resends_the_same_bytes_to_a_fallback() {
         let pending = rpc_error(
@@ -3490,9 +3285,6 @@ mod tests {
         );
     }
 
-    /// `send_tx` takes a V0 transaction as itself or wrapped in a
-    /// `SignedTransactionV1` and sends the same bytes; a gas-key V1 is sent
-    /// tagged, and its hash fills in the response and a timeout.
     #[tokio::test]
     async fn test_send_tx_takes_both_signed_transaction_forms() {
         use crate::types::{NonceMode, SignedTransactionV1, Transaction};
@@ -3540,8 +3332,6 @@ mod tests {
         assert_ne!(gas_key.get_hash(), v0.get_hash());
     }
 
-    /// One `view_state` page holding `keys` (all with value `b"v"`), with an
-    /// optional `last_key` continuation cursor.
     fn view_state_page(keys: &[&[u8]], last_key: Option<&[u8]>) -> serde_json::Value {
         let values: Vec<_> = keys
             .iter()
@@ -3578,7 +3368,6 @@ mod tests {
             .unwrap();
         let keys: Vec<&[u8]> = all.values.iter().map(|item| item.key.as_slice()).collect();
         assert_eq!(keys, [b"sea", b"seb", b"sec"]);
-        // The block fields come from the first page (all pages are pinned to it).
         assert_eq!(all.block_height, 9);
         assert_eq!(
             all.block_hash,
@@ -3596,9 +3385,6 @@ mod tests {
             params[0].get("after_key_base64").is_none(),
             "first page has no cursor"
         );
-        // The second page continues from `last_key`, stays paginated, and is
-        // pinned to the block hash the first page reported rather than
-        // re-sending the caller's (possibly moving) reference.
         assert_eq!(params[1]["limit"], RpcClient::DEFAULT_VIEW_STATE_PAGE_SIZE);
         assert_eq!(params[1]["after_key_base64"], STANDARD.encode(b"seb"));
         assert_eq!(params[0]["block_id"], 1);
@@ -3610,8 +3396,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_view_state_all_pins_later_pages_without_resolving_finality_up_front() {
-        // A finality reference goes straight to the first `view_state` page (no
-        // separate `block` round trip); later pages use that page's hash.
         let transport = CountingTransport::results([
             view_state_page(&[b"a"], Some(b"a")),
             view_state_page(&[b"b"], None),
@@ -3640,7 +3424,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_view_state_sends_only_a_positive_limit() {
-        // `(limit, expected params.limit)`: nearcore rejects `limit: 0`.
         let cases = [
             (None, None),
             (Some(0), None),
@@ -3685,8 +3468,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_view_state_all_result_is_ergonomic() {
-        // `ViewStateAllResult` holds its entries in `values` and iterates by
-        // value and by reference.
         let transport = CountingTransport::results([
             view_state_page(&[b"a"], Some(b"a")),
             view_state_page(&[b"b"], None),
@@ -3714,8 +3495,6 @@ mod tests {
     const ED_KEY: &str = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp";
     const SECP_KEY: &str = "secp256k1:5r22SrjrDvgY3wdQsnjgxkeAbU1VcM71FYvALEQWihjM3Xk4Be1CpETTqFccChQr4iJwDroSDVmgaWZv2AcXvYeL";
 
-    /// One `view_access_key_list` page listing `keys` (all full-access) with
-    /// an optional `last_key` cursor, read at `block_hash`.
     fn access_key_page(
         keys: &[&str],
         last_key: Option<&str>,
@@ -3776,8 +3555,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_view_access_key_list_follows_last_key_pinned_to_first_block() {
-        // The second page is read at a later block by a drifting node; the
-        // helper must still have asked for the first page's block.
         let transport = CountingTransport::results([
             access_key_page(&[ED_KEY], Some(ED_KEY), PAGE_ONE_HASH),
             access_key_page(&[SECP_KEY], None, "11111111111111111111111111111111"),
@@ -3799,7 +3576,6 @@ mod tests {
         assert_eq!(params.len(), 2, "one request per page");
         assert_eq!(params[0]["finality"], "final");
         assert!(params[0].get("block_id").is_none());
-        // Page 2 resumes after the first page's `last_key`, at its block hash.
         assert_eq!(params[1]["after_key"], ED_KEY);
         assert_eq!(params[1]["block_id"], PAGE_ONE_HASH);
         assert!(params[1].get("finality").is_none());
@@ -3866,7 +3642,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(page.keys.len(), 2);
-        // The cursor comes back as a handle, ready to send as `after_key`.
         let last_key = page.last_key.expect("truncated page carries a cursor");
         assert!(last_key.is_ml_dsa65_hash());
         assert_eq!(last_key.to_string(), ml_dsa_hash);
@@ -3920,7 +3695,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_too_many_access_keys() {
-        // Wire shape of nearcore's `RpcQueryError::TooManyAccessKeys`.
         let error: JsonRpcError = serde_json::from_value(serde_json::json!({
             "code": -32000,
             "message": "Server error",
@@ -3955,7 +3729,6 @@ mod tests {
             }
             other => panic!("expected TooManyAccessKeys, got {other:?}"),
         }
-        // Deterministic: re-sending the same unpaginated request can't help.
         assert!(!parsed.is_retryable());
         assert_eq!(parsed.block_height(), Some(211889547));
         assert_eq!(
@@ -3995,14 +3768,12 @@ mod tests {
             ),
             ("http://token@127.0.0.1:3030/", "http://127.0.0.1:3030"),
             ("http://[::1]:3030/v1", "http://[::1]:3030"),
-            // Keys in the path are hidden too.
             (
                 "https://mainnet.infura.io/v3/PATHKEY",
                 "https://mainnet.infura.io",
             ),
             ("https://go.getblock.io/PATHKEY/", "https://go.getblock.io"),
             ("https://rpc.ankr.com/near/PATHKEY", "https://rpc.ankr.com"),
-            // An `@` in the path is not userinfo.
             (
                 "https://rpc.provider.com/v1/@scope",
                 "https://rpc.provider.com",
@@ -4035,7 +3806,6 @@ mod tests {
             ("https://rpc.provider.com:bad?k=a@SECRET", "https://…"),
             ("https://user:p?apikey=a@SECRET", "https://…"),
             ("https://user:SECRET?", "https://…"),
-            // An `@` in the query or fragment is not userinfo.
             (
                 "https://rpc.provider.com?email=foo@bar&api_key=SECRET",
                 "https://rpc.provider.com",
@@ -4048,7 +3818,6 @@ mod tests {
                 "https://rpc.provider.com#user@SECRET",
                 "https://rpc.provider.com",
             ),
-            // A `://` in the query is not the scheme.
             (
                 "rpc.provider.com?apikey=SECRET&redirect=https://other.example",
                 "rpc.provider.com",
@@ -4060,23 +3829,21 @@ mod tests {
 
     #[test]
     fn test_is_retryable_status() {
-        // Retryable statuses
-        assert!(is_retryable_status(408)); // Request Timeout
-        assert!(is_retryable_status(429)); // Too Many Requests
-        assert!(is_retryable_status(500)); // Internal Server Error
-        assert!(is_retryable_status(502)); // Bad Gateway
-        assert!(is_retryable_status(503)); // Service Unavailable
-        assert!(is_retryable_status(504)); // Gateway Timeout
-        assert!(is_retryable_status(599)); // Edge of 5xx range
+        assert!(is_retryable_status(408));
+        assert!(is_retryable_status(429));
+        assert!(is_retryable_status(500));
+        assert!(is_retryable_status(502));
+        assert!(is_retryable_status(503));
+        assert!(is_retryable_status(504));
+        assert!(is_retryable_status(599));
 
-        // Non-retryable statuses
-        assert!(!is_retryable_status(200)); // OK
-        assert!(!is_retryable_status(201)); // Created
-        assert!(!is_retryable_status(400)); // Bad Request
-        assert!(!is_retryable_status(401)); // Unauthorized
-        assert!(!is_retryable_status(403)); // Forbidden
-        assert!(!is_retryable_status(404)); // Not Found
-        assert!(!is_retryable_status(422)); // Unprocessable Entity
+        assert!(!is_retryable_status(200));
+        assert!(!is_retryable_status(201));
+        assert!(!is_retryable_status(400));
+        assert!(!is_retryable_status(401));
+        assert!(!is_retryable_status(403));
+        assert!(!is_retryable_status(404));
+        assert!(!is_retryable_status(422));
     }
 
     #[test]
@@ -4107,7 +3874,6 @@ mod tests {
     #[test]
     fn test_invalid_transaction_parses_top_level_invalid_tx() {
         use crate::types::InvalidTxError;
-        // Some RPC versions put InvalidTxError at the top level
         let data = serde_json::json!({
             "InvalidTxError": {
                 "NotEnoughBalance": {
@@ -4129,7 +3895,6 @@ mod tests {
 
     #[test]
     fn test_invalid_transaction_falls_back_on_unparseable() {
-        // When data doesn't contain a parseable InvalidTxError, falls back
         let data = serde_json::json!({ "SomeOtherError": {} });
         let err = RpcError::invalid_tx("some error", Some(data));
         assert!(matches!(err, RpcError::InvalidTxUnparsed { .. }));
@@ -4159,7 +3924,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_unknown_access_key_legacy() {
-        // Legacy `query` endpoint includes requested_account_id in info
         let error = handler_error(
             "UNKNOWN_ACCESS_KEY",
             Some(serde_json::json!({
@@ -4187,7 +3951,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_unknown_access_key_experimental() {
-        // EXPERIMENTAL_view_access_key omits requested_account_id from info
         let error = handler_error("UNKNOWN_ACCESS_KEY", Some(serde_json::json!({
                     "public_key": "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp",
                     "block_height": 243789592,
@@ -4203,7 +3966,6 @@ mod tests {
                 block_height,
                 block_hash,
             } => {
-                // account_id falls back to "unknown" — caller enriches it
                 assert_eq!(account_id.as_str(), "unknown");
                 assert!(public_key.to_string().contains("ed25519:"));
                 assert_eq!(block_height, Some(243_789_592));
@@ -4526,7 +4288,6 @@ mod tests {
             }
             other => panic!("expected BlockNotFound, got {other:?}"),
         }
-        // Deterministic: must not inherit the catch-all's -32000 retry.
         assert!(!result.is_retryable());
 
         // rpc.testnet.near.org returns the all-zero hash when the header is
@@ -4550,7 +4311,6 @@ mod tests {
             other => panic!("expected BlockNotFound, got {other:?}"),
         }
 
-        // No usable info: fall back to the descriptive `data` string.
         let error = handler_error(
             "GARBAGE_COLLECTED_BLOCK",
             None,
@@ -4623,9 +4383,6 @@ mod tests {
         }
     }
 
-    /// The error a `tx_status` (or, for receipt-to-tx causes,
-    /// `receipt_to_tx`) call returns for this handler error, asserting the
-    /// number of attempts it took.
     async fn lookup_error(
         cause: &str,
         info: Option<serde_json::Value>,
@@ -4826,13 +4583,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((first, second), (1, 1));
-        // Both requests went through the one shared transport.
         assert_eq!(transport.calls(), 2);
     }
 
     #[test]
     fn test_receipt_to_tx_causes_are_specific_to_that_method() {
-        // The indexer also sends `UNSUPPORTED`; it is not a receipt-to-tx error.
         let error = handler_error(
             "UNSUPPORTED",
             Some(serde_json::json!({ "error_message": "no indexer" })),
@@ -4881,7 +4636,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_no_global_contract_code() {
-        // Account-id identifier
         let error =
             no_global_contract_code_error(serde_json::json!({ "account_id": "publisher.near" }));
         let result = parse_rpc_error(&error);
@@ -4898,7 +4652,6 @@ mod tests {
             other => panic!("expected GlobalContractNotFound(AccountId), got {other:?}"),
         }
 
-        // Code-hash identifier
         let error = no_global_contract_code_error(
             serde_json::json!({ "hash": "11111111111111111111111111111111" }),
         );
@@ -4944,13 +4697,10 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_no_global_contract_code_unparseable_identifier() {
-        // An unrecognized identifier shape must not demote the error to the
-        // generic Rpc variant — the cause name alone identifies it.
         let error = no_global_contract_code_error(serde_json::json!({ "unexpected": 42 }));
         let result = parse_rpc_error(&error);
         assert!(matches!(result, RpcError::GlobalContractNotFound { .. }));
 
-        // Same when the identifier field is missing entirely.
         let error = handler_error("NO_GLOBAL_CONTRACT_CODE", None, None);
         let result = parse_rpc_error(&error);
         assert!(matches!(result, RpcError::GlobalContractNotFound { .. }));
@@ -5015,8 +4765,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_too_large_contract_state_without_account_falls_through() {
-        // No recognizable account key: don't invent "unknown", surface the
-        // raw handler error instead.
         let error = handler_error(
             "TOO_LARGE_CONTRACT_STATE",
             Some(serde_json::json!({
@@ -5033,7 +4781,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_timeout() {
-        // Legacy-style payload with a hash but no `cause` tag.
         let hash = "9FtHUFBQsZ2MG77K3x3MJ9wjX3UT8zE1TczCrhZEcG8U";
         let (tx_hash, cause) = parse_timeout(Some(serde_json::json!({ "transaction_hash": hash })));
         assert_eq!(tx_hash, Some(hash.parse().unwrap()));
@@ -5063,7 +4810,6 @@ mod tests {
     fn test_parse_timeout_legacy_bare() {
         // Pre-2.14 nodes: unit `TimeoutError`, so no `info` at all.
         assert!(matches!(parse_timeout(None), (None, None)));
-        // Null / empty info are treated the same way.
         assert!(matches!(
             parse_timeout(Some(serde_json::Value::Null)),
             (None, None)
@@ -5120,8 +4866,6 @@ mod tests {
 
     #[test]
     fn test_parse_timeout_cause_pending_with_outcome() {
-        // `status` is the flattened `RpcTransactionResponse`, same shape as a
-        // successful `send_tx` result.
         let (_, cause) = parse_timeout(Some(serde_json::json!({
             "cause": "PENDING",
             "status": {
@@ -5171,7 +4915,6 @@ mod tests {
 
     #[test]
     fn test_parse_timeout_cause_unknown_preserves_raw() {
-        // A tag from a future nearcore.
         let raw = serde_json::json!({ "cause": "SOMETHING_NEW", "detail": 1 });
         let (_, cause) = parse_timeout(Some(raw.clone()));
         match cause {
@@ -5179,7 +4922,6 @@ mod tests {
             other => panic!("expected Unknown, got {other:?}"),
         }
 
-        // A known tag whose payload doesn't decode also keeps the raw JSON.
         let raw = serde_json::json!({ "cause": "PENDING", "status": { "bogus": true } });
         let (_, cause) = parse_timeout(Some(raw.clone()));
         match cause {
@@ -5190,7 +4932,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_contract_execution_legacy() {
-        // Legacy `query` endpoint includes contract_id and method_name in info
         let error = handler_error(
             "CONTRACT_EXECUTION_ERROR",
             Some(serde_json::json!({
@@ -5215,8 +4956,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_method_not_found_current_shape() {
-        // EXPERIMENTAL_call_function omits contract_id/method_name from info,
-        // but includes vm_error and a data string
         let error = handler_error(
             "CONTRACT_EXECUTION_ERROR",
             Some(serde_json::json!({
@@ -5236,7 +4975,6 @@ mod tests {
                 block_height,
                 block_hash,
             } => {
-                // The high-level view_function caller enriches both fields.
                 assert_eq!(contract_id.as_str(), "unknown");
                 assert_eq!(method_name, "unknown");
                 assert_eq!(block_height, Some(243_803_767));
@@ -5338,8 +5076,6 @@ mod tests {
 
     #[test]
     fn test_extract_contract_panic_message_preserves_source_casing() {
-        // The text after the prefix belongs to the contract author, so it is
-        // passed through byte for byte rather than re-cased.
         assert_eq!(
             extract_contract_panic_message("Smart contract panicked: Insufficient balance"),
             Some("Insufficient balance".to_string())
@@ -5365,7 +5101,6 @@ mod tests {
 
     #[test]
     fn test_extract_contract_panic_message_keeps_prefix_without_a_message() {
-        // Stripping would leave nothing to show, so the raw string is kept.
         assert_eq!(
             extract_contract_panic_message("Smart contract panicked"),
             Some("Smart contract panicked".to_string())
@@ -5427,7 +5162,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_code_does_not_exist_experimental() {
-        // EXPERIMENTAL_call_function returns CodeDoesNotExist as CONTRACT_EXECUTION_ERROR
         let error = handler_error(
             "CONTRACT_EXECUTION_ERROR",
             Some(serde_json::json!({
@@ -5467,8 +5201,6 @@ mod tests {
         }
     }
 
-    /// Build a `CONTRACT_EXECUTION_ERROR` whose only description of the
-    /// failure is the string form: no structured `vm_error` anywhere.
     fn legacy_string_error(data: Option<&str>, info: Option<serde_json::Value>) -> JsonRpcError {
         handler_error("CONTRACT_EXECUTION_ERROR", info, data.map(Value::from))
     }
@@ -5496,8 +5228,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_legacy_string_method_not_found_with_info_context() {
-        // `info` is present (legacy `query` shape with contract/method and
-        // block context) but carries no structured `vm_error`.
         let error = legacy_string_error(
             Some("Function call returned an error: MethodResolveError(MethodNotFound)"),
             Some(serde_json::json!({
@@ -5555,8 +5285,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_legacy_string_guest_panic_in_vm_error_string() {
-        // Legacy `query` shape: `vm_error` is the Debug rendering as a string,
-        // and there is no `data` at all.
         let error = legacy_string_error(
             None,
             Some(serde_json::json!({
@@ -5593,8 +5321,6 @@ mod tests {
     fn test_parse_rpc_error_legacy_string_unknown_stays_generic() {
         for data in [
             "Function call returned an error: WasmTrap(Unreachable)",
-            // A non-panic ExecutionError shares the container variant with
-            // panics but must not be promoted.
             "Function call returned an error: ExecutionError(\"memory access violation\")",
             // A known token embedded in another variant's free text does not
             // make that variant the outer error.
@@ -5609,8 +5335,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_structured_vm_error_wins_over_legacy_string() {
-        // When both shapes are present the structured field is authoritative,
-        // even if the string disagrees.
         let error = legacy_string_error(
             Some("Function call returned an error: MethodResolveError(MethodNotFound)"),
             Some(serde_json::json!({
@@ -5629,7 +5353,6 @@ mod tests {
         let original = "quote \" backslash \\ newline \n tab \t bell \u{7} unicode é 🚀";
         let rendered = format!("{original:?} trailing");
         assert_eq!(parse_debug_str(&rendered).as_deref(), Some(original));
-        // Unterminated or non-literal input is rejected rather than guessed.
         assert_eq!(parse_debug_str("\"unterminated"), None);
         assert_eq!(parse_debug_str("not a literal"), None);
     }
@@ -5651,7 +5374,6 @@ mod tests {
 
     #[test]
     fn test_parse_rpc_error_fallback_uninitialized_account() {
-        // The envelope without its `cause`, as a proxy might pass it on.
         let error = JsonRpcError {
             code: -32000,
             message: "Server error".to_string(),
@@ -5684,9 +5406,6 @@ mod tests {
         assert!(matches!(result, RpcError::Rpc { .. }));
     }
 
-    /// A handler error whose cause near-kit doesn't map keeps the node's
-    /// structured `cause.info` next to the cause name and the plain-string
-    /// `data`, so callers can read details no typed variant covers.
     #[tokio::test]
     async fn test_unmapped_cause_keeps_cause_info() {
         let info = serde_json::json!({
@@ -5755,8 +5474,6 @@ mod tests {
             matches!(e, RpcError::Network { status_code: Some(s), retryable: false, .. } if *s == status)
         }
         type Check = fn(&RpcError) -> bool;
-        // `(status, body, attempts with 2 retries allowed, expected error)`
-        // nearcore's "method not found", which it sends with HTTP 400.
         let method_not_found = serde_json::to_vec(&serde_json::json!({
             "jsonrpc": "2.0",
             "id": 0,
@@ -5790,7 +5507,6 @@ mod tests {
                 1,
                 |e| matches!(e, RpcError::ChunkNotFound(_)),
             ),
-            // nearcore 2.14's TIMEOUT_ERROR: retryable, so it is re-sent.
             (
                 408,
                 handler(
@@ -5827,8 +5543,6 @@ mod tests {
                 1,
                 |e| not_retryable_network(e, 418),
             ),
-            // A 5xx keeps the generic error: a cause near-kit doesn't know
-            // isn't retried, a missing one is.
             (
                 503,
                 rpc_error(
@@ -5845,8 +5559,6 @@ mod tests {
                 3,
                 |e| matches!(e, RpcError::Rpc { .. }),
             ),
-            // A rate limiter or gateway timeout that speaks JSON-RPC keeps
-            // its status's retry classification.
             (
                 429,
                 rpc_error(None, serde_json::json!({}), "Too many requests".into()),
@@ -5897,8 +5609,6 @@ mod tests {
                     )
                 },
             ),
-            // "Method not found" stays itself, so the nonce cache can fall
-            // back to the chain id; it is never retried.
             (400, method_not_found.clone(), 1, |e| {
                 matches!(e, RpcError::Rpc { code: -32601, .. }) && !e.is_retryable()
             }),
@@ -5971,9 +5681,6 @@ mod tests {
         }
     }
 
-    /// A 2xx body must carry the JSON-RPC envelope: without `jsonrpc` and a
-    /// numeric `id` it is a JSON decode error (with its serde `source()`),
-    /// not a missing result.
     #[tokio::test]
     async fn test_2xx_body_without_envelope_is_a_json_error() {
         let bodies: [&[u8]; 3] = [
@@ -6003,7 +5710,6 @@ mod tests {
     /// `"id": null`; the error inside is still decoded, at HTTP 200 and 400.
     #[tokio::test]
     async fn test_error_body_with_null_id_is_decoded() {
-        // nearcore's reply to a body that isn't JSON.
         let parse_error = serde_json::to_vec(&serde_json::json!({
             "jsonrpc": "2.0",
             "id": null,
@@ -6016,7 +5722,6 @@ mod tests {
             },
         }))
         .unwrap();
-        // A plain JSON-RPC 2.0 "invalid request", without NEAR's `cause`.
         let invalid_request =
             br#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}"#;
         for status in [200, 400] {
@@ -6117,9 +5822,6 @@ mod tests {
         }
     }
 
-    /// The library must not log above DEBUG for errors it hands back to the
-    /// caller. These install a capturing subscriber and check the level and
-    /// fields of every event `RpcClient::request` emits.
     #[cfg(feature = "tracing")]
     mod tracing_events {
         use tracing::Level;
@@ -6143,9 +5845,6 @@ mod tests {
             let log = EventLog::default();
             let _guard = log.install();
 
-            // The EXPERIMENTAL endpoint omits contract_id/method_name, so the
-            // parser produces `unknown::unknown` and `view_function` patches in
-            // the real names afterwards.
             let contract_id: AccountId = "contract.near".parse().unwrap();
             let error = rpc_with_handler_error(
                 "CONTRACT_EXECUTION_ERROR",
@@ -6174,7 +5873,6 @@ mod tests {
             assert_eq!(failed.level, Level::DEBUG);
             assert_eq!(failed.field("error.kind"), Some("MethodNotFound"));
 
-            // The pre-enrichment `Display` text must not leak into any event.
             let leaked: Vec<_> = events
                 .iter()
                 .filter(|e| e.fields.iter().any(|(_, v)| v.contains("unknown::unknown")))
@@ -6190,7 +5888,6 @@ mod tests {
             let log = EventLog::default();
             let _guard = log.install();
 
-            // Fails the first request with a retryable HTTP status, then succeeds.
             let transport = CountingTransport::queue([
                 (503, b"upstream unavailable".to_vec()),
                 (200, rpc_result(serde_json::json!({ "ok": true }))),
@@ -6224,8 +5921,6 @@ mod tests {
             assert_eq!(retry.field("max_attempts"), Some("2"));
         }
 
-        /// Moving to the next endpoint is a DEBUG event naming the failed
-        /// endpoint (scheme and host only) and the round.
         #[tokio::test]
         async fn failover_is_debug_and_names_the_endpoint_and_round() {
             const KEYED: &str = "https://USER:PASSWORD@primary.example.com/v3/PATHKEY";
@@ -6288,8 +5983,6 @@ mod tests {
             );
         }
 
-        /// The request span's `rpc.url` field shows only the scheme and host,
-        /// so a key in the path or userinfo never reaches the logs.
         #[tokio::test]
         async fn request_span_url_shows_only_scheme_and_host() {
             let log = EventLog::default();
@@ -6340,7 +6033,6 @@ mod tests {
         assert_eq!(view.block_height, 42);
         assert_eq!(view.block_hash, QUERY_BLOCK_HASH.parse().unwrap());
 
-        // Same wire shape for the global-contract lookups.
         let global = rpc
             .view_global_contract_code(code_hash, Finality::Final)
             .await
