@@ -66,8 +66,11 @@ falls into.
 
 ## Developing
 
-Build, test and lint commands, code style, where code goes and the dependency
-policy are in [AGENTS.md](AGENTS.md). Every change to the public API must show up
-in `public-api/`; run `scripts/public-api.sh --bless` and commit the diff with the
-change. Commits use conventional prefixes (`feat:`, `fix:`, `docs:`, `refactor:`,
-`test:`; `!` for breaking).
+Run `scripts/check.sh` before opening a pull request; it runs what CI's Lint,
+Test, Docs and Public API jobs check. The dependency allowlist and the rules for
+`#[non_exhaustive]` node types and facade re-exports live in
+`scripts/check-policy.py`, so changing that policy is a reviewed edit there.
+Every change to the public API must show up in `public-api/`; run
+`scripts/public-api.sh --bless` and commit the diff with the change. Pull request
+titles use conventional prefixes (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`;
+`!` for breaking), and CI checks them.
