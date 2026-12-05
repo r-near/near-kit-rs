@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use near_kit_primitives::ContractError;
 use near_kit_primitives::protocol::Action;
-use near_kit_primitives::rpc::{BlockReference, Finality, SendTxResponse, ViewFunctionResult};
+use near_kit_primitives::rpc::{
+    BlockReference, Finality, SendTxResponse, ViewFunctionResult, ViewStateInit,
+};
 use near_kit_primitives::transaction::CodecError;
 use near_kit_primitives::{
     AccountId, AccountIdRef, Contract, CryptoHash, Gas, NearToken, TxSender, Viewer, account,
@@ -135,6 +137,7 @@ impl Viewer for Backend {
         _contract_id: &AccountIdRef,
         method: &str,
         args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         block: BlockReference,
     ) -> Result<ViewFunctionResult, String> {
         self.views
@@ -237,6 +240,7 @@ impl Viewer for Unclonable {
         _contract_id: &AccountIdRef,
         _method: &str,
         _args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, String> {
         Ok(ViewFunctionResult::new(b"3".to_vec(), 1, CryptoHash::ZERO))

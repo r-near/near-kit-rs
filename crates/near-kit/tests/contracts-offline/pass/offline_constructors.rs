@@ -51,6 +51,7 @@ impl near_kit::Viewer for Fixed {
         _contract_id: &near_kit::AccountIdRef,
         _method: &str,
         _args: &[u8],
+        _state_init: Option<&near_kit::rpc::ViewStateInit>,
         _block: near_kit::rpc::BlockReference,
     ) -> Result<near_kit::rpc::ViewFunctionResult, Self::ViewError> {
         Ok(near_kit::rpc::ViewFunctionResult::new(b"3".to_vec(), 1, near_kit::CryptoHash::ZERO))

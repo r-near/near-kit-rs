@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use near_kit::rpc::{BlockReference, ViewFunctionResult};
+use near_kit::rpc::{BlockReference, ViewFunctionResult, ViewStateInit};
 use near_kit::{AccountIdRef, ContractError, CryptoHash, View, Viewer, account};
 use serde::{Deserialize, Deserializer};
 
@@ -47,6 +47,7 @@ impl Viewer for Scripted {
         _contract_id: &AccountIdRef,
         _method: &str,
         _args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, String> {
         let (bytes, height) = self.0.lock().unwrap().pop_front().expect("script ran out");

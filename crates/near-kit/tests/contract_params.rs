@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use borsh::BorshSerialize;
 use near_kit::protocol::Action;
-use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult};
+use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult, ViewStateInit};
 use near_kit::transaction::FunctionCall;
 use near_kit::{
     AccountId, AccountIdRef, Contract, CryptoHash, Gas, NearToken, TxSender, Viewer, account,
@@ -118,6 +118,7 @@ impl Viewer for Recorder {
         _contract_id: &AccountIdRef,
         _method: &str,
         args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, Self::ViewError> {
         self.args.lock().unwrap().push(args.to_vec());

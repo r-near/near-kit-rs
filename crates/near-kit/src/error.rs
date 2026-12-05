@@ -1,8 +1,8 @@
 use thiserror::Error;
 
 use crate::types::{
-    AccountId, CryptoHash, FinalExecutionOutcome, GlobalContractIdentifierView, InvalidTxError,
-    PublicKey, TxExecutionError, TxExecutionStatus,
+    AccountId, ActionsValidationError, CryptoHash, FinalExecutionOutcome,
+    GlobalContractIdentifierView, InvalidTxError, PublicKey, TxExecutionError, TxExecutionStatus,
 };
 
 pub(crate) use near_kit_primitives::ContractError;
@@ -430,6 +430,29 @@ pub enum RpcError {
         block_hash: Option<CryptoHash>,
     },
 
+    /// A view's state init failed the node's checks (`INVALID_STATE_INIT`,
+    /// nearcore 2.15+): it doesn't derive to the account viewed, or it breaks
+    /// a limit its action would have to meet. Only a view sent with a
+    /// [`ViewStateInit`](crate::rpc::ViewStateInit) returns it. A
+    /// deterministic state init whose global contract isn't published is
+    /// [`GlobalContractNotFound`](Self::GlobalContractNotFound) instead.
+    ///
+    /// Not retryable: the same state init fails again.
+    #[error("invalid state init: {message}")]
+    InvalidStateInit {
+        /// Why the node rejected the state init, such as
+        /// [`ActionsValidationError::InvalidDeterministicStateInitReceiver`],
+        /// or `None` if near-kit could not decode the node's error (then
+        /// `message` still has its text).
+        error: Option<ActionsValidationError>,
+        /// The node's description of the problem.
+        message: String,
+        /// Height of the block the view ran on, if the node reported one.
+        block_height: Option<u64>,
+        /// Hash of the block the view ran on, if the node reported one.
+        block_hash: Option<CryptoHash>,
+    },
+
     /// An unpaginated `view_access_key_list` request hit the node's cap
     /// (`TOO_MANY_ACCESS_KEYS`). Only `RpcClient::view_access_key_list_page`
     /// called without a `limit` or `after_key` can return it.
@@ -798,6 +821,7 @@ impl RpcError {
             RpcError::Timeout { .. } => "Timeout",
             RpcError::TooManyAccessKeys { .. } => "TooManyAccessKeys",
             RpcError::ExternalCallRefused { .. } => "ExternalCallRefused",
+            RpcError::InvalidStateInit { .. } => "InvalidStateInit",
         }
     }
 
@@ -816,7 +840,8 @@ impl RpcError {
             | RpcError::MethodNotFound { block_height, .. }
             | RpcError::ContractPanic { block_height, .. }
             | RpcError::TooManyAccessKeys { block_height, .. }
-            | RpcError::ExternalCallRefused { block_height, .. } => *block_height,
+            | RpcError::ExternalCallRefused { block_height, .. }
+            | RpcError::InvalidStateInit { block_height, .. } => *block_height,
             _ => None,
         }
     }
@@ -836,7 +861,8 @@ impl RpcError {
             | RpcError::MethodNotFound { block_hash, .. }
             | RpcError::ContractPanic { block_hash, .. }
             | RpcError::TooManyAccessKeys { block_hash, .. }
-            | RpcError::ExternalCallRefused { block_hash, .. } => *block_hash,
+            | RpcError::ExternalCallRefused { block_hash, .. }
+            | RpcError::InvalidStateInit { block_hash, .. } => *block_hash,
             _ => None,
         }
     }
@@ -1259,6 +1285,12 @@ mod tests {
             },
             RpcError::GlobalContractNotFound {
                 identifier: GlobalContractIdentifierView::AccountId(account_id),
+                block_height: Some(7),
+                block_hash: Some(block_hash),
+            },
+            RpcError::InvalidStateInit {
+                error: None,
+                message: "invalid".to_string(),
                 block_height: Some(7),
                 block_hash: Some(block_hash),
             },

@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use near_kit::protocol::Action;
-use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult};
+use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult, ViewStateInit};
 use near_kit::{AccountId, AccountIdRef, Contract, CryptoHash, TxSender, Viewer, account};
 
 #[near_kit::contract]
@@ -29,6 +29,7 @@ impl Viewer for Recorder {
         _contract_id: &AccountIdRef,
         method: &str,
         _args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, Self::ViewError> {
         self.methods.lock().unwrap().push(method.to_owned());

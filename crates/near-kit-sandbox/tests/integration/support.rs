@@ -37,6 +37,33 @@ pub(crate) async fn sandbox_2_13() -> Sandbox {
         .expect("2.13 sandbox must start")
 }
 
+/// nearcore 2.15's protocol version, which brings external calls and views
+/// with a state init.
+pub(crate) const PROTOCOL_VERSION_2_15: u32 = 89;
+
+/// A fresh 2.15.0-rc.1 sandbox, checked to run protocol 89 (a tagged
+/// `NEAR_SANDBOX_IMAGE` overrides the pinned version).
+pub(crate) async fn sandbox_2_15() -> Sandbox {
+    let sandbox = Sandbox::builder()
+        .version("2.15.0-rc.1")
+        .fresh()
+        .await
+        .expect("2.15 sandbox must start");
+    let status = sandbox
+        .root_account()
+        .near()
+        .rpc()
+        .status()
+        .await
+        .expect("status");
+    assert_eq!(
+        status.protocol_version, PROTOCOL_VERSION_2_15,
+        "this test needs nearcore 2.15 (node {})",
+        status.version.version
+    );
+    sandbox
+}
+
 pub(crate) fn client_for(
     sandbox: &Sandbox,
     account_id: &AccountId,

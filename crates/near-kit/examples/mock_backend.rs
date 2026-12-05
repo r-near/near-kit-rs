@@ -4,7 +4,9 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use near_kit::protocol::{Action, FunctionCallAction};
-use near_kit::rpc::{BlockReference, FinalExecutionOutcome, SendTxResponse, ViewFunctionResult};
+use near_kit::rpc::{
+    BlockReference, FinalExecutionOutcome, SendTxResponse, ViewFunctionResult, ViewStateInit,
+};
 use near_kit::standards::{FungibleToken, FungibleTokenClient};
 use near_kit::{
     AccountId, AccountIdRef, Contract, ContractError, CryptoHash, Gas, NearToken, TxSender, Viewer,
@@ -133,6 +135,7 @@ impl Viewer for MockChain {
         contract_id: &AccountIdRef,
         method: &str,
         _args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, String> {
         let views = self.views.lock().unwrap();

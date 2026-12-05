@@ -66,7 +66,7 @@ pub(crate) mod mock {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
-    use crate::rpc::{BlockReference, SendTxResponse, ViewFunctionResult};
+    use crate::rpc::{BlockReference, SendTxResponse, ViewFunctionResult, ViewStateInit};
     use crate::types::{AccountId, AccountIdRef, Action, CryptoHash};
     use crate::{TxSender, Viewer};
 
@@ -92,6 +92,7 @@ pub(crate) mod mock {
             _contract_id: &AccountIdRef,
             method: &str,
             args: &[u8],
+            _state_init: Option<&ViewStateInit>,
             block: BlockReference,
         ) -> Result<ViewFunctionResult, String> {
             self.blocks.lock().unwrap().push(block);

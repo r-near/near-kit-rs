@@ -8,9 +8,10 @@ use near_kit_primitives::protocol::{
     SignedTransaction as KitSignedTransaction, StorageError as KitStorageError, Transaction,
     TxExecutionError as KitTxExecutionError, UniversalStateInit, UniversalStateInitV1,
 };
+use near_kit_primitives::protocol::{GlobalContractId as KitGlobalContractId, StateInitV1};
 use near_kit_primitives::rpc::{
     AuthorizationContext as KitAuthorizationContext, FinalExecutionOutcome, Receipt as KitReceipt,
-    ReceiptContent, TransactionEnvelopeView as KitEnvelopeView,
+    ReceiptContent, TransactionEnvelopeView as KitEnvelopeView, ViewStateInit,
 };
 use near_kit_primitives::signer::SecretKey;
 use near_kit_primitives::{AccountId as KitAccountId, CryptoHash as KitHash, NearToken};
@@ -31,8 +32,9 @@ use near_primitives::types::{AccountId, Balance};
 use near_primitives::universal_state_init::RawStateInit;
 use near_primitives::utils::create_ecc_outcome_id;
 use near_primitives::views::{
-    EccTransactionView, FinalExecutionOutcomeView, FinalExecutionStatus, ReceiptView,
-    SignedTransactionView, TransactionEnvelopeView,
+    EccTransactionView, FinalExecutionOutcomeView, FinalExecutionStatus,
+    GlobalContractIdentifierView, ReceiptView, SignedTransactionView, StateInitView,
+    TransactionEnvelopeView,
 };
 use serde_json::{Value, json};
 
@@ -554,6 +556,30 @@ fn errors() -> Vec<(&'static str, Value)> {
             ))),
         ),
         (
+            "InvalidDeterministicStateInitReceiver",
+            to_json(&tx(InvalidTxError::ActionsValidation(
+                ActionsValidationError::InvalidDeterministicStateInitReceiver {
+                    receiver_id: "test.near".parse().unwrap(),
+                    derived_id: "0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30"
+                        .parse()
+                        .unwrap(),
+                },
+            ))),
+        ),
+        (
+            "InvalidUniversalStateInitReceiver",
+            to_json(&tx(InvalidTxError::ActionsValidation(
+                ActionsValidationError::InvalidUniversalStateInitReceiver {
+                    receiver_id: "0ur4hp47xzeqz730v3a6mnkwrccrq5j8012ekb7635js7fct47kpd0"
+                        .parse()
+                        .unwrap(),
+                    derived_id: "0u1kajgpx8a97y8ap8y03pvt8kbm2p2cn9k5h17bgw1wa21j88865g"
+                        .parse()
+                        .unwrap(),
+                },
+            ))),
+        ),
+        (
             "HostError ProhibitedInExternalCall",
             to_json(&HostError::ProhibitedInExternalCall {
                 method_name: "random_seed".to_owned(),
@@ -562,6 +588,48 @@ fn errors() -> Vec<(&'static str, Value)> {
         (
             "HostError DepositInExternalCall",
             to_json(&HostError::DepositInExternalCall),
+        ),
+    ]
+}
+
+/// The `state_init` of a `call_function` query, as nearcore writes it, and
+/// the near-kit value that should write the same JSON.
+fn state_inits() -> Vec<(&'static str, StateInitView, ViewStateInit)> {
+    let hash = [7; 32];
+    let data = |entries: &[(&[u8], &[u8])]| {
+        entries
+            .iter()
+            .map(|(k, v)| (k.to_vec(), v.to_vec()))
+            .collect()
+    };
+    let universal = UniversalStateInitV1::default()
+        .with_code(KitGlobalContractId::CodeHash(hash))
+        .with_data_entry("k", "v");
+    let raw = KitRawStateInit::from(universal);
+    vec![
+        (
+            "deterministic by hash",
+            StateInitView::Deterministic {
+                code: GlobalContractIdentifierView::CodeHash(CryptoHash(hash)),
+                data: data(&[(b"k", b"v"), (b"\x00", b"")]),
+            },
+            StateInitV1::code(KitGlobalContractId::CodeHash(hash))
+                .with_data_entry("k", "v")
+                .with_data_entry(b"\x00".to_vec(), Vec::new())
+                .into(),
+        ),
+        (
+            "deterministic by account",
+            StateInitView::Deterministic {
+                code: GlobalContractIdentifierView::AccountId("p.near".parse().unwrap()),
+                data: data(&[]),
+            },
+            StateInitV1::code(KitGlobalContractId::AccountId("p.near".parse().unwrap())).into(),
+        ),
+        (
+            "universal",
+            StateInitView::Universal(RawStateInit(raw.0.clone())),
+            raw.into(),
         ),
     ]
 }
@@ -600,6 +668,12 @@ fn fixture() -> Value {
         "external_calls": calls().iter().map(|(name, call)| call_vector(name, call)).collect::<Vec<_>>(),
         "views": Value::Object(named(views())),
         "errors": Value::Object(named(errors())),
+        "state_inits": Value::Object(named(
+            state_inits()
+                .into_iter()
+                .map(|(name, nearcore, _)| (name, to_json(&nearcore)))
+                .collect(),
+        )),
     })
 }
 
@@ -734,6 +808,8 @@ fn near_kit_decodes_nearcore_errors() {
                         )
                         | KitInvalidTxError::ActionsValidation(
                             KitActionsValidationError::TotalNumberOfGasKeyNoncesAddedExceeded { .. }
+                                | KitActionsValidationError::InvalidDeterministicStateInitReceiver { .. }
+                                | KitActionsValidationError::InvalidUniversalStateInitReceiver { .. }
                         )
                 ),
                 KitTxExecutionError::ActionError(error) => matches!(
@@ -745,5 +821,17 @@ fn near_kit_decodes_nearcore_errors() {
             }
         };
         assert!(ok, "{name} decoded to the wrong variant: {value}");
+    }
+}
+
+#[test]
+fn near_kit_writes_nearcores_state_init_views() {
+    for (name, nearcore, kit) in state_inits() {
+        assert_eq!(to_json(&kit), to_json(&nearcore), "{name}");
+        assert_eq!(
+            serde_json::from_value::<StateInitView>(to_json(&kit)).unwrap(),
+            nearcore,
+            "{name}"
+        );
     }
 }
