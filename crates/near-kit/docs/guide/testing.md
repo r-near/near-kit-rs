@@ -111,7 +111,7 @@ generated client, and the clones share the record:
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use near_kit::rpc::{BlockReference, ViewFunctionResult};
+use near_kit::rpc::{BlockReference, ViewFunctionResult, ViewStateInit};
 use near_kit::*;
 use serde_json::{Value, json};
 
@@ -139,6 +139,7 @@ impl Viewer for MockViewer {
         _contract_id: &AccountIdRef,
         method: &str,
         args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, String> {
         let args = serde_json::from_slice(args).unwrap_or(Value::Null);
@@ -181,13 +182,13 @@ calls views by name rather than through a typed client:
 
 ```rust
 # use std::sync::Arc;
-# use near_kit::rpc::{BlockReference, ViewFunctionResult};
+# use near_kit::rpc::{BlockReference, ViewFunctionResult, ViewStateInit};
 # use near_kit::*;
 # #[derive(Clone)]
 # struct MockViewer;
 # impl Viewer for MockViewer {
 #     type ViewError = String;
-#     async fn view_function(&self, _: &AccountIdRef, _: &str, _: &[u8], _: BlockReference) -> Result<ViewFunctionResult, String> {
+#     async fn view_function(&self, _: &AccountIdRef, _: &str, _: &[u8], _: Option<&ViewStateInit>, _: BlockReference) -> Result<ViewFunctionResult, String> {
 #         Ok(ViewFunctionResult::new(b"3".to_vec(), 1, CryptoHash::ZERO))
 #     }
 # }

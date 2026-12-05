@@ -9,7 +9,7 @@ use crate::MaybeSend;
 use crate::error::{Error, RpcError};
 use crate::types::{
     AccountId, AccountIdRef, Action, BlockReference, Final, SignedDelegateAction,
-    SignedTransaction, Signer, ViewFunctionResult, WaitLevel,
+    SignedTransaction, Signer, ViewFunctionResult, ViewStateInit, WaitLevel,
 };
 
 use super::near::Near;
@@ -421,9 +421,10 @@ impl<W: WaitLevel> crate::Viewer for SigningNear<W> {
         contract_id: &AccountIdRef,
         method: &str,
         args: &[u8],
+        state_init: Option<&ViewStateInit>,
         block: BlockReference,
     ) -> impl Future<Output = Result<ViewFunctionResult, RpcError>> + MaybeSend {
-        crate::Viewer::view_function(&self.near, contract_id, method, args, block)
+        crate::Viewer::view_function(&self.near, contract_id, method, args, state_init, block)
     }
 }
 

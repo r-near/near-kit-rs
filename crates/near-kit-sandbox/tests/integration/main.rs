@@ -22,6 +22,7 @@ mod tracing_integration;
 mod typed_contract_integration;
 mod typed_error_integration;
 mod universal_account_integration;
+mod view_state_init_integration;
 mod view_state_integration;
 
 mod support;

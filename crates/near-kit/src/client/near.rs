@@ -8,7 +8,9 @@ use crate::error::RpcError;
 use serde::de::DeserializeOwned;
 
 use crate::View;
-use crate::types::{AccountId, AccountIdRef, BlockReference, ViewFunctionResult, WaitLevel};
+use crate::types::{
+    AccountId, AccountIdRef, BlockReference, ViewFunctionResult, ViewStateInit, WaitLevel,
+};
 
 use super::endpoint::RpcEndpoint;
 use super::nonce_manager::GenesisHash;
@@ -362,9 +364,11 @@ impl crate::Viewer for Near {
         contract_id: &AccountIdRef,
         method: &str,
         args: &[u8],
+        state_init: Option<&ViewStateInit>,
         block: BlockReference,
     ) -> impl Future<Output = Result<ViewFunctionResult, RpcError>> + MaybeSend {
-        self.rpc.view_function(contract_id, method, args, block)
+        self.rpc
+            .view_function(contract_id, method, args, state_init, block)
     }
 }
 

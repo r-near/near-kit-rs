@@ -241,7 +241,7 @@ mod custom_backend {
 
     use near_kit::ContractError;
     use near_kit::protocol::Action;
-    use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult};
+    use near_kit::rpc::{BlockReference, SendTxResponse, ViewFunctionResult, ViewStateInit};
     use near_kit::*;
 
     #[near_kit::contract]
@@ -263,6 +263,7 @@ mod custom_backend {
             _contract_id: &AccountIdRef,
             _method: &str,
             _args: &[u8],
+            _state_init: Option<&ViewStateInit>,
             _block: BlockReference,
         ) -> Result<ViewFunctionResult, String> {
             Err("offline".to_owned())

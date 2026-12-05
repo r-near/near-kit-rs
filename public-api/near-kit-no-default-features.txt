@@ -161,6 +161,7 @@ pub use near_kit::rpc::ValidatorStakeView
 pub use near_kit::rpc::VersionedDelegateActionPayloadView
 pub use near_kit::rpc::ViewFunctionResult
 pub use near_kit::rpc::ViewStateAllResult
+pub use near_kit::rpc::ViewStateInit
 pub use near_kit::rpc::ViewStateResult
 #[non_exhaustive] pub enum near_kit::rpc::ReceiptToTxError
 pub near_kit::rpc::ReceiptToTxError::BudgetExceeded
@@ -242,6 +243,11 @@ pub near_kit::rpc::RpcError::InvalidAccount::block_hash: core::option::Option<ne
 pub near_kit::rpc::RpcError::InvalidAccount::block_height: core::option::Option<u64>
 pub near_kit::rpc::RpcError::InvalidResponse(alloc::string::String)
 pub near_kit::rpc::RpcError::InvalidShardId(alloc::string::String)
+pub near_kit::rpc::RpcError::InvalidStateInit
+pub near_kit::rpc::RpcError::InvalidStateInit::block_hash: core::option::Option<near_kit_primitives::types::hash::CryptoHash>
+pub near_kit::rpc::RpcError::InvalidStateInit::block_height: core::option::Option<u64>
+pub near_kit::rpc::RpcError::InvalidStateInit::error: core::option::Option<near_kit_primitives::types::error::ActionsValidationError>
+pub near_kit::rpc::RpcError::InvalidStateInit::message: alloc::string::String
 pub near_kit::rpc::RpcError::InvalidTx(near_kit_primitives::types::error::InvalidTxError)
 pub near_kit::rpc::RpcError::InvalidTxUnparsed
 pub near_kit::rpc::RpcError::InvalidTxUnparsed::details: core::option::Option<serde_json::value::Value>

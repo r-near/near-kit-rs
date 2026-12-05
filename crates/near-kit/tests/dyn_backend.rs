@@ -2,7 +2,7 @@
 //! trait in front of `Viewer` and `TxSender`, from near-kit's public API.
 //!
 //! `impl Viewer for dyn _` awaits the boxed future inside an `async fn`:
-//! `view_function` borrows four arguments with independent lifetimes, and
+//! `view_function` borrows five arguments with independent lifetimes, and
 //! returning the `BoxFuture` directly fails with E0700 (its single lifetime
 //! is their intersection, which the opaque return type can't name).
 #![cfg(all(feature = "contracts", feature = "rpc"))]
@@ -10,7 +10,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use near_kit::protocol::Action;
-use near_kit::rpc::{BlockReference, BoxFuture, SendTxResponse, ViewFunctionResult};
+use near_kit::rpc::{BlockReference, BoxFuture, SendTxResponse, ViewFunctionResult, ViewStateInit};
 use near_kit::*;
 
 type DynError = Box<dyn std::error::Error + Send + Sync>;
@@ -21,6 +21,7 @@ trait DynBackend: MaybeSend + MaybeSync {
         contract_id: &'a AccountIdRef,
         method: &'a str,
         args: &'a [u8],
+        state_init: Option<&'a ViewStateInit>,
         block: BlockReference,
     ) -> BoxFuture<'a, Result<ViewFunctionResult, DynError>>;
     fn dyn_account_id(&self) -> &AccountId;
@@ -43,10 +44,11 @@ where
         contract_id: &'a AccountIdRef,
         method: &'a str,
         args: &'a [u8],
+        state_init: Option<&'a ViewStateInit>,
         block: BlockReference,
     ) -> BoxFuture<'a, Result<ViewFunctionResult, DynError>> {
         Box::pin(async move {
-            self.view_function(contract_id, method, args, block)
+            self.view_function(contract_id, method, args, state_init, block)
                 .await
                 .map_err(Into::into)
         })
@@ -73,9 +75,11 @@ impl Viewer for dyn DynBackend + '_ {
         contract_id: &AccountIdRef,
         method: &str,
         args: &[u8],
+        state_init: Option<&ViewStateInit>,
         block: BlockReference,
     ) -> Result<ViewFunctionResult, DynError> {
-        self.dyn_view(contract_id, method, args, block).await
+        self.dyn_view(contract_id, method, args, state_init, block)
+            .await
     }
 }
 
@@ -121,6 +125,7 @@ impl Viewer for Mock {
         _c: &AccountIdRef,
         method: &str,
         _a: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _b: BlockReference,
     ) -> Result<ViewFunctionResult, Offline> {
         if method == "get" {

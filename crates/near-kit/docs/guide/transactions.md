@@ -236,7 +236,7 @@ Share it through `Arc`, `Box` or `&`, which forward `TxSender`; `Rc`
 doesn't. A [`Viewer`](crate::Viewer) erases the same way. Write the
 `view_function` of its trait object as an `async fn` that awaits the boxed
 future: returning that future directly fails with E0700, since its single
-lifetime ties together four borrows that the trait keeps separate.
+lifetime ties together five borrows that the trait keeps separate.
 
 ## The actions
 
@@ -487,6 +487,32 @@ contract and its client share them. A state init you are handed travels as
 before you fund the address, rather than decoding them into a
 `UniversalStateInit` and deriving from that: the typed decode accepts
 non-canonical bytes, whose re-encoding has a different id.
+
+### Viewing an account before its state init
+
+A view with [`View::state_init`](crate::View::state_init) (nearcore 2.15+)
+runs as if the state init were installed, so you can call the contract a
+`0s` or `0u` account will run before the account is initialized, or before
+anyone has funded it. Nothing is written. If the account already has its
+state, the node only checks that the state init derives to it.
+
+```rust,no_run
+use near_kit::protocol::{StateInit, StateInitV1, derive_deterministic_account_id};
+use near_kit::*;
+
+# async fn example(near: &Near) -> Result<(), Error> {
+let state_init: StateInit = StateInitV1::code(account!("wallets.publisher.testnet"))
+    .with_data_entry(b"owner".to_vec(), b"alice.testnet".to_vec())
+    .into();
+let account_id = derive_deterministic_account_id(&state_init);
+
+let owner: String = near.view(account_id, "owner").state_init(state_init).await?;
+# Ok(())
+# }
+```
+
+A state init that doesn't derive to the account fails with
+[`RpcError::InvalidStateInit`](crate::rpc::RpcError::InvalidStateInit).
 
 ## External calls (NEP-667)
 

@@ -628,11 +628,55 @@
         }
       }
     },
+    "InvalidDeterministicStateInitReceiver": {
+      "InvalidTxError": {
+        "ActionsValidation": {
+          "InvalidDeterministicStateInitReceiver": {
+            "receiver_id": "test.near",
+            "derived_id": "0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30"
+          }
+        }
+      }
+    },
+    "InvalidUniversalStateInitReceiver": {
+      "InvalidTxError": {
+        "ActionsValidation": {
+          "InvalidUniversalStateInitReceiver": {
+            "receiver_id": "0ur4hp47xzeqz730v3a6mnkwrccrq5j8012ekb7635js7fct47kpd0",
+            "derived_id": "0u1kajgpx8a97y8ap8y03pvt8kbm2p2cn9k5h17bgw1wa21j88865g"
+          }
+        }
+      }
+    },
     "HostError ProhibitedInExternalCall": {
       "ProhibitedInExternalCall": {
         "method_name": "random_seed"
       }
     },
     "HostError DepositInExternalCall": "DepositInExternalCall"
+  },
+  "state_inits": {
+    "deterministic by hash": {
+      "deterministic": {
+        "code": {
+          "hash": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"
+        },
+        "data": {
+          "AA==": "",
+          "aw==": "dg=="
+        }
+      }
+    },
+    "deterministic by account": {
+      "deterministic": {
+        "code": {
+          "account_id": "p.near"
+        },
+        "data": {}
+      }
+    },
+    "universal": {
+      "universal": "AAEABwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcBAAAAAQAAAGsBAAAAdgAAAAA="
+    }
   }
 }

@@ -14,7 +14,8 @@ use crate::error::CodecError;
 use crate::platform::{BoxFuture, MaybeSend, MaybeSync};
 use crate::transaction::FunctionCall;
 use crate::types::{
-    AccountId, AccountIdRef, Action, BlockReference, Gas, NearToken, ViewFunctionResult, WaitLevel,
+    AccountId, AccountIdRef, Action, BlockReference, Gas, NearToken, ViewFunctionResult,
+    ViewStateInit, WaitLevel,
 };
 
 /// A backend that can run contract view functions.
@@ -40,11 +41,16 @@ pub trait Viewer: MaybeSend + MaybeSync {
 
     /// Run `method` on `contract_id` with already-encoded `args`, reading the
     /// state at `block`.
+    ///
+    /// With a `state_init`, the view runs as if it were installed on an
+    /// account that has no state yet (see [`ViewStateInit`]). A backend that
+    /// can't send one should fail the view rather than run it without.
     fn view_function(
         &self,
         contract_id: &AccountIdRef,
         method: &str,
         args: &[u8],
+        state_init: Option<&ViewStateInit>,
         block: BlockReference,
     ) -> impl Future<Output = Result<ViewFunctionResult, Self::ViewError>> + MaybeSend;
 }
@@ -237,7 +243,7 @@ pub enum ContractError<E> {
 ///
 /// ```rust
 /// use near_kit_primitives::View;
-/// use near_kit_primitives::rpc::{BlockReference, ViewFunctionResult};
+/// use near_kit_primitives::rpc::{BlockReference, ViewFunctionResult, ViewStateInit};
 /// use near_kit_primitives::{AccountIdRef, CryptoHash, Viewer, account};
 ///
 /// struct Fixed;
@@ -250,6 +256,7 @@ pub enum ContractError<E> {
 ///         _contract_id: &AccountIdRef,
 ///         _method: &str,
 ///         _args: &[u8],
+///         _state_init: Option<&ViewStateInit>,
 ///         _block: BlockReference,
 ///     ) -> Result<ViewFunctionResult, Self::ViewError> {
 ///         Ok(ViewFunctionResult::new(b"42".to_vec(), 1, CryptoHash::ZERO))
@@ -284,6 +291,7 @@ pub struct View<'a, C, T> {
     contract_id: AccountId,
     method: String,
     args: Result<Vec<u8>, CodecError>,
+    state_init: Option<ViewStateInit>,
     block: BlockReference,
     decode: fn(&[u8]) -> Result<T, CodecError>,
     _future: PhantomData<&'a ()>,
@@ -302,6 +310,7 @@ impl<C, T> View<'_, C, T> {
             contract_id,
             method,
             args: Ok(args),
+            state_init: None,
             block: BlockReference::default(),
             decode,
             _future: PhantomData,
@@ -372,6 +381,22 @@ impl<C, T> View<'_, C, T> {
         self
     }
 
+    /// Run the view as if `state_init` were installed, for an account that
+    /// has no state yet: a `0s` or `0u` account before its state init lands,
+    /// or before it exists at all.
+    ///
+    /// Takes a deterministic [`StateInit`](crate::protocol::StateInit) or
+    /// [`StateInitV1`](crate::protocol::StateInitV1), or a universal
+    /// [`UniversalStateInit`](crate::protocol::UniversalStateInit),
+    /// [`UniversalStateInitV1`](crate::protocol::UniversalStateInitV1) or
+    /// [`RawStateInit`](crate::protocol::RawStateInit). See
+    /// [`ViewStateInit`] for what the node does with it. Needs nearcore
+    /// 2.15+; an older node ignores it.
+    pub fn state_init(mut self, state_init: impl Into<ViewStateInit>) -> Self {
+        self.state_init = Some(state_init.into());
+        self
+    }
+
     /// Read at a specific block height, hash or finality.
     pub fn at(mut self, block: impl Into<BlockReference>) -> Self {
         self.block = block.into();
@@ -424,7 +449,13 @@ impl<C, T> View<'_, C, T> {
         // error.
         match self
             .backend
-            .view_function(&self.contract_id, &self.method, &args, self.block)
+            .view_function(
+                &self.contract_id,
+                &self.method,
+                &args,
+                self.state_init.as_ref(),
+                self.block,
+            )
             .await
         {
             Ok(raw) => Ok(raw),
@@ -440,8 +471,8 @@ impl<C, T> View<'_, C, T> {
     }
 }
 
-/// Clones the backend, the encoded arguments and the block, so one view can
-/// be run again, for instance on every tick of a poll.
+/// Clones the backend, the encoded arguments, the state init and the block,
+/// so one view can be run again, for instance on every tick of a poll.
 ///
 /// A view whose arguments failed to encode clones into one that fails the
 /// same way: same [`CodecError`] variant and message (and Borsh
@@ -457,6 +488,7 @@ impl<C: Clone, T> Clone for View<'_, C, T> {
                 Ok(args) => Ok(args.clone()),
                 Err(error) => Err(copy_codec_error(error)),
             },
+            state_init: self.state_init.clone(),
             block: self.block,
             decode: self.decode,
             _future: PhantomData,
@@ -481,6 +513,7 @@ impl<C, T> fmt::Debug for View<'_, C, T> {
             .field("contract_id", &self.contract_id)
             .field("method", &self.method)
             .field("args", &self.args.as_ref().map(Vec::len))
+            .field("state_init", &self.state_init)
             .field("block", &self.block)
             .finish_non_exhaustive()
     }
@@ -749,9 +782,10 @@ macro_rules! forward {
                 contract_id: &AccountIdRef,
                 method: &str,
                 args: &[u8],
+                state_init: Option<&ViewStateInit>,
                 block: BlockReference,
             ) -> impl Future<Output = Result<ViewFunctionResult, Self::ViewError>> + MaybeSend {
-                (**self).view_function(contract_id, method, args, block)
+                (**self).view_function(contract_id, method, args, state_init, block)
             }
         }
 
@@ -890,6 +924,7 @@ mod tests {
     struct MockViewer {
         answer: Vec<u8>,
         seen: Mutex<Option<Seen>>,
+        state_init: Mutex<Option<ViewStateInit>>,
     }
 
     impl MockViewer {
@@ -897,6 +932,7 @@ mod tests {
             Arc::new(Self {
                 answer: answer.to_vec(),
                 seen: Mutex::new(None),
+                state_init: Mutex::new(None),
             })
         }
     }
@@ -909,8 +945,10 @@ mod tests {
             contract_id: &AccountIdRef,
             method: &str,
             args: &[u8],
+            state_init: Option<&ViewStateInit>,
             block: BlockReference,
         ) -> Result<ViewFunctionResult, String> {
+            *self.state_init.lock().unwrap() = state_init.cloned();
             *self.seen.lock().unwrap() = Some((
                 contract_id.to_owned(),
                 method.to_owned(),
@@ -1039,6 +1077,35 @@ mod tests {
         assert_eq!(result.logs, ["log"]);
         let (_, _, _, block) = viewer.seen.lock().unwrap().take().unwrap();
         assert_eq!(block, BlockReference::Finality(Finality::Optimistic));
+    }
+
+    #[test]
+    fn state_init_reaches_the_backend_and_survives_a_clone() {
+        use crate::protocol::{RawStateInit, StateInitV1};
+
+        let viewer = MockViewer::new(b"1");
+        let plain = view_json::<_, u64>(viewer.clone(), contract(), "get", Ok(Vec::new()));
+        run(plain.clone()).unwrap();
+        assert_eq!(*viewer.state_init.lock().unwrap(), None);
+
+        let deterministic = StateInitV1::code(CryptoHash::ZERO).with_data_entry("k", "v");
+        let view = plain.state_init(deterministic.clone());
+        run(view.clone()).unwrap();
+        let sent = viewer.state_init.lock().unwrap().take();
+        assert_eq!(
+            sent,
+            Some(ViewStateInit::Deterministic(deterministic.into()))
+        );
+        run(view.clone()).unwrap();
+        assert_eq!(viewer.state_init.lock().unwrap().take(), sent);
+        assert!(format!("{view:?}").contains("Deterministic"));
+
+        run(view.state_init(RawStateInit(vec![1, 2]))).unwrap();
+        assert_eq!(
+            viewer.state_init.lock().unwrap().take(),
+            Some(ViewStateInit::Universal(RawStateInit(vec![1, 2]))),
+            "a later state init replaces an earlier one"
+        );
     }
 
     #[test]
@@ -1334,6 +1401,7 @@ mod tests {
                 _: &AccountIdRef,
                 _: &str,
                 _: &[u8],
+                _: Option<&ViewStateInit>,
                 _: BlockReference,
             ) -> Result<ViewFunctionResult, Self::ViewError> {
                 Ok(ViewFunctionResult::new(Vec::new(), 0, CryptoHash::ZERO))
