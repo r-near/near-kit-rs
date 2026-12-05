@@ -41,7 +41,7 @@ base64 = "0.23"
 ed25519-dalek = { version = "3", features = ["rand_core"] }
 sha2 = "0.11"
 sha3 = "0.12"
-ml-dsa-lean = "0.2.2"
+ml-dsa-lean = "0.3"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 bip39 = "3"
 hmac = "0.13"
