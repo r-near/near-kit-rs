@@ -172,8 +172,8 @@ impl From<RpcError> for SandboxError {
 }
 
 const DEFAULT_IMAGE: &str = "nearprotocol/sandbox";
-// nearcore 2.14 (protocol v88).
-const DEFAULT_VERSION: &str = "2.14.0";
+// nearcore 2.15 release candidate (protocol v89).
+const DEFAULT_VERSION: &str = "2.15.0-rc.1";
 
 const RPC_PORT: ContainerPort = ContainerPort::Tcp(3030);
 
