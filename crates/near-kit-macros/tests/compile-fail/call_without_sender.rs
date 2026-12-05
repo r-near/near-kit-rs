@@ -1,7 +1,7 @@
 //! A `#[call]` method on a client whose backend can't send transactions
 //! reports the `TxSender` diagnostic, not "remove the `.await`".
 
-use near_kit::rpc::{BlockReference, ViewFunctionResult};
+use near_kit::rpc::{BlockReference, ViewFunctionResult, ViewStateInit};
 use near_kit::*;
 
 #[near_kit::contract]
@@ -23,6 +23,7 @@ impl Viewer for ViewOnly {
         _contract_id: &AccountIdRef,
         _method: &str,
         _args: &[u8],
+        _state_init: Option<&ViewStateInit>,
         _block: BlockReference,
     ) -> Result<ViewFunctionResult, String> {
         Err("offline".to_owned())

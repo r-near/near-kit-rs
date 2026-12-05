@@ -36,6 +36,18 @@ the copy itself. It is gone; callers on an RC write:
 | `ExternalCallResponse` (from `RpcClient::send_external_call`) | `RpcTransactionResponse`, with `transaction_hash` set to the copy's id once there is an outcome |
 | `response.transaction_id()` | `response.outcome.as_ref().map(\|o\| o.transaction_outcome.id)`, or `response.transaction_hash` (all zeros at `TxExecutionStatus::None`) |
 
+**A view can run with a state init (nearcore 2.15).** `View::state_init(..)`
+runs a view as if a `0s` or `0u` account's state init were installed, so
+a view works before the account is initialized or even exists. A state
+init the node rejects fails with `RpcError::InvalidStateInit`. The
+`Viewer` trait and `RpcClient::view_function` take the state init as a
+new argument:
+
+| 0.34 | 0.35 |
+|---|---|
+| `fn view_function(&self, contract_id, method, args, block)` in a custom `Viewer` (error E0050) | Add `state_init: Option<&ViewStateInit>` (from `near_kit::rpc`) before `block`. Forward it, or fail the view if the backend can't send it |
+| `near.rpc().view_function(&id, method, args, block)` | `near.rpc().view_function(&id, method, args, None, block)`, or `Some(&state_init)` |
+
 **`transfer_call` takes a memo on the FT and NFT clients.** Like
 `transfer`, and in NEP-141's and NEP-171's argument order.
 

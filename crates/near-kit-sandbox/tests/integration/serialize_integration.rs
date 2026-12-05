@@ -295,7 +295,7 @@ async fn views_and_outcomes_serialize_to_the_nodes_json() {
     check("view_gas_key_nonces", &nonces, &raw_nonces, &[]);
 
     let result = rpc
-        .view_function(&account_id, "get_messages", b"{}", final_)
+        .view_function(&account_id, "get_messages", b"{}", None, final_)
         .await
         .unwrap();
     let raw_result = raw(

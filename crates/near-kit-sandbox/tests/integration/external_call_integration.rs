@@ -10,36 +10,10 @@ use near_kit::transaction::{Final, FunctionCall};
 use near_kit::{AccountId, CryptoHash, Gas, Near, NearToken, SigningNear};
 use near_kit_sandbox::Sandbox;
 
-use super::support::funded_account;
-
-/// nearcore 2.15's protocol version, which brings external calls.
-const EXTERNAL_CALLS_PROTOCOL_VERSION: u32 = 89;
+use super::support::{PROTOCOL_VERSION_2_15, funded_account, sandbox_2_15};
 
 fn external_call_wasm() -> Vec<u8> {
     include_bytes!("../contracts/external_call.wasm").to_vec()
-}
-
-/// A fresh 2.15.0 sandbox, checked to run protocol 89 (a tagged
-/// `NEAR_SANDBOX_IMAGE` overrides the pinned version).
-async fn sandbox_2_15() -> Sandbox {
-    let sandbox = Sandbox::builder()
-        .version("2.15.0")
-        .fresh()
-        .await
-        .expect("2.15 sandbox must start");
-    let status = sandbox
-        .root_account()
-        .near()
-        .rpc()
-        .status()
-        .await
-        .expect("status");
-    assert_eq!(
-        status.protocol_version, EXTERNAL_CALLS_PROTOCOL_VERSION,
-        "external calls need nearcore 2.15 (node {})",
-        status.version.version
-    );
-    sandbox
 }
 
 async fn contract(sandbox: &Sandbox, root: &SigningNear) -> AccountId {
@@ -226,7 +200,7 @@ async fn an_accepted_call_runs_and_is_found_by_its_unique_id() {
         );
         assert_eq!(
             action.creation_protocol_version,
-            Some(EXTERNAL_CALLS_PROTOCOL_VERSION)
+            Some(PROTOCOL_VERSION_2_15)
         );
         assert_eq!(action.signer_id, contract_id);
     }
@@ -617,7 +591,7 @@ async fn a_node_before_2_15_cannot_parse_an_external_call() {
     let root = sandbox.root_account();
     let near = root.near();
     let status = near.rpc().status().await.expect("status");
-    if status.protocol_version >= EXTERNAL_CALLS_PROTOCOL_VERSION
+    if status.protocol_version >= PROTOCOL_VERSION_2_15
         && std::env::var_os("NEAR_SANDBOX_IMAGE").is_some()
     {
         eprintln!(
@@ -627,7 +601,7 @@ async fn a_node_before_2_15_cannot_parse_an_external_call() {
         return;
     }
     assert!(
-        status.protocol_version < EXTERNAL_CALLS_PROTOCOL_VERSION,
+        status.protocol_version < PROTOCOL_VERSION_2_15,
         "this test needs a node before 2.15 (node {})",
         status.version.version
     );

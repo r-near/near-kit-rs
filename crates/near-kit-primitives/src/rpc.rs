@@ -70,5 +70,5 @@ pub use crate::types::{
     StatusResponse, SyncCheckpoint, SyncInfo, TransactionEnvelopeView, TransactionView, TrieSplit,
     TxExecutionStatus, ValidatorInfo, ValidatorKickoutReason, ValidatorKickoutView,
     ValidatorStakeView, VersionedDelegateActionPayloadView, ViewFunctionResult, ViewStateAllResult,
-    ViewStateResult,
+    ViewStateInit, ViewStateResult,
 };
