@@ -4,6 +4,12 @@ All notable changes to `near-kit-sandbox` are documented in this file.
 
 ## [Unreleased]
 
+## [0.35.0-rc.5](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.4...near-kit-sandbox-v0.35.0-rc.5) - 2026-12-05
+
+### Other
+
+- prune redundant code comments ([#473](https://github.com/r-near/near-kit-rs/pull/473))
+
 ## [0.35.0-rc.4](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.3...near-kit-sandbox-v0.35.0-rc.4) - 2026-12-03
 
 ### Fixed
