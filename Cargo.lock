@@ -1825,9 +1825,9 @@ dependencies = [
 
 [[package]]
 name = "ml-dsa-lean"
-version = "0.2.2"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ad01eb16262bc3c23c05439f19c6e37a0a1d354b24a80acfe5b357786f0c97e"
+checksum = "6392301b8d61365b4479a144b31dc5f50372558f5e732ddf4c038f617ec26dbd"
 
 [[package]]
 name = "near-account-id"
