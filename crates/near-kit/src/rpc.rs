@@ -9,7 +9,7 @@
 //! The views of accounts, access keys, contract code and state, view call
 //! results, execution outcomes, receipts and the errors inside them, blocks,
 //! gas prices and node status serialize to the RPC JSON of nearcore 2.15
-//! (checked against responses from a 2.15.0-rc.1 sandbox), so a tool can
+//! (checked against responses from a 2.15.0 sandbox), so a tool can
 //! print what it got in the node's own format. The JSON is what near-kit
 //! holds, not a copy of what the node sent:
 //!

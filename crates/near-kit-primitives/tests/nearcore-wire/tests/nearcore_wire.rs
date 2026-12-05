@@ -596,7 +596,7 @@ fn fixture() -> Value {
             .collect()
     };
     json!({
-        "source": "near-primitives 0.39.0-rc.1 (nearcore 2.15.0-rc.1)",
+        "source": "near-primitives 0.39.0 (nearcore 2.15.0)",
         "external_calls": calls().iter().map(|(name, call)| call_vector(name, call)).collect::<Vec<_>>(),
         "views": Value::Object(named(views())),
         "errors": Value::Object(named(errors())),
