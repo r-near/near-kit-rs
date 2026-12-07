@@ -29,8 +29,11 @@ fn types_are_upstreams() {
     else {
         panic!("expected a UniversalStateInit action");
     };
-    assert_eq!(action.state_init, raw.0);
-    assert_eq!(action.decode_state_init().unwrap(), theirs);
+    assert_eq!(action.state_init, raw);
+    assert_eq!(
+        UniversalStateInit::try_from(&action.state_init).unwrap(),
+        theirs
+    );
 }
 
 /// near-global-contracts 0.3.2's portable NEP-655 canonicality vectors
@@ -131,7 +134,11 @@ fn canonicality_vectors() {
             panic!("expected a UniversalStateInit action");
         };
         assert_eq!(action.derive_account_id().as_str(), *id, "{name}");
-        assert_eq!(action.decode_state_init().unwrap(), typed, "{name}");
+        assert_eq!(
+            UniversalStateInit::try_from(&action.state_init).unwrap(),
+            typed,
+            "{name}"
+        );
     }
     for (name, hex) in INVALID {
         let raw = RawStateInit::from(hex::decode(hex).unwrap());
@@ -143,7 +150,7 @@ fn canonicality_vectors() {
             panic!("expected a UniversalStateInit action");
         };
         assert_eq!(
-            action.decode_state_init().is_ok(),
+            UniversalStateInit::try_from(&action.state_init).is_ok(),
             error == StateInitError::NonCanonical,
             "{name}"
         );

@@ -26,7 +26,7 @@ use super::error::{ActionError, ActionErrorKind, InvalidTxError, TxExecutionErro
 use super::transaction::{NonceMode, TransactionNonce};
 use super::{
     AccountId, AccountIdRef, CryptoHash, Gas, NearToken, Nonce, PublicKey, PublicKeyHandle,
-    Signature,
+    RawStateInit, Signature,
 };
 use crate::error::ActionViewConversionError;
 use crate::events::Event;
@@ -2198,8 +2198,7 @@ pub enum ActionView {
     #[non_exhaustive]
     UniversalStateInit {
         /// The borsh-encoded `UniversalStateInit` bytes (base64 on the wire).
-        #[serde_as(as = "Base64")]
-        state_init: Vec<u8>,
+        state_init: RawStateInit,
         /// NEAR attached to the account.
         deposit: NearToken,
     },
@@ -4341,7 +4340,7 @@ mod tests {
         assert_eq!(
             convert(json).unwrap(),
             Action::UniversalStateInit(UniversalStateInitAction {
-                state_init: vec![0, 0, 0],
+                state_init: RawStateInit(vec![0, 0, 0]),
                 deposit: NearToken::from_near(1),
             })
         );
