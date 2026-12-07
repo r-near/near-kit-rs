@@ -449,6 +449,27 @@ alice
 # }
 ```
 
+The same lines give the `0u` address of an ML-DSA-65 key. `with_access_key`
+stores such a key as the `ml-dsa-65-hash:` handle the chain keys it by, so
+the full key and its handle (from
+[`PublicKey::to_ml_dsa65_hash`](crate::signer::PublicKey::to_ml_dsa65_hash)
+or `view_access_key_list`) give the same address:
+
+```rust
+use near_kit::protocol::{UniversalStateInit, UniversalStateInitV1};
+use near_kit::signer::{PublicKeyHandle, SecretKey};
+
+# fn example() -> Result<(), Box<dyn std::error::Error>> {
+let key = SecretKey::generate_ml_dsa65().public_key();
+let handle: PublicKeyHandle = key.to_ml_dsa65_hash().expect("an ML-DSA-65 key");
+
+let from_key: UniversalStateInit = UniversalStateInitV1::default().with_access_key(key).into();
+let from_handle: UniversalStateInit = UniversalStateInitV1::default().with_access_key(handle).into();
+assert_eq!(from_key.derive_account_id(), from_handle.derive_account_id());
+# Ok(())
+# }
+```
+
 An account can also set itself up. Fund the `0u` ID with a transfer first,
 which creates it uninitialized, then send the state init from the account
 itself, signed with a key the state init installs. That key isn't on chain

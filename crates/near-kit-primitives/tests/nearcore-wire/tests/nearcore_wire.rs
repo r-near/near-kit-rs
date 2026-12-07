@@ -747,3 +747,36 @@ fn near_kit_decodes_nearcore_errors() {
         assert!(ok, "{name} decoded to the wrong variant: {value}");
     }
 }
+
+/// nearcore derives the same state init bytes and `0u` id for a lone
+/// ML-DSA-65 key as near-kit (`ml_dsa_key_address_vector` there).
+#[test]
+fn ml_dsa_key_address_matches_nearcore() {
+    use near_primitives::universal_state_init::{
+        UniversalStateInit as NearcoreStateInit, UniversalStateInitV1 as NearcoreStateInitV1,
+    };
+    use near_primitives::utils::derive_universal_account_id;
+
+    let pk = SecretKey::ml_dsa65_from_seed(std::array::from_fn(|i| i as u8)).public_key();
+    let theirs: near_crypto::PublicKey = pk.to_string().parse().unwrap();
+    let handle = near_crypto::PublicKeyHandle::from(theirs);
+    assert_eq!(
+        handle.to_string(),
+        "ml-dsa-65-hash:2cGrk9M5bYbbWwYP5P5MvSoxDTCPGAxXKTcqwnng4vKB"
+    );
+    let raw = NearcoreStateInit::V1(NearcoreStateInitV1 {
+        code: None,
+        data: Default::default(),
+        access_keys: [handle].into(),
+    })
+    .to_raw();
+    let id = derive_universal_account_id(&raw);
+    assert_eq!(
+        id.as_str(),
+        "0urq0hqghxb3dj03kaw9wxsy1erz4qssvx25yf2vnssehky9w89qwg"
+    );
+
+    let ours: UniversalStateInit = UniversalStateInitV1::default().with_access_key(pk).into();
+    assert_eq!(ours.to_raw().0, raw.0);
+    assert_eq!(ours.derive_account_id().as_str(), id.as_str());
+}

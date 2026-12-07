@@ -181,6 +181,31 @@ mod tests {
         }
     }
 
+    /// The `0u` address of a lone ML-DSA-65 key, from the key or from its
+    /// `ml-dsa-65-hash:` handle. nearcore derives the same bytes and id
+    /// (`tests/nearcore-wire`, `ml_dsa_key_address_matches_nearcore`).
+    #[test]
+    fn ml_dsa_key_address_vector() {
+        let pk = SecretKey::ml_dsa65_from_seed(std::array::from_fn(|i| i as u8)).public_key();
+        let handle: PublicKeyHandle = "ml-dsa-65-hash:2cGrk9M5bYbbWwYP5P5MvSoxDTCPGAxXKTcqwnng4vKB"
+            .parse()
+            .unwrap();
+        assert_eq!(pk.to_ml_dsa65_hash(), Some(handle.clone()));
+
+        // V1 tag, no code, no data, one access key: tag 3 and the key's hash.
+        let raw = "0000000000000100000003\
+                   17e4f20f81dd8a0b47c13e64ac6f3dbfc87c9068f8b7826d77fab694dfc87bda";
+        let id = "0urq0hqghxb3dj03kaw9wxsy1erz4qssvx25yf2vnssehky9w89qwg";
+        for state_init in [
+            UniversalStateInitV1::default().with_access_key(pk.clone()),
+            UniversalStateInitV1::default().with_access_key(handle.clone()),
+        ] {
+            let state_init = UniversalStateInit::from(state_init);
+            assert_eq!(hex::encode(&state_init.to_raw().0), raw);
+            assert_eq!(state_init.derive_account_id().as_str(), id);
+        }
+    }
+
     #[test]
     fn ml_dsa_key_is_stored_as_its_hash() {
         let pk = SecretKey::generate_ml_dsa65().public_key();
