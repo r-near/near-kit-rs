@@ -133,7 +133,7 @@ async fn check_tx(
 #[tokio::test]
 async fn views_and_outcomes_serialize_to_the_nodes_json() {
     let sandbox = Sandbox::builder()
-        .version("2.15.0-rc.1")
+        .version("2.15.0")
         .fresh()
         .await
         .expect("2.15 sandbox must start");

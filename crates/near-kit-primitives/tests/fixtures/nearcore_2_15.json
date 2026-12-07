@@ -1,5 +1,5 @@
 {
-  "source": "near-primitives 0.39.0-rc.1 (nearcore 2.15.0-rc.1)",
+  "source": "near-primitives 0.39.0 (nearcore 2.15.0)",
   "external_calls": [
     {
       "name": "nearcore",

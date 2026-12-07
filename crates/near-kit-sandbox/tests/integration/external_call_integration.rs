@@ -19,11 +19,11 @@ fn external_call_wasm() -> Vec<u8> {
     include_bytes!("../contracts/external_call.wasm").to_vec()
 }
 
-/// A fresh 2.15.0-rc.1 sandbox, checked to run protocol 89 (a tagged
+/// A fresh 2.15.0 sandbox, checked to run protocol 89 (a tagged
 /// `NEAR_SANDBOX_IMAGE` overrides the pinned version).
 async fn sandbox_2_15() -> Sandbox {
     let sandbox = Sandbox::builder()
-        .version("2.15.0-rc.1")
+        .version("2.15.0")
         .fresh()
         .await
         .expect("2.15 sandbox must start");

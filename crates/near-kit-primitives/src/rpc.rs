@@ -8,7 +8,7 @@
 //! The views of accounts, access keys, contract code and state, view call
 //! results, execution outcomes, receipts and the errors inside them, blocks,
 //! gas prices and node status also serialize, to the RPC JSON of nearcore
-//! 2.15 (checked against responses from a 2.15.0-rc.1 sandbox): its field
+//! 2.15 (checked against responses from a 2.15.0 sandbox): its field
 //! names and encodings, with amounts as decimal strings, gas as numbers and
 //! bytes as base64. A tool can print what it got in the node's own format:
 //!
