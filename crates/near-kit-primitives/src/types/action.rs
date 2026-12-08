@@ -6,11 +6,10 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use serde_with::{base64::Base64, serde_as};
 
-use crate::error::{DecodeError, StateInitError};
+use crate::error::DecodeError;
 
 use super::{
     AccountId, CryptoHash, Gas, NearToken, PublicKey, RawStateInit, Signature, TransactionNonce,
-    UniversalStateInit,
 };
 
 /// NEP-616 deterministic account types, re-exported from the
@@ -376,17 +375,16 @@ pub struct WithdrawFromGasKeyAction {
 
 /// Create a `0u` universal account from its state init.
 ///
-/// `state_init` is the borsh encoding of a [`UniversalStateInit`], carried
+/// `state_init` is the borsh encoding of a
+/// [`UniversalStateInit`](super::UniversalStateInit), carried
 /// verbatim: the receiver's `0u` account id commits to exactly these bytes,
 /// so they must not be re-encoded. Build one with
-/// [`Action::universal_state_init`]; decode one with
-/// [`decode_state_init`](Self::decode_state_init).
-#[serde_as]
+/// [`Action::universal_state_init`]; decode one leniently with
+/// `UniversalStateInit::try_from(&action.state_init)`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 pub struct UniversalStateInitAction {
     /// Borsh-encoded `UniversalStateInit` bytes.
-    #[serde_as(as = "Base64")]
-    pub state_init: Vec<u8>,
+    pub state_init: RawStateInit,
     /// Amount to attach for the new account's storage staking.
     pub deposit: NearToken,
 }
@@ -400,14 +398,7 @@ impl UniversalStateInitAction {
     /// still derives an id, but the chain will never create that account.
     /// To check first, use `RawStateInit::try_derive_account_id`.
     pub fn derive_account_id(&self) -> AccountId {
-        super::universal_state_init::derive_universal_account_id(&self.state_init)
-    }
-
-    /// Decode the carried bytes leniently, accepting any well-formed encoding,
-    /// canonical or not. Re-encoding the result can change its account id;
-    /// `RawStateInit::validate_canonical` is the strict check.
-    pub fn decode_state_init(&self) -> Result<UniversalStateInit, StateInitError> {
-        super::universal_state_init::decode_lenient(&self.state_init)
+        super::universal_state_init::derive_universal_account_id(self.state_init.as_ref())
     }
 }
 
@@ -733,7 +724,7 @@ impl Action {
 
     /// Create a `0u` universal account from its state init (nearcore 2.14).
     ///
-    /// Accepts a typed [`UniversalStateInit`] /
+    /// Accepts a typed [`UniversalStateInit`](super::UniversalStateInit) /
     /// [`UniversalStateInitV1`](super::UniversalStateInitV1) (encoded
     /// canonically), or a [`RawStateInit`] / `Vec<u8>` carried verbatim. The
     /// transaction's receiver must be the derived account id; see
@@ -754,7 +745,7 @@ impl Action {
     /// ```
     pub fn universal_state_init(state_init: impl Into<RawStateInit>, deposit: NearToken) -> Self {
         Self::UniversalStateInit(UniversalStateInitAction {
-            state_init: state_init.into().0,
+            state_init: state_init.into(),
             deposit,
         })
     }
@@ -892,6 +883,7 @@ pub(crate) fn gas_as_number<S: serde::Serializer>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::UniversalStateInit;
     use crate::types::{Gas, NearToken, SecretKey};
     use std::collections::BTreeMap;
 
@@ -1005,7 +997,7 @@ mod tests {
     #[test]
     fn test_universal_state_init_wire_format() {
         let action = Action::UniversalStateInit(UniversalStateInitAction {
-            state_init: vec![0xaa, 0xbb, 0xcc],
+            state_init: RawStateInit(vec![0xaa, 0xbb, 0xcc]),
             deposit: NearToken::from_yoctonear(7),
         });
         let bytes = borsh::to_vec(&action).unwrap();
@@ -1032,12 +1024,15 @@ mod tests {
         else {
             panic!("expected a UniversalStateInit action");
         };
-        assert_eq!(action.state_init, raw.0);
+        assert_eq!(action.state_init, raw);
         assert_eq!(
             action.derive_account_id().as_str(),
             "0ux8te7g99f9kqzdtp9h4qnwt9aczpgayymmtbdc50w199rcw3at1g"
         );
-        assert_eq!(action.decode_state_init().unwrap(), typed);
+        assert_eq!(
+            UniversalStateInit::try_from(&action.state_init).unwrap(),
+            typed
+        );
 
         let mut unsorted = vec![0, 0, 2, 0, 0, 0];
         for key in *b"ba" {
@@ -1049,7 +1044,7 @@ mod tests {
         else {
             panic!("expected a UniversalStateInit action");
         };
-        assert_eq!(action.state_init, unsorted);
+        assert_eq!(action.state_init.0, unsorted);
         assert_eq!(
             action.derive_account_id(),
             crate::types::universal_state_init::derive_universal_account_id(&unsorted)
@@ -1266,7 +1261,7 @@ mod tests {
             code: GlobalContractId::from(hash),
             data: BTreeMap::from([(b"k".to_vec(), b"v".to_vec())]),
         });
-        let universal = vec![1, 2, 3];
+        let universal = RawStateInit(vec![1, 2, 3]);
 
         let cases = [
             (Action::create_account(), json!({"CreateAccount": {}})),

@@ -780,3 +780,42 @@ fn near_kit_decodes_nearcore_errors() {
         assert!(ok, "{name} decoded to the wrong variant: {value}");
     }
 }
+
+/// A universal state init action, its view and the conversion between them
+/// carry nearcore's `RawStateInit` with nearcore's borsh and JSON.
+#[test]
+fn universal_state_init_action_matches_nearcore() {
+    use near_kit_primitives::protocol::Action as KitAction;
+    use near_kit_primitives::rpc::ActionView as KitActionView;
+    use near_primitives::action::UniversalStateInitAction;
+    use near_primitives::views::ActionView;
+
+    let key = SecretKey::ed25519_from_bytes([7; 32]);
+    let state_init: UniversalStateInit = UniversalStateInitV1::default()
+        .with_access_key(key.public_key())
+        .into();
+    let deposit = NearToken::from_yoctonear(42);
+    let kit = KitAction::universal_state_init(&state_init, deposit);
+    let KitAction::UniversalStateInit(kit_action) = &kit else {
+        panic!("expected a UniversalStateInit action");
+    };
+    let theirs = Action::UniversalStateInit(Box::new(UniversalStateInitAction {
+        state_init: RawStateInit(kit_action.state_init.0.clone()),
+        deposit: Balance::from_yoctonear(42),
+    }));
+
+    assert_eq!(
+        borsh::to_vec(&kit).unwrap(),
+        borsh::to_vec(&theirs).unwrap()
+    );
+    assert_eq!(
+        KitAction::try_from_slice(&borsh::to_vec(&theirs).unwrap()).unwrap(),
+        kit
+    );
+    assert_eq!(to_json(&kit), to_json(&theirs));
+
+    let view = to_json(&ActionView::from(theirs));
+    let kit_view: KitActionView = serde_json::from_value(view.clone()).unwrap();
+    assert_eq!(to_json(&kit_view), view);
+    assert_eq!(KitAction::try_from(kit_view).unwrap(), kit);
+}

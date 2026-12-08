@@ -6,7 +6,7 @@ use crate::error::{Error, OutcomeError, RpcError};
 use crate::types::{
     AccessKeyPermissionView, AccountId, Action, BlockReference, CryptoHash, DelegateAction,
     Finality, NonDelegateAction, PublicKey, SignedDelegateAction, SignedTransaction, Transaction,
-    VersionedDelegateActionPayload, WaitLevel,
+    UniversalStateInit, VersionedDelegateActionPayload, WaitLevel,
 };
 
 use super::near::Near;
@@ -264,7 +264,7 @@ impl PreparedTransaction {
         self.actions.iter().any(|action| match action {
             Action::UniversalStateInit(action) => {
                 action.derive_account_id() == *signer_id
-                    && action.decode_state_init().is_ok_and(|state_init| {
+                    && UniversalStateInit::try_from(&action.state_init).is_ok_and(|state_init| {
                         state_init
                             .access_keys()
                             .contains(&public_key.clone().into())

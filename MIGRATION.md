@@ -89,6 +89,8 @@ and `Hash`, and loses `#[non_exhaustive]`.
 | `state_init.has_access_key(&key)` | `state_init.access_keys().contains(&key.clone().into())` |
 | `access_keys: BTreeSet<near_kit::signer::PublicKeyHandle>` (field, `access_keys()`) | near-sdk's handle type. `with_access_key` still takes a near-kit `PublicKey` or `PublicKeyHandle` and stores an ML-DSA-65 key as its hash; `PublicKeyHandle::from(handle)` converts a stored one back to near-kit's |
 | A `UniversalStateInit` built through near-global-contracts or near-sdk passed to `Action::universal_state_init` | Unchanged; there is now one type |
+| `UniversalStateInitAction { state_init: Vec<u8>, .. }` and `ActionView::UniversalStateInit { state_init: Vec<u8>, .. }` | `state_init: RawStateInit`, as in nearcore. Pass it on as is; `.0` is the bytes. The borsh and JSON encodings are unchanged |
+| `action.decode_state_init()?` | `UniversalStateInit::try_from(&action.state_init)?` (lenient, as before; the error is now borsh's `std::io::Error`) |
 
 **An access key permission from a newer node decodes as `Unknown`.** A key
 list with one permission kind near-kit doesn't know no longer fails to

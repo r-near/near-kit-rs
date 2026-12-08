@@ -1458,9 +1458,8 @@ impl<'de> serde_core::de::Deserialize<'de> for near_kit_primitives::protocol::Tr
 pub fn near_kit_primitives::protocol::TransferToGasKeyAction::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct near_kit_primitives::protocol::UniversalStateInitAction
 pub near_kit_primitives::protocol::UniversalStateInitAction::deposit: near_token::NearToken
-pub near_kit_primitives::protocol::UniversalStateInitAction::state_init: alloc::vec::Vec<u8>
+pub near_kit_primitives::protocol::UniversalStateInitAction::state_init: near_global_contracts::universal_state_init::RawStateInit
 impl near_kit_primitives::protocol::UniversalStateInitAction
-pub fn near_kit_primitives::protocol::UniversalStateInitAction::decode_state_init(&self) -> core::result::Result<near_global_contracts::universal_state_init::UniversalStateInit, near_global_contracts::universal_state_init::StateInitError>
 pub fn near_kit_primitives::protocol::UniversalStateInitAction::derive_account_id(&self) -> near_account_id::account_id::AccountId
 impl borsh::de::BorshDeserialize for near_kit_primitives::protocol::UniversalStateInitAction
 pub fn near_kit_primitives::protocol::UniversalStateInitAction::deserialize_reader<__R: alloc::io::read::Read>(&mut __R) -> core::result::Result<Self, core::io::error::Error>
@@ -1662,7 +1661,7 @@ pub near_kit_primitives::rpc::ActionView::TransferToGasKey::deposit: near_token:
 pub near_kit_primitives::rpc::ActionView::TransferToGasKey::public_key: near_kit_primitives::signer::PublicKey
 #[non_exhaustive] pub near_kit_primitives::rpc::ActionView::UniversalStateInit
 pub near_kit_primitives::rpc::ActionView::UniversalStateInit::deposit: near_token::NearToken
-pub near_kit_primitives::rpc::ActionView::UniversalStateInit::state_init: alloc::vec::Vec<u8>
+pub near_kit_primitives::rpc::ActionView::UniversalStateInit::state_init: near_global_contracts::universal_state_init::RawStateInit
 #[non_exhaustive] pub near_kit_primitives::rpc::ActionView::UseGlobalContract
 pub near_kit_primitives::rpc::ActionView::UseGlobalContract::code_hash: near_kit_primitives::CryptoHash
 #[non_exhaustive] pub near_kit_primitives::rpc::ActionView::UseGlobalContractByAccountId

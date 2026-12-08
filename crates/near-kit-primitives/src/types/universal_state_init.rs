@@ -4,7 +4,6 @@
 use sha3::{Digest as _, Sha3_256};
 
 use super::{AccountId, PublicKey, PublicKeyHandle};
-use crate::error::StateInitError;
 
 const UAID_PREFIX: &str = "0u";
 const UAID_DATA_SYMBOLS: usize = 52;
@@ -88,10 +87,6 @@ impl From<UpstreamHandle> for PublicKeyHandle {
     }
 }
 
-pub(crate) fn decode_lenient(bytes: &[u8]) -> Result<UniversalStateInit, StateInitError> {
-    borsh::from_slice(bytes).map_err(|_| StateInitError::Malformed)
-}
-
 pub(crate) fn derive_universal_account_id(bytes: &[u8]) -> AccountId {
     let hash: [u8; 32] = Sha3_256::digest(bytes).into();
     encode_universal_account_id(&hash)
@@ -121,6 +116,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::error::StateInitError;
     use crate::types::{GlobalContractId, NearToken, SecretKey, UniversalStateInitAction};
 
     /// Encoder known-answer vectors from nearcore 2.14-release,
@@ -177,7 +173,7 @@ mod tests {
             assert_eq!(derive_universal_account_id(&raw.0).as_str(), expected);
             assert_eq!(raw.try_derive_account_id().unwrap().as_str(), expected);
             assert_eq!(state_init.derive_account_id().as_str(), expected);
-            assert_eq!(decode_lenient(&raw.0).unwrap(), state_init);
+            assert_eq!(UniversalStateInit::try_from(&raw).unwrap(), state_init);
         }
     }
 
@@ -258,10 +254,10 @@ mod tests {
             0,
         ];
         let action = UniversalStateInitAction {
-            state_init: unsorted.clone(),
+            state_init: RawStateInit(unsorted.clone()),
             deposit: NearToken::from_yoctonear(0),
         };
-        let lenient = action.decode_state_init().unwrap();
+        let lenient = UniversalStateInit::try_from(&action.state_init).unwrap();
         assert_ne!(lenient.to_raw().0, unsorted);
         assert_eq!(
             action.derive_account_id(),
