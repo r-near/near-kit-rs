@@ -562,13 +562,17 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                 let error = info
                     .and_then(|i| i.get("error"))
                     .and_then(|e| serde_json::from_value::<ActionsValidationError>(e.clone()).ok());
-                // The node's text starts with the prefix `Display` adds.
-                let message = error.as_ref().map(ToString::to_string).unwrap_or_else(|| {
-                    data_or_message
+                // The node's text starts with the prefix `Display` adds. An
+                // error this version can't decode keeps the node's text.
+                let message = match &error {
+                    Some(error) if !matches!(error, ActionsValidationError::Unknown(_)) => {
+                        error.to_string()
+                    }
+                    _ => data_or_message
                         .strip_prefix("invalid state init: ")
                         .unwrap_or(data_or_message)
-                        .to_string()
-                });
+                        .to_string(),
+                };
                 return RpcError::InvalidStateInit {
                     error,
                     message,
@@ -6245,6 +6249,34 @@ mod tests {
                 error: None,
                 message,
                 block_height: Some(6),
+                ..
+            } => assert!(
+                message.starts_with("UniversalStateInit action payload is invalid"),
+                "{message}"
+            ),
+            other => panic!("{other:?}"),
+        }
+
+        // An error this version doesn't know is kept raw, with the node's text.
+        let mut body: serde_json::Value =
+            serde_json::from_str(INVALID_UNIVERSAL_STATE_INIT).unwrap();
+        body["error"]["cause"]["info"]["error"] =
+            serde_json::json!({ "SomeFutureStateInitError": { "reason": 1 } });
+        let error = CountingTransport::new(200, body.to_string().into_bytes())
+            .client()
+            .view_function(
+                crate::account!("wallet.near").as_ref(),
+                "noop",
+                b"",
+                None,
+                Finality::Final,
+            )
+            .await
+            .unwrap_err();
+        match error {
+            RpcError::InvalidStateInit {
+                error: Some(E::Unknown(_)),
+                message,
                 ..
             } => assert!(
                 message.starts_with("UniversalStateInit action payload is invalid"),
