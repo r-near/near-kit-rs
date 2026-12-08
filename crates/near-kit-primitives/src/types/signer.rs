@@ -8,6 +8,7 @@ use crate::error::SignerError;
 use crate::types::nep413::{self, SignMessageParams, SignedMessage};
 use crate::types::{
     AccountId, CryptoHash, DelegateAction, KeyType, PublicKey, SecretKey, Signature, Transaction,
+    UniversalStateInit, UniversalStateInitV1,
 };
 
 /// Trait for signing transactions: an account and the keys it signs with.
@@ -432,7 +433,8 @@ impl InMemorySigner {
     /// # Errors
     ///
     /// Returns [`SignerError::ImplicitAccountRequiresEd25519`] if the secret
-    /// key is not Ed25519.
+    /// key is not Ed25519. Any key has a universal account:
+    /// [`InMemorySigner::universal`].
     ///
     /// # Example
     ///
@@ -452,6 +454,40 @@ impl InMemorySigner {
             .parse()
             .expect("hex-encoded Ed25519 public key is a valid account ID");
         Ok(Self::new(account_id, secret_key))
+    }
+
+    /// A signer for the key-only universal (`0u`) account of `secret_key`
+    /// ([NEP-655]).
+    ///
+    /// The account ID is derived from a [`UniversalStateInit`] that holds this
+    /// key and nothing else: no code, no storage. Any key type works,
+    /// including ML-DSA-65, which has no implicit account. An Ed25519 key has
+    /// both; [`InMemorySigner::implicit`] gives its hex one.
+    ///
+    /// The account signs nothing until that state init has run. Whoever funds
+    /// it can send [`Action::universal_state_init`] with it, or the account
+    /// can send it to itself after a transfer has funded it, signed by this
+    /// signer. Both rebuild the state init from the key:
+    ///
+    /// ```rust
+    /// use near_kit_primitives::protocol::{UniversalStateInit, UniversalStateInitV1};
+    /// use near_kit_primitives::signer::{InMemorySigner, SecretKey, Signer};
+    ///
+    /// let key = SecretKey::generate_ml_dsa65();
+    /// let state_init: UniversalStateInit =
+    ///     UniversalStateInitV1::default().with_access_key(key.public_key()).into();
+    ///
+    /// let signer = InMemorySigner::universal(key);
+    /// assert_eq!(signer.account_id(), &state_init.derive_account_id());
+    /// ```
+    ///
+    /// [NEP-655]: https://github.com/near/NEPs/pull/655
+    /// [`Action::universal_state_init`]: crate::protocol::Action::universal_state_init
+    pub fn universal(secret_key: SecretKey) -> Self {
+        let state_init: UniversalStateInit = UniversalStateInitV1::default()
+            .with_access_key(secret_key.public_key())
+            .into();
+        Self::new(state_init.derive_account_id(), secret_key)
     }
 }
 
@@ -687,6 +723,36 @@ mod tests {
                 Err(SignerError::ImplicitAccountRequiresEd25519)
             ));
         }
+    }
+
+    #[test]
+    fn universal_signs_for_the_key_only_account_of_any_key() {
+        for secret_key in [
+            SecretKey::generate_ed25519(),
+            SecretKey::generate_secp256k1(),
+            SecretKey::generate_ml_dsa65(),
+        ] {
+            let public_key = secret_key.public_key();
+            let state_init: UniversalStateInit = UniversalStateInitV1::default()
+                .with_access_key(public_key.clone())
+                .into();
+            let signer = InMemorySigner::universal(secret_key);
+
+            assert_eq!(signer.account_id(), &state_init.derive_account_id());
+            assert!(signer.account_id().as_str().starts_with("0u"));
+            assert_eq!(signer.public_key(), public_key);
+        }
+    }
+
+    /// The seeded key of `ml_dsa_key_address_vector`, whose id nearcore
+    /// derives too (`tests/nearcore-wire`).
+    #[test]
+    fn universal_matches_the_ml_dsa_vector() {
+        let key = SecretKey::ml_dsa65_from_seed(std::array::from_fn(|i| i as u8));
+        assert_eq!(
+            InMemorySigner::universal(key).account_id().as_str(),
+            "0urq0hqghxb3dj03kaw9wxsy1erz4qssvx25yf2vnssehky9w89qwg"
+        );
     }
 
     #[test]

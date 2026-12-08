@@ -449,34 +449,58 @@ alice
 # }
 ```
 
-An account can also set itself up. Fund the `0u` ID with a transfer first,
-which creates it uninitialized, then send the state init from the account
-itself, signed with a key the state init installs. That key isn't on chain
-yet, so near-kit takes the nonce from the uninitialized account's
-`bootstrap_nonce` instead of an access key:
+A key alone, with no code or storage, gives a key-only account, and
+[`InMemorySigner::universal`](crate::signer::InMemorySigner::universal)
+signs for it. It takes any key type, including ML-DSA-65, which has no
+implicit account.
+
+The account signs nothing until its state init has run. Whoever funds it
+can send the state init as above, or the account can set itself up: fund the
+`0u` ID with a transfer first, which creates it uninitialized, then send the
+state init from the account itself, signed with the key the state init
+installs. That key isn't on chain yet, so near-kit takes the nonce from the
+uninitialized account's `bootstrap_nonce` instead of an access key:
 
 ```rust,no_run
 use near_kit::protocol::{Action, UniversalStateInit, UniversalStateInitV1};
-use near_kit::signer::{InMemorySigner, SecretKey};
+use near_kit::signer::{InMemorySigner, SecretKey, Signer};
 use near_kit::*;
 
 # async fn example(alice: &SigningNear) -> Result<(), Error> {
-let key = SecretKey::generate_ed25519();
+let key = SecretKey::generate_ml_dsa65();
 let state_init: UniversalStateInit = UniversalStateInitV1::default().with_access_key(key.public_key()).into();
-let account_id = state_init.derive_account_id();
+let signer = InMemorySigner::universal(key);
+let account_id = signer.account_id().clone(); // "0u..."
 
 alice
     .transaction(&account_id)
     .add_action(Action::transfer(NearToken::from_near(1)))
     .await?.result()?;
 
-let universal = alice.near().with_signer(InMemorySigner::new(&account_id, key));
+let universal = alice.near().with_signer(signer);
 universal
     .transaction(&account_id)
     .add_action(Action::universal_state_init(state_init, NearToken::ZERO))
     .await?.result()?;
 # Ok(())
 # }
+```
+
+Without the secret key, build the state init yourself. `with_access_key`
+stores an ML-DSA-65 key as the `ml-dsa-65-hash:` handle the chain keys it
+by, so the handle (from
+[`PublicKey::to_ml_dsa65_hash`](crate::signer::PublicKey::to_ml_dsa65_hash)
+or `view_access_key_list`) gives the same address as the full key:
+
+```rust
+use near_kit::protocol::{UniversalStateInit, UniversalStateInitV1};
+use near_kit::signer::{InMemorySigner, PublicKeyHandle, SecretKey, Signer};
+
+let key = SecretKey::generate_ml_dsa65();
+let handle: PublicKeyHandle = key.public_key().to_ml_dsa65_hash().expect("an ML-DSA-65 key");
+
+let state_init: UniversalStateInit = UniversalStateInitV1::default().with_access_key(handle).into();
+assert_eq!(&state_init.derive_account_id(), InMemorySigner::universal(key).account_id());
 ```
 
 These are near-global-contracts' types, the ones near-sdk uses, so a
