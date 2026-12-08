@@ -131,7 +131,7 @@ pub enum SignerError {
     KeyDerivationFailed(String),
 
     /// An implicit account ID is derived from an Ed25519 public key, and the
-    /// key given was another type.
+    /// key given was another type. `InMemorySigner::universal` takes any key.
     #[error("Implicit accounts require an Ed25519 secret key")]
     ImplicitAccountRequiresEd25519,
 

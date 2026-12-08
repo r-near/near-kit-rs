@@ -2930,6 +2930,7 @@ pub struct near_kit_primitives::signer::InMemorySigner
 impl near_kit_primitives::signer::InMemorySigner
 pub fn near_kit_primitives::signer::InMemorySigner::implicit(near_kit_primitives::signer::SecretKey) -> core::result::Result<Self, near_kit_primitives::signer::SignerError>
 pub fn near_kit_primitives::signer::InMemorySigner::new(impl core::convert::Into<near_account_id::account_id::AccountId>, near_kit_primitives::signer::SecretKey) -> Self
+pub fn near_kit_primitives::signer::InMemorySigner::universal(near_kit_primitives::signer::SecretKey) -> Self
 impl core::clone::Clone for near_kit_primitives::signer::InMemorySigner
 pub fn near_kit_primitives::signer::InMemorySigner::clone(&self) -> near_kit_primitives::signer::InMemorySigner
 impl core::fmt::Debug for near_kit_primitives::signer::InMemorySigner

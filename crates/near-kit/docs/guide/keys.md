@@ -276,7 +276,10 @@ let carol = alice.near().with_signer(carol);
 ```
 
 Only ed25519 keys have implicit accounts; others fail with
-`SignerError::ImplicitAccountRequiresEd25519`.
+`SignerError::ImplicitAccountRequiresEd25519`. Any key, ML-DSA-65 included,
+has a universal account:
+[`InMemorySigner::universal`](crate::signer::InMemorySigner::universal), set
+up as in [Universal accounts](crate::guide::transactions#universal-accounts).
 
 ## Signing a NEP-413 message
 
