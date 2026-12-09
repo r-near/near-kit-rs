@@ -4,6 +4,12 @@ All notable changes to `near-kit-sandbox` are documented in this file.
 
 ## [Unreleased]
 
+## [0.35.0-rc.6](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.5...near-kit-sandbox-v0.35.0-rc.6) - 2026-12-09
+
+### Added
+
+- [**breaking**] let views run with a nearcore 2.15 state init ([#481](https://github.com/r-near/near-kit-rs/pull/481))
+
 ## [0.35.0-rc.5](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.4...near-kit-sandbox-v0.35.0-rc.5) - 2026-12-07
 
 ### Added

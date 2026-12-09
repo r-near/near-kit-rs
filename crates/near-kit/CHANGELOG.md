@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0-rc.6](https://github.com/r-near/near-kit-rs/compare/near-kit-v0.35.0-rc.5...near-kit-v0.35.0-rc.6) - 2026-12-09
+
+### Added
+
+- [**breaking**] let views run with a nearcore 2.15 state init ([#481](https://github.com/r-near/near-kit-rs/pull/481))
+- *(primitives)* [**breaking**] type the universal state init action's bytes as RawStateInit ([#482](https://github.com/r-near/near-kit-rs/pull/482))
+- *(signer)* InMemorySigner::universal for a key's 0u account ([#483](https://github.com/r-near/near-kit-rs/pull/483))
+
+### Other
+
+- *(primitives)* derive the action's 0u id with near-global-contracts 0.3.6 ([#487](https://github.com/r-near/near-kit-rs/pull/487))
+
 ## [0.35.0-rc.5](https://github.com/r-near/near-kit-rs/compare/near-kit-v0.35.0-rc.4...near-kit-v0.35.0-rc.5) - 2026-12-07
 
 ### Added
