@@ -1,13 +1,7 @@
 //! Initial state of a `0u` universal account (nearcore 2.14), re-exported
 //! from near-global-contracts.
 
-use sha3::{Digest as _, Sha3_256};
-
-use super::{AccountId, PublicKey, PublicKeyHandle};
-
-const UAID_PREFIX: &str = "0u";
-const UAID_DATA_SYMBOLS: usize = 52;
-const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
+use super::{PublicKey, PublicKeyHandle};
 
 /// near-kit re-exports this from
 /// [`near-global-contracts`](https://crates.io/crates/near-global-contracts),
@@ -87,30 +81,6 @@ impl From<UpstreamHandle> for PublicKeyHandle {
     }
 }
 
-pub(crate) fn derive_universal_account_id(bytes: &[u8]) -> AccountId {
-    let hash: [u8; 32] = Sha3_256::digest(bytes).into();
-    encode_universal_account_id(&hash)
-}
-
-fn encode_universal_account_id(hash: &[u8; 32]) -> AccountId {
-    let mut out = String::with_capacity(UAID_PREFIX.len() + UAID_DATA_SYMBOLS);
-    out.push_str(UAID_PREFIX);
-    let mut acc: u32 = 0;
-    let mut nbits: u32 = 0;
-    for &byte in hash {
-        acc = (acc << 8) | u32::from(byte);
-        nbits += 8;
-        while nbits >= 5 {
-            nbits -= 5;
-            out.push(CROCKFORD[((acc >> nbits) & 0x1f) as usize] as char);
-        }
-        acc &= (1 << nbits) - 1;
-    }
-    out.push(CROCKFORD[((acc << (5 - nbits)) & 0x1f) as usize] as char);
-    out.parse()
-        .expect("a 0u id is always a valid account id: 54 lowercase alphanumerics")
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -118,34 +88,6 @@ mod tests {
     use super::*;
     use crate::error::StateInitError;
     use crate::types::{GlobalContractId, NearToken, SecretKey, UniversalStateInitAction};
-
-    /// Encoder known-answer vectors from nearcore 2.14-release,
-    /// `core/primitives-core/src/universal_account_id.rs`.
-    #[test]
-    fn encoder_matches_nearcore_vectors() {
-        let ascending: [u8; 32] = std::array::from_fn(|i| i as u8);
-        let times_seven: [u8; 32] = std::array::from_fn(|i| (7 * i) as u8);
-        for (hash, expected) in [
-            (
-                [0x00; 32],
-                "0u0000000000000000000000000000000000000000000000000000",
-            ),
-            (
-                [0xff; 32],
-                "0uzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzg",
-            ),
-            (
-                ascending,
-                "0u000g40r40m30e209185gr38e1w8124gk2gahc5rr34d1p70x3rfg",
-            ),
-            (
-                times_seven,
-                "0u003gw58w4cn32e1z8s6n8pv2d5r7ezm5hj9sn8d8nyvbvh6btbcg",
-            ),
-        ] {
-            assert_eq!(encode_universal_account_id(&hash).as_str(), expected);
-        }
-    }
 
     /// Known-answer vectors from nearcore 2.14-release,
     /// `core/primitives/src/utils.rs::test_derive_universal_account_id`: the
@@ -170,7 +112,7 @@ mod tests {
             ),
         ] {
             let raw = state_init.to_raw();
-            assert_eq!(derive_universal_account_id(&raw.0).as_str(), expected);
+            assert_eq!(raw.derive_account_id_unchecked().as_str(), expected);
             assert_eq!(raw.try_derive_account_id().unwrap().as_str(), expected);
             assert_eq!(state_init.derive_account_id().as_str(), expected);
             assert_eq!(UniversalStateInit::try_from(&raw).unwrap(), state_init);
@@ -261,7 +203,7 @@ mod tests {
         assert_ne!(lenient.to_raw().0, unsorted);
         assert_eq!(
             action.derive_account_id(),
-            derive_universal_account_id(&unsorted)
+            action.state_init.derive_account_id_unchecked()
         );
         assert_ne!(action.derive_account_id(), lenient.derive_account_id());
         assert_eq!(
