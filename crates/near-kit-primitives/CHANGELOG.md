@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.35.0-rc.6](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.35.0-rc.5...near-kit-primitives-v0.35.0-rc.6) - 2026-12-09
+## [0.35.0](https://github.com/r-near/near-kit-rs/compare/near-kit-primitives-v0.35.0-rc.5...near-kit-primitives-v0.35.0) - 2026-12-09
 
 ### Added
 
