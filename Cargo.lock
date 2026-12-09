@@ -1851,7 +1851,7 @@ dependencies = [
 
 [[package]]
 name = "near-kit"
-version = "0.35.0-rc.5"
+version = "0.35.0"
 dependencies = [
  "base64 0.23.1",
  "borsh",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "near-kit-primitives"
-version = "0.35.0-rc.5"
+version = "0.35.0"
 dependencies = [
  "base64 0.23.1",
  "bip39",
@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "near-kit-sandbox"
-version = "0.35.0-rc.5"
+version = "0.35.0"
 dependencies = [
  "futures",
  "libc",
