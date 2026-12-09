@@ -1158,9 +1158,9 @@ checksum = "b8fd0822ff3a82bdccda49b787cb11530512a929bfd13fd0d9fbd510b6360200"
 
 [[package]]
 name = "near-digest"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f92f07d8388f9ee34579ed39c8d435a5a2540333a791621fb042d1533526bbd0"
+checksum = "e3618011caafd2960b69f04da2d2baf23879082e9c8a4f1a73d8d26005f13034"
 dependencies = [
  "digest 0.11.3",
  "impl-tools",
@@ -1189,9 +1189,9 @@ dependencies = [
 
 [[package]]
 name = "near-global-contracts"
-version = "0.3.4"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40fa79539658d05c63b3382e77e982c9accb0eea80dcd317f938ddfe6cd90836"
+checksum = "28c1670027a9e9e9896b98c05e8aba81424b7fcc49f6b7ce8cf013c7a9ae85b0"
 dependencies = [
  "borsh",
  "cfg_eval",
@@ -1202,6 +1202,7 @@ dependencies = [
  "near-digest",
  "near-sdk-core",
  "near-sdk-env",
+ "near-sys",
  "serde",
  "serde_with",
  "sha3 0.11.0",
@@ -1338,9 +1339,9 @@ checksum = "64828309e6882a0ec7f6438f611b915834eda16003d5e00383a91441d352d9fc"
 
 [[package]]
 name = "near-sdk-core"
-version = "4.4.3"
+version = "4.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c17e7a4fb9502325e4fb57acf3759bd74f48158eb68be00f4350f95b2f0a2ef"
+checksum = "8979570285aaf3f22778b14627fce901e8820337671aaac9df8dd5e5cdc13799"
 dependencies = [
  "base64 0.22.1",
  "borsh",
@@ -1359,9 +1360,9 @@ dependencies = [
 
 [[package]]
 name = "near-sdk-env"
-version = "0.1.9"
+version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f64b7fc028768cdc30673da68b2787ebe63940e6b5c7c5dfffff66d0cdbb0ef3"
+checksum = "5fbf700a51e213fd43d65ba09be927b7215a53bfadd23c2b14e1bee85e358291"
 dependencies = [
  "near-sys",
  "ripemd",
@@ -1377,9 +1378,9 @@ checksum = "8c1b8c8ae84b204a0e94b9fc2f4a1945b87bbb25addb14b8df56f322623d51b3"
 
 [[package]]
 name = "near-sys"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ecead5f7bc42aa4011ff46560b807a231d99da0a881095d5fa3c56682c5b3c70"
+checksum = "b531f78831250a0c5301621f244ee1b79786598889c7002a68853136d92a627a"
 
 [[package]]
 name = "near-time"
@@ -1720,11 +1721,11 @@ dependencies = [
 
 [[package]]
 name = "ripemd"
-version = "0.1.3"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd124222d17ad93a644ed9d011a40f4fb64aa54275c08cc216524a9ea82fb09f"
+checksum = "4dd4211456b4172d7e44261920c25acf07367c4f04bb5f5d54fc21b090d9b159"
 dependencies = [
- "digest 0.10.7",
+ "digest 0.11.3",
 ]
 
 [[package]]

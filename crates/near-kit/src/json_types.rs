@@ -8,7 +8,7 @@
 //! code pass values (and structs holding them) to each other with no
 //! conversion. A crate shared by both can name them through
 //! `near_sdk_core::json_types` or `near_kit_primitives::json_types`. In one
-//! build with near-sdk, that means near-sdk 5.30.x; see
+//! build with near-sdk, that means near-sdk 5.32.x; see
 //! [`near_kit_primitives::json_types`] for the traits they have and older
 //! near-sdk releases.
 //!

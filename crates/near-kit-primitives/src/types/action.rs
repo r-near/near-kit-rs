@@ -394,11 +394,13 @@ impl UniversalStateInitAction {
     /// carried `state_init` bytes, exactly as given.
     ///
     /// Does not validate the bytes, like nearcore's
-    /// `derive_universal_account_id`: a malformed or non-canonical payload
-    /// still derives an id, but the chain will never create that account.
-    /// To check first, use `RawStateInit::try_derive_account_id`.
+    /// `derive_universal_account_id` and
+    /// [`RawStateInit::derive_account_id_unchecked`], which it calls: a
+    /// malformed or non-canonical payload still derives an id, but the chain
+    /// will never create that account. To check first, use
+    /// [`RawStateInit::try_derive_account_id`].
     pub fn derive_account_id(&self) -> AccountId {
-        super::universal_state_init::derive_universal_account_id(self.state_init.as_ref())
+        self.state_init.derive_account_id_unchecked()
     }
 }
 
@@ -1047,7 +1049,7 @@ mod tests {
         assert_eq!(action.state_init.0, unsorted);
         assert_eq!(
             action.derive_account_id(),
-            crate::types::universal_state_init::derive_universal_account_id(&unsorted)
+            RawStateInit(unsorted).derive_account_id_unchecked()
         );
     }
 
