@@ -28,8 +28,8 @@
 //! `Hash`, and `Base64VecU8` has no `Default` or `Ord`, so use the inner
 //! value (`amount.0`) as a `HashMap` key or to sort bytes.
 //!
-//! In one build with near-sdk, that means near-sdk 5.30.x, which uses the
-//! same `near-sdk-core` 4.4. near-sdk 5.27 to 5.29 pin an older
+//! In one build with near-sdk, that means near-sdk 5.32.x, which uses the
+//! same `near-sdk-core` 4.5. near-sdk 5.27 to 5.31 pin an older
 //! `near-sdk-core`, so Cargo can't resolve them together with near-kit, and
 //! near-sdk 5.26 and older have `json_types` of their own, which are
 //! different types.

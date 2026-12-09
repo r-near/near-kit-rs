@@ -959,7 +959,7 @@ re-exported from `near-sdk-core`: `near_kit::json_types::U128` and
 `near_sdk::json_types::U128` are one type. A crate shared by a contract and
 its clients can hold them in its structs (`Vec<U128>`, `Option<U128>`), and
 both sides use those values with no conversion. To use near-sdk in the same
-build, it must be near-sdk 5.30.x: 5.27 to 5.29 pin an older
+build, it must be near-sdk 5.32.x: 5.27 to 5.31 pin an older
 `near-sdk-core` and don't resolve with near-kit, and 5.26 and older have
 their own `json_types`, a different type.
 
