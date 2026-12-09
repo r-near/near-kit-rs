@@ -130,7 +130,7 @@ pub use near_kit_primitives::rpc::{
     StatusResponse, SyncCheckpoint, SyncInfo, TransactionEnvelopeView, TransactionView, TrieSplit,
     TxExecutionStatus, ValidatorInfo, ValidatorKickoutReason, ValidatorKickoutView,
     ValidatorStakeView, VersionedDelegateActionPayloadView, ViewFunctionResult, ViewStateAllResult,
-    ViewStateResult,
+    ViewStateInit, ViewStateResult,
 };
 
 #[cfg(all(feature = "rpc", not(all(target_arch = "wasm32", target_os = "wasi"))))]

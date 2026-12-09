@@ -176,6 +176,7 @@ pub use near_kit::rpc::ValidatorStakeView
 pub use near_kit::rpc::VersionedDelegateActionPayloadView
 pub use near_kit::rpc::ViewFunctionResult
 pub use near_kit::rpc::ViewStateAllResult
+pub use near_kit::rpc::ViewStateInit
 pub use near_kit::rpc::ViewStateResult
 #[non_exhaustive] pub enum near_kit::rpc::ReceiptToTxError
 pub near_kit::rpc::ReceiptToTxError::BudgetExceeded
@@ -258,6 +259,11 @@ pub near_kit::rpc::RpcError::InvalidAccount::block_hash: core::option::Option<ne
 pub near_kit::rpc::RpcError::InvalidAccount::block_height: core::option::Option<u64>
 pub near_kit::rpc::RpcError::InvalidResponse(alloc::string::String)
 pub near_kit::rpc::RpcError::InvalidShardId(alloc::string::String)
+pub near_kit::rpc::RpcError::InvalidStateInit
+pub near_kit::rpc::RpcError::InvalidStateInit::block_hash: core::option::Option<near_kit_primitives::types::hash::CryptoHash>
+pub near_kit::rpc::RpcError::InvalidStateInit::block_height: core::option::Option<u64>
+pub near_kit::rpc::RpcError::InvalidStateInit::error: core::option::Option<near_kit_primitives::types::error::ActionsValidationError>
+pub near_kit::rpc::RpcError::InvalidStateInit::message: alloc::string::String
 pub near_kit::rpc::RpcError::InvalidTx(near_kit_primitives::types::error::InvalidTxError)
 pub near_kit::rpc::RpcError::InvalidTxUnparsed
 pub near_kit::rpc::RpcError::InvalidTxUnparsed::details: core::option::Option<serde_json::value::Value>
@@ -374,7 +380,7 @@ pub async fn near_kit::rpc::RpcClient::view_access_key_list_page(&self, &near_ac
 pub async fn near_kit::rpc::RpcClient::view_account(&self, &near_account_id::account_id_ref::AccountIdRef, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::AccountView, near_kit::rpc::RpcError>
 pub async fn near_kit::rpc::RpcClient::view_code(&self, &near_account_id::account_id_ref::AccountIdRef, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::ContractCodeView, near_kit::rpc::RpcError>
 pub async fn near_kit::rpc::RpcClient::view_external_call(&self, &near_kit_primitives::types::external_call::ExternalCall, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>
-pub async fn near_kit::rpc::RpcClient::view_function(&self, &near_account_id::account_id_ref::AccountIdRef, &str, &[u8], impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>
+pub async fn near_kit::rpc::RpcClient::view_function(&self, &near_account_id::account_id_ref::AccountIdRef, &str, &[u8], core::option::Option<&near_kit_primitives::types::view_state_init::ViewStateInit>, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>
 pub async fn near_kit::rpc::RpcClient::view_gas_key_nonces(&self, &near_account_id::account_id_ref::AccountIdRef, &near_kit_primitives::types::key::PublicKey, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::GasKeyNoncesView, near_kit::rpc::RpcError>
 pub async fn near_kit::rpc::RpcClient::view_global_contract_code(&self, impl core::convert::Into<near_global_contracts::global_contract_identifier::GlobalContractId>, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::ContractCodeView, near_kit::rpc::RpcError>
 pub async fn near_kit::rpc::RpcClient::view_state(&self, &near_account_id::account_id_ref::AccountIdRef, &[u8], core::option::Option<&[u8]>, core::option::Option<u32>, impl core::convert::Into<near_kit_primitives::types::block_reference::BlockReference>) -> core::result::Result<near_kit_primitives::types::rpc::ViewStateResult, near_kit::rpc::RpcError>
@@ -666,7 +672,7 @@ impl core::fmt::Debug for near_kit::Near
 pub fn near_kit::Near::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl near_kit_primitives::backend::Viewer for near_kit::Near
 pub type near_kit::Near::ViewError = near_kit::rpc::RpcError
-pub fn near_kit::Near::view_function(&self, &near_account_id::account_id_ref::AccountIdRef, &str, &[u8], near_kit_primitives::types::block_reference::BlockReference) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>> + near_kit_primitives::platform::MaybeSend
+pub fn near_kit::Near::view_function(&self, &near_account_id::account_id_ref::AccountIdRef, &str, &[u8], core::option::Option<&near_kit_primitives::types::view_state_init::ViewStateInit>, near_kit_primitives::types::block_reference::BlockReference) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>> + near_kit_primitives::platform::MaybeSend
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> core::convert::AsRef<near_kit::Near> for near_kit::SigningNear<W>
 pub fn near_kit::SigningNear<W>::as_ref(&self) -> &near_kit::Near
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> core::convert::From<&near_kit::SigningNear<W>> for near_kit::Near
@@ -704,7 +710,7 @@ pub fn near_kit::SigningNear<W>::chain_id(&self) -> &str
 pub fn near_kit::SigningNear<W>::send(&self, near_account_id::account_id::AccountId, alloc::vec::Vec<near_kit_primitives::types::action::Action>) -> impl core::future::future::Future<Output = core::result::Result<<W as near_kit_primitives::types::wait_level::WaitLevel>::Response, near_kit::Error>> + near_kit_primitives::platform::MaybeSend
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> near_kit_primitives::backend::Viewer for near_kit::SigningNear<W>
 pub type near_kit::SigningNear<W>::ViewError = near_kit::rpc::RpcError
-pub fn near_kit::SigningNear<W>::view_function(&self, &near_account_id::account_id_ref::AccountIdRef, &str, &[u8], near_kit_primitives::types::block_reference::BlockReference) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>> + near_kit_primitives::platform::MaybeSend
+pub fn near_kit::SigningNear<W>::view_function(&self, &near_account_id::account_id_ref::AccountIdRef, &str, &[u8], core::option::Option<&near_kit_primitives::types::view_state_init::ViewStateInit>, near_kit_primitives::types::block_reference::BlockReference) -> impl core::future::future::Future<Output = core::result::Result<near_kit_primitives::types::rpc::ViewFunctionResult, near_kit::rpc::RpcError>> + near_kit_primitives::platform::MaybeSend
 impl<W: near_kit_primitives::types::wait_level::WaitLevel> near_kit_primitives::backend::WithWaitLevel for near_kit::SigningNear<W>
 pub type near_kit::SigningNear<W>::At<L: near_kit_primitives::types::wait_level::WaitLevel> = near_kit::SigningNear<L>
 pub fn near_kit::SigningNear<W>::wait_until<L: near_kit_primitives::types::wait_level::WaitLevel>(&self) -> near_kit::SigningNear<L>

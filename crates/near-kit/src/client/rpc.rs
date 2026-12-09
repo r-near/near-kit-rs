@@ -28,10 +28,11 @@ use crate::types::{
     FunctionCallError, GasKeyNoncesView, GasPrice, GlobalContractId, GlobalContractIdentifierView,
     HostError, MethodResolveError, PublicKey, PublicKeyHandle, Receipt, ReceiptToTxResponse,
     SignedTransactionV1, StatusResponse, SyncCheckpoint, TxExecutionStatus, ViewFunctionResult,
-    ViewStateAllResult, ViewStateResult,
+    ViewStateAllResult, ViewStateInit, ViewStateResult,
 };
 use crate::types::{
-    EXTERNAL_CALL_METHOD, ExternalCall, RawStateInit, RpcTransactionResponse, TxExecutionError,
+    ActionsValidationError, EXTERNAL_CALL_METHOD, ExternalCall, RpcTransactionResponse,
+    TxExecutionError,
 };
 
 /// Platform-appropriate async sleep, used for retry backoff.
@@ -553,6 +554,28 @@ fn parse_rpc_error(error: &JsonRpcError) -> RpcError {
                     error,
                     message,
                     logs,
+                    block_height,
+                    block_hash,
+                };
+            }
+            "INVALID_STATE_INIT" => {
+                let error = info
+                    .and_then(|i| i.get("error"))
+                    .and_then(|e| serde_json::from_value::<ActionsValidationError>(e.clone()).ok());
+                // The node's text starts with the prefix `Display` adds. An
+                // error this version can't decode keeps the node's text.
+                let message = match &error {
+                    Some(error) if !matches!(error, ActionsValidationError::Unknown(_)) => {
+                        error.to_string()
+                    }
+                    _ => data_or_message
+                        .strip_prefix("invalid state init: ")
+                        .unwrap_or(data_or_message)
+                        .to_string(),
+                };
+                return RpcError::InvalidStateInit {
+                    error,
+                    message,
                     block_height,
                     block_hash,
                 };
@@ -1173,25 +1196,19 @@ impl RpcClient {
     }
 
     /// Call a view function on a contract.
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, args, block), fields(contract_id = %account_id, method = method_name)))]
+    ///
+    /// With a `state_init`, the call runs as if it were installed on an
+    /// account that has no state yet; see [`ViewStateInit`]. A state init
+    /// the node rejects fails with [`RpcError::InvalidStateInit`]. Needs
+    /// nearcore 2.15+; an older node ignores it.
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, args, state_init, block), fields(contract_id = %account_id, method = method_name)))]
     pub async fn view_function(
         &self,
         account_id: &AccountIdRef,
         method_name: &str,
         args: &[u8],
+        state_init: Option<&ViewStateInit>,
         block: impl Into<BlockReference>,
-    ) -> Result<ViewFunctionResult, RpcError> {
-        self.call_function(account_id, method_name, args, None, block.into())
-            .await
-    }
-
-    async fn call_function(
-        &self,
-        account_id: &AccountIdRef,
-        method_name: &str,
-        args: &[u8],
-        state_init: Option<&RawStateInit>,
-        block: BlockReference,
     ) -> Result<ViewFunctionResult, RpcError> {
         let mut params = serde_json::json!({
             "account_id": account_id.to_string(),
@@ -1199,11 +1216,13 @@ impl RpcClient {
             "args_base64": STANDARD.encode(args),
         });
         if let Some(state_init) = state_init {
-            params["state_init"] =
-                serde_json::json!({ "universal": STANDARD.encode(&state_init.0) });
+            params["state_init"] = serde_json::to_value(state_init)?;
         }
         let response: CallFunctionResponse = self
-            .request("EXPERIMENTAL_call_function", with_block(params, block))
+            .request(
+                "EXPERIMENTAL_call_function",
+                with_block(params, block.into()),
+            )
             .await
             .map_err(|mut e| {
                 match &mut e {
@@ -1614,12 +1633,13 @@ impl RpcClient {
         call: &ExternalCall,
         block: impl Into<BlockReference>,
     ) -> Result<ViewFunctionResult, RpcError> {
-        self.call_function(
+        let state_init = call.state_init().cloned().map(ViewStateInit::Universal);
+        self.view_function(
             call.contract_id(),
             EXTERNAL_CALL_METHOD,
             call.payload(),
-            call.state_init(),
-            block.into(),
+            state_init.as_ref(),
+            block,
         )
         .await
     }
@@ -2354,6 +2374,7 @@ mod tests {
             &missing_account,
             "nep413_get_message",
             &[],
+            None,
             BlockReference::Finality(Finality::Final),
         )
         .await
@@ -2388,6 +2409,7 @@ mod tests {
             &account_without_code,
             "nep413_get_message",
             &[],
+            None,
             BlockReference::Finality(Finality::Final),
         )
         .await
@@ -2419,6 +2441,7 @@ mod tests {
             &contract_id,
             missing_method,
             &[],
+            None,
             BlockReference::Finality(Finality::Final),
         )
         .await
@@ -2452,6 +2475,7 @@ mod tests {
             &contract_id,
             "verify_nep413",
             &[],
+            None,
             BlockReference::Finality(Finality::Final),
         )
         .await
@@ -4146,7 +4170,7 @@ mod tests {
         let rpc = transport.client();
         let block = || BlockReference::Finality(Finality::Final);
         let errors = [
-            rpc.view_function(&account_id, "get", b"{}", block())
+            rpc.view_function(&account_id, "get", b"{}", None, block())
                 .await
                 .unwrap_err(),
             rpc.view_code(&account_id, block()).await.unwrap_err(),
@@ -5854,6 +5878,7 @@ mod tests {
                 &contract_id,
                 "no_such_method",
                 &[],
+                None,
                 BlockReference::Finality(Finality::Final),
             )
             .await
@@ -6066,6 +6091,201 @@ mod tests {
         assert_eq!(page.block_hash, QUERY_BLOCK_HASH.parse().unwrap());
     }
 
+    #[tokio::test]
+    async fn view_function_sends_either_state_init_form() {
+        use crate::types::{GlobalContractId, RawStateInit, StateInitV1, UniversalStateInitV1};
+
+        let hash = CryptoHash::hash(b"code");
+        let universal = UniversalStateInitV1::default().with_code(hash);
+        let cases = [
+            (
+                ViewStateInit::from(StateInitV1::code(hash).with_data_entry("k", "v")),
+                serde_json::json!({"deterministic": {
+                    "code": {"hash": hash.to_string()},
+                    "data": {"aw==": "dg=="},
+                }}),
+            ),
+            (
+                ViewStateInit::from(StateInitV1::code(GlobalContractId::AccountId(
+                    "p.near".parse().unwrap(),
+                ))),
+                serde_json::json!({"deterministic": {"code": {"account_id": "p.near"}, "data": {}}}),
+            ),
+            (
+                ViewStateInit::from(RawStateInit(vec![4, 5, 6])),
+                serde_json::json!({"universal": "BAUG"}),
+            ),
+            (
+                ViewStateInit::from(universal.clone()),
+                serde_json::json!({"universal": STANDARD.encode(RawStateInit::from(universal).0)}),
+            ),
+        ];
+        for (state_init, wire) in cases {
+            let transport = CountingTransport::results([serde_json::json!({
+                "block_hash": QUERY_BLOCK_HASH, "block_height": 6, "logs": [], "result": [],
+            })]);
+            transport
+                .client()
+                .view_function(
+                    crate::account!("0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30").as_ref(),
+                    "noop",
+                    b"",
+                    Some(&state_init),
+                    Finality::Final,
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                transport.params(),
+                [serde_json::json!({
+                    "account_id": "0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30",
+                    "method_name": "noop",
+                    "args_base64": "",
+                    "state_init": wire,
+                    "finality": "final",
+                })]
+            );
+        }
+    }
+
+    /// `INVALID_STATE_INIT` from a nearcore 2.15.0-rc.1 sandbox: a view of
+    /// `test.near` with a deterministic state init that derives elsewhere.
+    const INVALID_DETERMINISTIC_STATE_INIT: &str = r#"{"jsonrpc":"2.0","error":{"name":"HANDLER_ERROR","cause":{"info":{"block_hash":"27eWVW8ttnh6crXHjcna9sTzFb6W6JzRPt5vmLsNrQmj","block_height":6,"error":{"InvalidDeterministicStateInitReceiver":{"derived_id":"0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30","receiver_id":"test.near"}}},"name":"INVALID_STATE_INIT"},"code":-32000,"message":"Server error","data":"invalid state init: DeterministicStateInit action payload is invalid for account test.near, derived id is 0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30"},"id":1}"#;
+
+    /// `INVALID_STATE_INIT` from a nearcore 2.15.0-rc.1 sandbox: a view of a
+    /// `0u` account with a universal state init that derives elsewhere.
+    const INVALID_UNIVERSAL_STATE_INIT: &str = r#"{"jsonrpc":"2.0","error":{"name":"HANDLER_ERROR","cause":{"info":{"block_hash":"27eWVW8ttnh6crXHjcna9sTzFb6W6JzRPt5vmLsNrQmj","block_height":6,"error":{"InvalidUniversalStateInitReceiver":{"derived_id":"0u1kajgpx8a97y8ap8y03pvt8kbm2p2cn9k5h17bgw1wa21j88865g","receiver_id":"0ur4hp47xzeqz730v3a6mnkwrccrq5j8012ekb7635js7fct47kpd0"}}},"name":"INVALID_STATE_INIT"},"code":-32000,"message":"Server error","data":"invalid state init: UniversalStateInit action payload is invalid for account 0ur4hp47xzeqz730v3a6mnkwrccrq5j8012ekb7635js7fct47kpd0, derived id is 0u1kajgpx8a97y8ap8y03pvt8kbm2p2cn9k5h17bgw1wa21j88865g"},"id":1}"#;
+
+    #[tokio::test]
+    async fn an_invalid_state_init_is_typed() {
+        use crate::types::{ActionsValidationError as E, RawStateInit};
+
+        let cases = [
+            (
+                INVALID_DETERMINISTIC_STATE_INIT,
+                "test.near",
+                "0s1dfb60a75b451d1d2bc7952c0d4689cc04ad2b30",
+            ),
+            (
+                INVALID_UNIVERSAL_STATE_INIT,
+                "0ur4hp47xzeqz730v3a6mnkwrccrq5j8012ekb7635js7fct47kpd0",
+                "0u1kajgpx8a97y8ap8y03pvt8kbm2p2cn9k5h17bgw1wa21j88865g",
+            ),
+        ];
+        for (body, receiver, derived) in cases {
+            let transport = CountingTransport::new(200, body.as_bytes().to_vec());
+            let state_init = ViewStateInit::from(RawStateInit(vec![1]));
+            let error = transport
+                .client()
+                .view_function(
+                    receiver.parse::<AccountId>().unwrap().as_ref(),
+                    "noop",
+                    b"",
+                    Some(&state_init),
+                    Finality::Final,
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(transport.calls(), 1, "not retried");
+            assert!(!error.is_retryable());
+            #[cfg(feature = "tracing")]
+            assert_eq!(error.variant_name(), "InvalidStateInit");
+            assert_eq!(error.block_height(), Some(6));
+            assert_eq!(
+                error.block_hash(),
+                Some(
+                    "27eWVW8ttnh6crXHjcna9sTzFb6W6JzRPt5vmLsNrQmj"
+                        .parse()
+                        .unwrap()
+                )
+            );
+            let RpcError::InvalidStateInit {
+                error: Some(validation),
+                message,
+                ..
+            } = &error
+            else {
+                panic!("{error:?}");
+            };
+            let (derived_id, receiver_id) = match validation {
+                E::InvalidDeterministicStateInitReceiver {
+                    derived_id,
+                    receiver_id,
+                    ..
+                } if receiver.starts_with("test") => (derived_id, receiver_id),
+                E::InvalidUniversalStateInitReceiver {
+                    derived_id,
+                    receiver_id,
+                    ..
+                } if receiver.starts_with("0u") => (derived_id, receiver_id),
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(derived_id, derived);
+            assert_eq!(receiver_id, receiver);
+            assert_eq!(*message, validation.to_string());
+            assert_eq!(error.to_string(), format!("invalid state init: {message}"));
+        }
+
+        // Without a structured error, the node's text is the message.
+        let mut body: serde_json::Value =
+            serde_json::from_str(INVALID_UNIVERSAL_STATE_INIT).unwrap();
+        body["error"]["cause"]["info"]
+            .as_object_mut()
+            .unwrap()
+            .remove("error");
+        let error = CountingTransport::new(200, body.to_string().into_bytes())
+            .client()
+            .view_function(
+                crate::account!("wallet.near").as_ref(),
+                "noop",
+                b"",
+                None,
+                Finality::Final,
+            )
+            .await
+            .unwrap_err();
+        match error {
+            RpcError::InvalidStateInit {
+                error: None,
+                message,
+                block_height: Some(6),
+                ..
+            } => assert!(
+                message.starts_with("UniversalStateInit action payload is invalid"),
+                "{message}"
+            ),
+            other => panic!("{other:?}"),
+        }
+
+        // An error this version doesn't know is kept raw, with the node's text.
+        let mut body: serde_json::Value =
+            serde_json::from_str(INVALID_UNIVERSAL_STATE_INIT).unwrap();
+        body["error"]["cause"]["info"]["error"] =
+            serde_json::json!({ "SomeFutureStateInitError": { "reason": 1 } });
+        let error = CountingTransport::new(200, body.to_string().into_bytes())
+            .client()
+            .view_function(
+                crate::account!("wallet.near").as_ref(),
+                "noop",
+                b"",
+                None,
+                Finality::Final,
+            )
+            .await
+            .unwrap_err();
+        match error {
+            RpcError::InvalidStateInit {
+                error: Some(E::Unknown(_)),
+                message,
+                ..
+            } => assert!(
+                message.starts_with("UniversalStateInit action payload is invalid"),
+                "{message}"
+            ),
+            other => panic!("{other:?}"),
+        }
+    }
+
     /// `EXTERNAL_CALL_REFUSED` from a nearcore 2.15.0-rc.1 sandbox, for a
     /// contract that logs "checking" and panics.
     fn external_call_refused_body() -> Vec<u8> {
@@ -6193,6 +6413,7 @@ mod tests {
                 crate::account!("wallet.near").as_ref(),
                 EXTERNAL_CALL_METHOD,
                 b"rnope",
+                None,
                 Finality::Optimistic,
             )
             .await

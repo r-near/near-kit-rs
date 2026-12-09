@@ -1,7 +1,7 @@
 error[E0277]: the trait bound `Unclonable: Clone` is not satisfied
-  --> tests/compile-fail/view_without_clone.rs:30:21
+  --> tests/compile-fail/view_without_clone.rs:31:21
    |
-30 |     let _ = counter.get_count().await;
+31 |     let _ = counter.get_count().await;
    |                     ^^^^^^^^^ the trait `Clone` is not implemented for `Unclonable`
    |
 note: required by a bound in `CounterClient::<__NearKitBackend>::get_count`

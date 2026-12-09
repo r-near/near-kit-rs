@@ -15,6 +15,7 @@ mod signer;
 mod transaction;
 mod units;
 mod universal_state_init;
+mod view_state_init;
 mod wait_level;
 
 pub use account::{AccountId, AccountIdRef};
@@ -65,6 +66,7 @@ pub use transaction::{
 };
 pub use units::{Gas, NearToken};
 pub use universal_state_init::{RawStateInit, UniversalStateInit, UniversalStateInitV1};
+pub use view_state_init::ViewStateInit;
 pub use wait_level::{
     Executed, ExecutedOptimistic, Final, Included, IncludedFinal, Submitted, WaitLevel,
 };
