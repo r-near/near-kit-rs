@@ -349,7 +349,7 @@ const ML_DSA_65_HASH_PREFIX: &str = "ml-dsa-65-hash:";
 /// How the chain refers to an access key: the full public key for ed25519 and
 /// secp256k1, or a 32-byte SHA3-256 *handle* for ML-DSA-65.
 ///
-/// Mirrors nearcore's `PublicKeyHandle`. On-chain, an ML-DSA-65 access key is
+/// On-chain, an ML-DSA-65 access key is
 /// stored only as a domain-tagged SHA3-256 digest of the 1952-byte key, and
 /// view RPCs (`view_access_key_list`, state-change views) return it as
 /// `ml-dsa-65-hash:<base58>`. The full key is not recoverable from the digest,
@@ -358,7 +358,11 @@ const ML_DSA_65_HASH_PREFIX: &str = "ml-dsa-65-hash:";
 /// only ever carry full keys (transactions, actions, receipts, validators) stay
 /// `PublicKey`.
 ///
-/// Parses from and prints as either form. There is no borsh impl: a handle
+/// Parses from and prints as either form, and keeps the form it was given: a
+/// full ML-DSA-65 key stays [`Full`](Self::Full) rather than being hashed, like
+/// nearcore's `PublicKeyOrHandle`. That lets the single-key views
+/// (`view_access_key`, `view_gas_key_nonces`) send a full key to nodes that
+/// don't accept a handle yet. There is no borsh impl: a handle
 /// is never part of a transaction. The one wire format that carries handles,
 /// [`UniversalStateInit`](crate::protocol::UniversalStateInit)'s access keys,
 /// holds near-sdk's handle type; `From` converts between the two.
@@ -470,6 +474,19 @@ impl From<PublicKey> for PublicKeyHandle {
     /// [`PublicKey::to_ml_dsa65_hash`].
     fn from(key: PublicKey) -> Self {
         Self::Full(key)
+    }
+}
+
+impl From<&PublicKey> for PublicKeyHandle {
+    /// Clones the key into [`PublicKeyHandle::Full`].
+    fn from(key: &PublicKey) -> Self {
+        Self::Full(key.clone())
+    }
+}
+
+impl From<&PublicKeyHandle> for PublicKeyHandle {
+    fn from(handle: &PublicKeyHandle) -> Self {
+        handle.clone()
     }
 }
 

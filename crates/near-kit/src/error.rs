@@ -2,7 +2,8 @@ use thiserror::Error;
 
 use crate::types::{
     AccountId, ActionsValidationError, CryptoHash, FinalExecutionOutcome,
-    GlobalContractIdentifierView, InvalidTxError, PublicKey, TxExecutionError, TxExecutionStatus,
+    GlobalContractIdentifierView, InvalidTxError, PublicKeyHandle, TxExecutionError,
+    TxExecutionStatus,
 };
 
 pub(crate) use near_kit_primitives::ContractError;
@@ -181,8 +182,9 @@ pub enum RpcError {
     AccessKeyNotFound {
         /// The account queried.
         account_id: AccountId,
-        /// The public key looked up.
-        public_key: PublicKey,
+        /// The key looked up, in the form the request named it: a full key,
+        /// or an `ml-dsa-65-hash:` handle.
+        public_key: PublicKeyHandle,
         /// Height of the block the node queried, if it reported one.
         block_height: Option<u64>,
         /// Hash of the block the node queried, if it reported one.
@@ -199,8 +201,9 @@ pub enum RpcError {
     GasKeyNotFound {
         /// The account queried.
         account_id: AccountId,
-        /// The gas key's public key.
-        public_key: PublicKey,
+        /// The gas key, in the form the request named it: a full key, or an
+        /// `ml-dsa-65-hash:` handle.
+        public_key: PublicKeyHandle,
         /// Height of the block the node queried, if it reported one.
         block_height: Option<u64>,
         /// Hash of the block the node queried, if it reported one.
@@ -1257,7 +1260,7 @@ mod tests {
     #[test]
     fn test_rpc_error_block_context_accessors_cover_handler_errors() {
         let account_id: AccountId = "contract.near".parse().unwrap();
-        let public_key: PublicKey = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp"
+        let public_key: PublicKeyHandle = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp"
             .parse()
             .unwrap();
         let block_hash = CryptoHash::hash(b"block");
@@ -1341,7 +1344,7 @@ mod tests {
     #[test]
     fn test_rpc_error_gas_key_not_found_display() {
         let account_id: AccountId = "alice.near".parse().unwrap();
-        let public_key: PublicKey = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp"
+        let public_key: PublicKeyHandle = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp"
             .parse()
             .unwrap();
         let err = RpcError::GasKeyNotFound {

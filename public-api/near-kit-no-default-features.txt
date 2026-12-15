@@ -194,7 +194,7 @@ pub near_kit::rpc::RpcError::AccessKeyNotFound
 pub near_kit::rpc::RpcError::AccessKeyNotFound::account_id: near_account_id::account_id::AccountId
 pub near_kit::rpc::RpcError::AccessKeyNotFound::block_hash: core::option::Option<near_kit_primitives::types::hash::CryptoHash>
 pub near_kit::rpc::RpcError::AccessKeyNotFound::block_height: core::option::Option<u64>
-pub near_kit::rpc::RpcError::AccessKeyNotFound::public_key: near_kit_primitives::types::key::PublicKey
+pub near_kit::rpc::RpcError::AccessKeyNotFound::public_key: near_kit_primitives::types::key::PublicKeyHandle
 pub near_kit::rpc::RpcError::AccountNotFound
 pub near_kit::rpc::RpcError::AccountNotFound::account_id: near_account_id::account_id::AccountId
 pub near_kit::rpc::RpcError::AccountNotFound::block_hash: core::option::Option<near_kit_primitives::types::hash::CryptoHash>
@@ -231,7 +231,7 @@ pub near_kit::rpc::RpcError::GasKeyNotFound
 pub near_kit::rpc::RpcError::GasKeyNotFound::account_id: near_account_id::account_id::AccountId
 pub near_kit::rpc::RpcError::GasKeyNotFound::block_hash: core::option::Option<near_kit_primitives::types::hash::CryptoHash>
 pub near_kit::rpc::RpcError::GasKeyNotFound::block_height: core::option::Option<u64>
-pub near_kit::rpc::RpcError::GasKeyNotFound::public_key: near_kit_primitives::types::key::PublicKey
+pub near_kit::rpc::RpcError::GasKeyNotFound::public_key: near_kit_primitives::types::key::PublicKeyHandle
 pub near_kit::rpc::RpcError::GlobalContractNotFound
 pub near_kit::rpc::RpcError::GlobalContractNotFound::block_hash: core::option::Option<near_kit_primitives::types::hash::CryptoHash>
 pub near_kit::rpc::RpcError::GlobalContractNotFound::block_height: core::option::Option<u64>
