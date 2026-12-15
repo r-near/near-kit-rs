@@ -4,6 +4,12 @@ All notable changes to `near-kit-sandbox` are documented in this file.
 
 ## [Unreleased]
 
+## [0.36.0](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0...near-kit-sandbox-v0.36.0) - 2026-12-15
+
+### Added
+
+- *(rpc)* [**breaking**] look up ML-DSA keys by handle in view_access_key and view_gas_key_nonces ([#490](https://github.com/r-near/near-kit-rs/pull/490))
+
 ## [0.35.0](https://github.com/r-near/near-kit-rs/compare/near-kit-sandbox-v0.35.0-rc.5...near-kit-sandbox-v0.35.0) - 2026-12-09
 
 ### Added
