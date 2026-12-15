@@ -2824,6 +2824,8 @@ pub fn near_kit_primitives::signer::PublicKey::clone(&self) -> near_kit_primitiv
 impl core::cmp::Eq for near_kit_primitives::signer::PublicKey
 impl core::cmp::PartialEq for near_kit_primitives::signer::PublicKey
 pub fn near_kit_primitives::signer::PublicKey::eq(&self, &near_kit_primitives::signer::PublicKey) -> bool
+impl core::convert::From<&near_kit_primitives::signer::PublicKey> for near_kit_primitives::signer::PublicKeyHandle
+pub fn near_kit_primitives::signer::PublicKeyHandle::from(&near_kit_primitives::signer::PublicKey) -> Self
 impl core::convert::From<near_kit_primitives::signer::PublicKey> for near_kit_primitives::signer::PublicKeyHandle
 pub fn near_kit_primitives::signer::PublicKeyHandle::from(near_kit_primitives::signer::PublicKey) -> Self
 impl core::convert::From<near_kit_primitives::signer::PublicKey> for near_sdk_core::types::public_key::PublicKeyHandle
@@ -2864,6 +2866,10 @@ impl core::cmp::PartialEq for near_kit_primitives::signer::PublicKeyHandle
 pub fn near_kit_primitives::signer::PublicKeyHandle::eq(&self, &near_kit_primitives::signer::PublicKeyHandle) -> bool
 impl core::cmp::PartialOrd for near_kit_primitives::signer::PublicKeyHandle
 pub fn near_kit_primitives::signer::PublicKeyHandle::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<&near_kit_primitives::signer::PublicKey> for near_kit_primitives::signer::PublicKeyHandle
+pub fn near_kit_primitives::signer::PublicKeyHandle::from(&near_kit_primitives::signer::PublicKey) -> Self
+impl core::convert::From<&near_kit_primitives::signer::PublicKeyHandle> for near_kit_primitives::signer::PublicKeyHandle
+pub fn near_kit_primitives::signer::PublicKeyHandle::from(&near_kit_primitives::signer::PublicKeyHandle) -> Self
 impl core::convert::From<near_kit_primitives::signer::PublicKey> for near_kit_primitives::signer::PublicKeyHandle
 pub fn near_kit_primitives::signer::PublicKeyHandle::from(near_kit_primitives::signer::PublicKey) -> Self
 impl core::convert::From<near_kit_primitives::signer::PublicKeyHandle> for near_sdk_core::types::public_key::PublicKeyHandle

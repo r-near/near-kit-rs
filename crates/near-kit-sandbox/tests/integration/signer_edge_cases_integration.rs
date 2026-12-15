@@ -132,7 +132,7 @@ async fn deleted_key_is_rejected() {
                 ..
             } => {
                 assert_eq!(missing_account, &account_id);
-                assert_eq!(missing_key, &deleted_public_key);
+                assert_eq!(missing_key.as_full(), Some(&deleted_public_key));
             }
             other => panic!("expected AccessKeyNotFound, got {other:?}"),
         },

@@ -26,7 +26,7 @@ use crate::types::{
     AccessKeyListView, AccessKeyView, AccountId, AccountIdRef, AccountView, BlockReference,
     BlockView, CompilationError, ContractCodeView, CryptoHash, EpochValidatorInfo,
     FunctionCallError, GasKeyNoncesView, GasPrice, GlobalContractId, GlobalContractIdentifierView,
-    HostError, MethodResolveError, PublicKey, PublicKeyHandle, Receipt, ReceiptToTxResponse,
+    HostError, MethodResolveError, PublicKeyHandle, Receipt, ReceiptToTxResponse,
     SignedTransactionV1, StatusResponse, SyncCheckpoint, TxExecutionStatus, ViewFunctionResult,
     ViewStateAllResult, ViewStateInit, ViewStateResult,
 };
@@ -1025,13 +1025,20 @@ impl RpcClient {
     }
 
     /// View access key information.
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, block), fields(%account_id, %public_key)))]
+    ///
+    /// `public_key` takes a full key or a handle from
+    /// [`view_access_key_list`](Self::view_access_key_list) (`ml-dsa-65-hash:...`)
+    /// and is sent as given. Nodes up to nearcore 2.15 reject a handle with
+    /// [`RpcError::ParseError`].
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, public_key, block), fields(%account_id, public_key = tracing::field::Empty)))]
     pub async fn view_access_key(
         &self,
         account_id: &AccountIdRef,
-        public_key: &PublicKey,
+        public_key: impl Into<PublicKeyHandle>,
         block: impl Into<BlockReference>,
     ) -> Result<AccessKeyView, RpcError> {
+        let public_key = public_key.into();
+        trace::Span::current().record("public_key", trace::field::display(&public_key));
         let params = with_block(
             serde_json::json!({
                 "account_id": account_id.to_string(),
@@ -1170,14 +1177,17 @@ impl RpcClient {
     /// View the parallel nonces assigned to a gas key.
     ///
     /// This uses the stabilized `query` RPC shape with
-    /// `request_type: "view_gas_key_nonces"`.
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, block), fields(%account_id, %public_key)))]
+    /// `request_type: "view_gas_key_nonces"`. `public_key` takes a key or a
+    /// handle, as in [`view_access_key`](Self::view_access_key).
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip(self, public_key, block), fields(%account_id, public_key = tracing::field::Empty)))]
     pub async fn view_gas_key_nonces(
         &self,
         account_id: &AccountIdRef,
-        public_key: &PublicKey,
+        public_key: impl Into<PublicKeyHandle>,
         block: impl Into<BlockReference>,
     ) -> Result<GasKeyNoncesView, RpcError> {
+        let public_key = public_key.into();
+        trace::Span::current().record("public_key", trace::field::display(&public_key));
         let params = with_block(
             serde_json::json!({
                 "request_type": "view_gas_key_nonces",
@@ -1934,7 +1944,7 @@ mod tests {
     use super::*;
     use crate::client::test_rpc::{invalid_tx_body, rpc_error, rpc_result};
     use crate::client::{BoxFuture, TransportResponse};
-    use crate::types::Finality;
+    use crate::types::{Finality, PublicKey, SecretKey};
 
     fn handler_error(cause: &str, info: Option<Value>, data: Option<Value>) -> JsonRpcError {
         JsonRpcError {
@@ -4073,7 +4083,7 @@ mod tests {
                     public_key: actual_key,
                     block_height: Some(100),
                     block_hash: Some(CryptoHash::ZERO),
-                } if *actual_account == account_id && *actual_key == public_key
+                } if *actual_account == account_id && actual_key.as_full() == Some(&public_key)
             ),
             "got {error:?}"
         );
@@ -4108,10 +4118,38 @@ mod tests {
                     public_key: actual_key,
                     block_height: Some(100),
                     block_hash: Some(CryptoHash::ZERO),
-                } if *actual_account == account_id && *actual_key == public_key
+                } if *actual_account == account_id && actual_key.as_full() == Some(&public_key)
             ),
             "got {error:?}"
         );
+    }
+
+    /// The key goes out in the form given: a full ML-DSA-65 key is not reduced
+    /// to its handle, so older nodes still answer. An `UNKNOWN_ACCESS_KEY`
+    /// that echoes a handle back still parses.
+    #[tokio::test]
+    async fn test_view_access_key_sends_the_key_in_the_form_given() {
+        let account_id: AccountId = "alice.near".parse().unwrap();
+        let full = SecretKey::ml_dsa65_from_seed([3; 32]).public_key();
+        let handle = full.to_ml_dsa65_hash().unwrap();
+        for key in [PublicKeyHandle::from(full), handle] {
+            let body = rpc_error(
+                Some("UNKNOWN_ACCESS_KEY"),
+                serde_json::json!({ "public_key": key }),
+                "".into(),
+            );
+            let transport = CountingTransport::new(200, body);
+            let error = transport
+                .client()
+                .view_access_key(&account_id, &key, Finality::Final)
+                .await
+                .unwrap_err();
+            assert_eq!(transport.params()[0]["public_key"], key.to_string());
+            assert!(
+                matches!(&error, RpcError::AccessKeyNotFound { public_key, .. } if *public_key == key),
+                "got {error:?}"
+            );
+        }
     }
 
     /// nearcore's answer to a view of a funded but uninitialized `0u`
